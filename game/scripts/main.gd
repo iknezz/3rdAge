@@ -45,7 +45,7 @@ const MIN_NEARBY_TREES := 12
 const PROP_COLLIDER_RADIUS := 0.8
 const OPEN_GROUND_SLOPE := 0.6
 const SNOWY_SHARE := 0.3
-const FOG_SCENARIOS := ["sky", "fog", "fog_compare"]
+const FOG_SCENARIOS := ["sky", "fog", "fog_compare", "fog_teams"]
 
 var hero: Unit = null
 var rig: CameraRig = null
@@ -188,6 +188,8 @@ func _setup_player(hero_unit: Unit) -> void:
 	Net.notice_received.connect(func(text: String) -> void: session.notice.emit(text))
 	if sky:
 		sky.follow = rig.camera
+		sky.rts_view = rig.mode == CameraRig.Mode.RTS
+		rig.mode_changed.connect(func(mode: CameraRig.Mode) -> void: sky.rts_view = mode == CameraRig.Mode.RTS)
 	fog = FogOfWar.new()
 	fog.name = "FogOfWar"
 	add_child(fog)

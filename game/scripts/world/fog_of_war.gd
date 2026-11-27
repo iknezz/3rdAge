@@ -118,14 +118,18 @@ func _stamp(point: Vector3, radius: float) -> void:
 				visible_cells[row * columns + column] = 1
 
 
+func _friendly(me: int, owner: int) -> bool:
+	return owner == me or (owner > 0 and not GameConfig.is_enemy(me, owner))
+
+
 func _hide_objects(me: int) -> void:
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit and GameConfig.is_enemy(me, unit.player):
+		if unit and not _friendly(me, unit.player):
 			_show(unit, not active or visible_cells[cell_of(unit.global_position)] != 0)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
-		if building and GameConfig.is_enemy(me, building.player):
+		if building and not _friendly(me, building.player):
 			_show(building, not active or explored_cells[cell_of(building.global_position)] != 0)
 	for group: String in ["resources", "props"]:
 		for node in get_tree().get_nodes_in_group(group):

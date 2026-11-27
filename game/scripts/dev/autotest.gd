@@ -513,11 +513,66 @@ const SCENARIOS := {
 		[0.25, "organ_shot", "organ_04"],
 		[0.0, "quit", null],
 	],
+	"music_watch": [
+		[0.5, "music_setup", null],
+		[0.0, "speed", 4.0],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[5.0, "music_poll", null],
+		[0.0, "speed", 1.0],
+		[0.0, "quit", null],
+	],
 	"music_check": [
 		[0.5, "music_setup", null],
 		[1.2, "music_report", "calm"],
-		[0.0, "music_hurt_town", null],
-		[3.0, "music_report", "town center hit"],
+		[0.0, "music_hurt_town", 30.0],
+		[1.5, "music_report", "one stray hit"],
+		[0.0, "music_hurt_town", 60.0],
+		[0.6, "music_hurt_town", 60.0],
+		[0.6, "music_hurt_town", 60.0],
+		[3.0, "music_report", "town center attacked"],
+		[0.0, "quit", null],
+	],
+	"fog_teams": [
+		[1.0, "fog_teams_setup", null],
+		[1.5, "fog_teams_report", "hero view"],
+		[0.0, "tab", null],
+		[1.0, "fog_teams_report", "rts view"],
+		[0.0, "tab", null],
+		[1.0, "fog_teams_report", "back to hero"],
 		[0.0, "quit", null],
 	],
 	"menu_button": [
@@ -616,7 +671,7 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy"]:
+	if not scenario in ["m6", "ai_navy", "music_watch"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -1200,15 +1255,36 @@ func _run() -> void:
 				print("AUTOTEST organ %s deployed %s emitters in scene %d" % [step[2], gun.deployed, emitters])
 				var toward: Vector3 = (_coast_target.global_position - gun.global_position).normalized()
 				await _camera_shot(step[2], gun.global_position - toward * 2.0 + toward.cross(Vector3.UP) * 6.0 + Vector3(0, 3.0, 0), gun.global_position + toward * 4.0 + Vector3(0, 1.0, 0), 55.0)
+			"fog_teams_setup":
+				var hero: Unit = main.hero
+				var far: Vector3 = hero.global_position + (-hero.global_basis.z) * 120.0
+				far.y = WorldMap.height(far.x, far.z)
+				_anim_targets = []
+				for owner: int in [0, GameConfig.ENEMY_PLAYER]:
+					var stranger: Unit = main.spawn("Musketeer", far + Vector3(owner * 6.0, 0, 0), {"Civ": "french"}, owner)
+					stranger.set_controller(AIController.new())
+					_anim_targets.append(stranger)
+				var mine: Unit = main.spawn("Musketeer", hero.global_position + Vector3(4, 0, 4), {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+				_anim_targets.append(mine)
+			"fog_teams_report":
+				var env: Environment = main.sky.environment if main.sky else null
+				var parts: Array[String] = []
+				for unit: Unit in _anim_targets:
+					parts.append("player %d %s" % [unit.player, "visible" if unit.visible else "hidden"])
+				print("AUTOTEST fog %s: fog of war active %s; atmospheric fog %s; %s" % [step[2], main.fog.active, env.fog_enabled if env else "-", ", ".join(parts)])
 			"music_setup":
 				Music.play_category("gameplay")
 				_music_monitor = BattleMusic.new()
 				main.add_child(_music_monitor)
+			"music_poll":
+				if _music_monitor.last_reason != "":
+					print("AUTOTEST music trigger at %.0f s: %s (in battle %s)" % [Time.get_ticks_msec() / 1000.0, _music_monitor.last_reason, _music_monitor.in_battle])
+					_music_monitor.last_reason = ""
 			"music_hurt_town":
 				if is_instance_valid(main.town_center):
-					main.town_center.take_damage(50.0, "Siege", null)
+					main.town_center.take_damage(float(step[2]), "Siege", null)
 			"music_report":
-				print("AUTOTEST music %s: category %s, in battle %s, track %s" % [step[2], Music.category, _music_monitor.in_battle, Music.current_title])
+				print("AUTOTEST music %s: category %s, in battle %s, reason '%s'" % [step[2], Music.category, _music_monitor.in_battle, _music_monitor.last_reason])
 			"collapse_setup":
 				var hero: Unit = main.hero
 				var forward := -hero.global_basis.z

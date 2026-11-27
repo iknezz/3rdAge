@@ -39,6 +39,7 @@ var _fog := 0.0
 var _wet := 0.0
 var _particles: GPUParticles3D = null
 var _base_fog := 0.002
+var rts_view := false
 
 
 func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_value: int, snowy_map: bool) -> void:
@@ -145,6 +146,7 @@ func _apply(delta: float) -> void:
 	environment.ambient_light_energy = lerpf(0.28, 0.85, day) * (1.0 - overcast * 0.25)
 	environment.fog_light_color = horizon
 	environment.fog_density = _base_fog + _fog
+	environment.fog_enabled = not rts_view
 	_update_particles()
 
 

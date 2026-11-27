@@ -1199,14 +1199,31 @@ Main menu title (ui/main_menu.gd)
 
 Battle music (view/battle_music.gd BattleMusic, core/music.gd switch_category)
     A monitor added to every match (not to autotests) watches hit points twice a second, which works for
-    the host and for clients alike since hit points are synced. Fighting means: something of yours lost
-    hit points (your Town Center under attack included), or an enemy unit or building lost hit points
-    within 45 m of something of yours (you are attacking). Training dummies and animals never count. The
-    music then fades over two seconds into the battle tracks, and back to the gameplay tracks after 25
+    the host and for clients alike since hit points are synced. Every hit point drop of yours, and of an
+    enemy within 45 m of something of yours, is kept for 8 seconds. A battle starts only on a real fight:
+    in those 8 seconds your side lost 120 hit points or more, or 3 or more of your units and buildings were
+    hit, or enemies near you lost 200 or more, or 3 or more of them were hit. A single stray shot (your Town
+    Center firing at a passing scout, one musket ball) no longer starts it. Once the battle music plays,
+    any hit keeps it going. Training dummies and animals never count; last_reason says what started it.
+    The music fades over two seconds into the battle tracks, and back to the gameplay tracks after 25
     calm seconds, but not before 40 seconds of battle music. Music.switch_category fades the current track
     out before the new category starts.
 
 autotest music_check / organ_fx
     music_check hits the Town Center and expects the battle category; organ_fx takes close-ups of the
     Organ Gun firing its own muzzle effects.
+
+Atmospheric fog only in the hero views (world/sky_cycle.gd rts_view, main.gd _setup_player)
+    The sky turns the environment's distance fog (and the weather's fog) off while the camera is in the
+    RTS view and back on in first and third person; main.gd follows the camera rig's mode changes.
+
+Fog of war hides everything that isn't yours or your team's (world/fog_of_war.gd _friendly)
+    Units of any player who is not you or on your team, neutral ones (player 0) included, hide when out
+    of sight; such buildings stay hidden until explored. Before, only enemy players were hidden, so neutral
+    units showed inside the black fog.
+
+autotest music_check / fog_teams
+    music_check: one stray hit on the Town Center keeps the gameplay music, three heavy hits start the
+    battle music. fog_teams: a neutral and an enemy Musketeer far away hide in the fog of war while yours
+    stays visible, and the atmospheric fog is off in the RTS view and back on in the hero view.
 
