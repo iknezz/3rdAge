@@ -30,8 +30,37 @@ func setup(owner_visual: UnitVisual, manifest: Dictionary, selectors: Dictionary
 
 
 func set_for(sound_type: String) -> String:
+	if visual and visual.submodel.to_lower().contains("female") and _types.has(sound_type + "@female"):
+		var female: Dictionary = _types[sound_type + "@female"]
+		var chosen := str(female.get(civ, female.get(ANY_CIV, "")))
+		if chosen != "":
+			return chosen
 	var choices: Dictionary = _types.get(sound_type, {})
 	return str(choices.get(civ, choices.get(ANY_CIV, "")))
+
+
+func voice_for_order(order: Command) -> String:
+	match order.kind:
+		Command.Kind.ATTACK, Command.Kind.CHARGE:
+			return "Attack"
+		Command.Kind.BUILD:
+			return "Build" if _types.has("Build") else "Acknowledge"
+		Command.Kind.GATHER:
+			var site := order.target as ResourceSite
+			var kind := ""
+			if site:
+				if site.types.has("AbstractFarm") or site.types.has("Mill") or site.types.has("Plantation"):
+					kind = "Farm"
+				elif site.kind == "Wood":
+					kind = "GatherWood"
+				elif site.kind == "Gold":
+					kind = "GatherCoin"
+				elif site.types.has("Huntable"):
+					kind = "GatherMeat"
+				else:
+					kind = "GatherFruit"
+			return kind if _types.has(kind) else "Acknowledge"
+	return "Acknowledge"
 
 
 func voice(sound_type: String) -> bool:

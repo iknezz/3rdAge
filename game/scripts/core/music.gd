@@ -5,6 +5,7 @@ signal track_started(title: String)
 const VOLUME_DB := -10.0
 const SILENT_DB := -60.0
 const FADE_IN_SECONDS := 1.5
+const SWITCH_FADE_SECONDS := 2.0
 
 var category := ""
 var muted := false
@@ -35,6 +36,19 @@ func play_category(name: String) -> void:
 	_shuffle(_playlist)
 	_index = -1
 	next()
+
+
+func switch_category(name: String) -> void:
+	if name == category or AssetCache.manifest.get("music", {}).get(name, []).is_empty():
+		return
+	category = name
+	if _fade:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(_player, "volume_db", SILENT_DB, SWITCH_FADE_SECONDS)
+	_fade.tween_callback(func() -> void:
+		_fade = null
+		play_category(name))
 
 
 func next() -> void:

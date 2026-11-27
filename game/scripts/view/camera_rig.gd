@@ -275,5 +275,5 @@ func _ground(point: Vector3) -> Vector3:
 
 
 func _clamp_to_field(point: Vector3) -> Vector3:
-	var half := GameConfig.FIELD_SIZE * 0.5
-	return Vector3(clampf(point.x, -half, half), point.y, clampf(point.z, -half, half))
+	var half := WorldMap.half_extents()
+	return Vector3(clampf(point.x, -half.x, half.x), point.y, clampf(point.z, -half.y, half.y))

@@ -2,7 +2,6 @@ extends Node
 
 const AOE3_UNIT_SCALE := 0.85
 const FIELD_SIZE := 256.0
-const GRASS_TILE_METERS := 4.0
 const DEFAULT_SELECTORS := {"Civ": "british", "Tech": "none", "LowPoly": "normal"}
 
 const CAMERA_BLEND_TIME := 0.35
@@ -76,9 +75,10 @@ const WORK_REACH := 1.0
 const GATHER_SEARCH := 20.0
 const SPAWN_GAP := 1.6
 const BUILD_ANIM := "Build"
-const GATHER_ANIMS := {"Tree": "GatherChop", "BerryBush": "GatherBush", "AbstractFruit": "GatherBush",
-	"AbstractMine": "GatherMine", "Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
-const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "Build"]
+const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "AbstractFarm": "GatherFarm", "Tree": "GatherChop",
+	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
+	"Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
+const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build"]
 const TRAINABLE := ["Settler", "Musketeer"]
 const BUILDABLE := ["Manor", "Barracks", "TownCenter"]
 const SQUARE_CORNER := 1.42
@@ -129,6 +129,10 @@ const INPUT_KEYS := {
 	"squad_charge": [KEY_F4],
 	"squad_return": [KEY_F5],
 	"build_menu": [KEY_B],
+	"torch": [KEY_T],
+	"board": [KEY_G],
+	"broadside": [KEY_R],
+	"game_menu": [KEY_F10],
 }
 
 var ignore_player_input := false
@@ -152,5 +156,24 @@ func layer_bit(layer: int) -> int:
 	return 1 << (layer - 1)
 
 
+var player_teams := {}
+var local_player := LOCAL_PLAYER
+var mouse_sensitivity := MOUSE_SENSITIVITY
+var player_colors := {}
+
+
 func player_color(player: int) -> Color:
+	if player_colors.has(player):
+		return player_colors[player]
 	return PLAYER_COLORS.get(player, Color(0.6, 0.6, 0.6))
+
+
+func team_of(player: int) -> int:
+	return int(player_teams.get(player, 0))
+
+
+func is_enemy(a: int, b: int) -> bool:
+	if a == b or a <= 0 or b <= 0:
+		return false
+	var team := team_of(a)
+	return team == 0 or team != team_of(b)

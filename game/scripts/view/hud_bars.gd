@@ -30,7 +30,7 @@ func _draw() -> void:
 	var camera := session.rig.camera
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit == null or unit.life == Unit.Life.DEAD:
+		if unit == null or unit.life == Unit.Life.DEAD or not unit.visible:
 			continue
 		var knocked := unit.life == Unit.Life.KNOCKED_OUT
 		if not knocked and unit.hp >= unit.max_hp:
@@ -45,7 +45,8 @@ func _draw() -> void:
 		var fraction := unit.life_timer / GameConfig.KNOCKOUT_SECONDS if knocked else unit.hp / unit.max_hp
 		var color := GameConfig.HERO_COLOR if knocked else GameConfig.player_color(unit.player).lightened(0.25)
 		_bar(rect, fraction, color)
-	_draw_hero()
+	if not session.in_rts():
+		_draw_hero()
 
 
 func _draw_hero() -> void:
@@ -53,9 +54,6 @@ func _draw_hero() -> void:
 	if hero == null:
 		return
 	var screen := get_viewport_rect().size
-	var rect := Rect2(Vector2(HERO_BAR_MARGIN.x, screen.y - HERO_BAR_MARGIN.y), HERO_BAR_SIZE)
-	var fraction := hero.hp / hero.max_hp
-	_bar(rect, fraction, HEALTHY.lerp(HURT, 1.0 - fraction))
 	if session.rig.is_direct() and hero.combat.reloading() and hero.combat.reload_total > 0.0:
 		var progress := 1.0 - hero.combat.cooldown / hero.combat.reload_total
 		var bar := Rect2(screen * 0.5 + Vector2(-RELOAD_BAR_SIZE.x * 0.5, RELOAD_BAR_OFFSET), RELOAD_BAR_SIZE)

@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import struct
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -21,6 +22,13 @@ FLOAT, UINT32, UINT16, UINT8 = 5126, 5125, 5123, 5121
 ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = 34962, 34963
 COMPONENT_DTYPES = {FLOAT: np.float32, UINT32: np.uint32, UINT16: np.uint16, UINT8: np.uint8}
 TYPE_WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+PACKED_MAGIC = bytes([0x01, 0xCD, 0xAB, 0xFD])
+PACKED_HEADER = struct.Struct("<16I")
+PACKED_RUN = struct.Struct("<HHI")
+PACKED_BLOCK_WORDS = 28
+PACKED_SKINNED_WORDS = 8
 
 
 class GrannyError(Exception):
@@ -106,6 +114,17 @@ class Bone:
 class Primitive:
     material: str | None
     indices: np.ndarray
+    material_name: str = ""
+    two_sided: bool = False
+    opacity_map: bool = False
+
+
+ALPHATEST_WORD = "alphatest"
+PLAYERCOLOR_WORD = "playercolor"
+STRUCTURE_PREFIXES = ("art/units/naval/", "art/buildings/constructions/")
+SEE_THROUGH_SHARE = 0.15
+SEE_THROUGH_ALPHA = 6
+SAMPLE_POINTS = ((1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6))
 
 
 @dataclass
@@ -194,7 +213,82 @@ def dump(root, entry):
     source = stage(entry)
     target = source.with_suffix(".dump.json")
     run_helper(root, "dump", source, target)
-    return resolve(json.loads(target.read_text(encoding="utf-8")))
+    document = resolve(json.loads(target.read_text(encoding="utf-8")))
+    meshes = ((document.get("file_info") or {}).get("Meshes")) or []
+    for mesh in meshes:
+        if mesh and _is_packed(mesh):
+            mesh["$packed"] = True
+    if any(not _has_positions(mesh) and not mesh.get("$packed") for mesh in meshes if mesh):
+        converted_path = source.with_suffix(".vertices.json")
+        run_helper(root, "vertices", source, converted_path)
+        converted = json.loads(converted_path.read_text(encoding="utf-8")).get("meshes") or []
+        for mesh, data in zip(meshes, converted):
+            if mesh and data and not _has_positions(mesh) and not mesh.get("$packed"):
+                mesh["$converted"] = data
+    return document
+
+
+def _is_packed(mesh):
+    vertices = ((mesh.get("PrimaryVertexData") or {}).get("Vertices")) or {}
+    rows = vertices.get("rows") or []
+    layout = vertices.get("$layout") or []
+    return len(layout) == 1 and len(rows) >= 4 and bytes(int(row[0]) & 0xFF for row in rows[:4]) == PACKED_MAGIC
+
+
+def _has_positions(mesh):
+    vertices = ((mesh.get("PrimaryVertexData") or {}).get("Vertices")) or {}
+    return any(member[0] == "Position" for member in vertices.get("$layout") or [])
+
+
+def packed_blob(mesh):
+    return bytes(int(row[0]) & 0xFF for row in mesh["PrimaryVertexData"]["Vertices"]["rows"])
+
+
+def unpack_directions(words):
+    words = np.asarray(words, dtype=np.uint32)
+    return np.stack([(words >> shift) & 0x7F for shift in (0, 8, 16)], axis=1).astype(np.float64) / 63.5 - 1.0
+
+
+def unpack_vertices(blob):
+    if len(blob) < PACKED_HEADER.size or blob[:4] != PACKED_MAGIC:
+        raise GrannyError("packed vertex block does not start with 0xFDABCD01")
+    header = PACKED_HEADER.unpack_from(blob)
+    size, count = header[1], header[3]
+    runs, run_bytes, blocks, block_bytes, skinned, skinned_bytes, rigid, _ = header[4:12]
+    block_offset = PACKED_HEADER.size + run_bytes
+    skinned_offset = block_offset + block_bytes
+    if (size + 12 != len(blob) or skinned_offset + skinned_bytes != len(blob) or run_bytes < runs * PACKED_RUN.size
+            or block_bytes != blocks * PACKED_BLOCK_WORDS * 4 or skinned_bytes != skinned * PACKED_SKINNED_WORDS * 4
+            or rigid != blocks * 4 or rigid + skinned != count):
+        raise GrannyError(f"packed vertex block has an unknown layout: header {list(header[:12])}, {len(blob)} bytes")
+    block_words = np.frombuffer(blob, dtype="<u4", count=blocks * PACKED_BLOCK_WORDS, offset=block_offset)
+    block_words = block_words.reshape(blocks, PACKED_BLOCK_WORDS)
+    block_floats = block_words.view("<f4")
+    rigid_bones = np.full(rigid, -1, dtype=np.int64)
+    for index in range(runs):
+        run_blocks, first, bone = PACKED_RUN.unpack_from(blob, PACKED_HEADER.size + index * PACKED_RUN.size)
+        if first + run_blocks * 4 > rigid:
+            raise GrannyError(f"packed vertex block: bone run {index} ends past the {rigid} rigid vertices")
+        rigid_bones[first:first + run_blocks * 4] = bone
+    if (rigid_bones < 0).any():
+        raise GrannyError("packed vertex block: some rigid vertices belong to no bone run")
+    skinned_words = np.frombuffer(blob, dtype="<u4", count=skinned * PACKED_SKINNED_WORDS, offset=skinned_offset)
+    skinned_words = skinned_words.reshape(skinned, PACKED_SKINNED_WORDS)
+    skinned_floats = skinned_words.view("<f4")
+    positions = np.vstack([block_floats[:, 0:12].reshape(blocks, 3, 4).transpose(0, 2, 1).reshape(rigid, 3),
+                           skinned_floats[:, 0:3]]).astype(np.float64)
+    normals = unpack_directions(np.concatenate([block_words[:, 12:16].reshape(rigid), skinned_words[:, 4]]))
+    uvs = np.vstack([block_floats[:, 20:28].reshape(rigid, 2), skinned_floats[:, 6:8]]).astype(np.float64)
+    influences = skinned_words[:, 3].astype(np.int64)
+    weights = np.zeros((count, 4))
+    bones = np.zeros((count, 4))
+    weights[:rigid, 0] = 255.0
+    bones[:rigid, 0] = rigid_bones
+    weights[rigid:, 0] = influences & 0xFF
+    weights[rigid:, 1] = (influences >> 8) & 0xFF
+    bones[rigid:, 0] = (influences >> 16) & 0xFF
+    bones[rigid:, 1] = (influences >> 24) & 0xFF
+    return positions, normals, uvs, weights, bones
 
 
 def sample(root, model_entry, anim_entry, fps=DEFAULT_FPS, model_index=0, anim_index=0):
@@ -240,20 +334,93 @@ def diffuse_texture(material):
     return None
 
 
+def material_flags(material):
+    if not material:
+        return "", False, False
+    extended = (material.get("ExtendedData") or {}).get("value") or {}
+    try:
+        two_sided = int(extended.get("Two-sided") or 0) == 1
+    except (TypeError, ValueError):
+        two_sided = False
+    opacity = any("opacity" in (slot.get("Usage") or "").lower() for slot in material.get("Maps") or [])
+    return material.get("Name") or "", two_sided, opacity
+
+
+_alpha_images = {}
+
+
+def see_through_share(mesh, primitive, png_path):
+    if mesh.uvs is None or not png_path:
+        return 0.0
+    if png_path not in _alpha_images:
+        try:
+            from PIL import Image
+            _alpha_images[png_path] = np.array(Image.open(png_path).convert("RGBA"))[..., 3]
+        except OSError:
+            _alpha_images[png_path] = None
+    alpha = _alpha_images[png_path]
+    if alpha is None:
+        return 0.0
+    height, width = alpha.shape
+    triangles = primitive.indices.reshape(-1, 3)
+    if not len(triangles):
+        return 0.0
+    values = []
+    for weights in SAMPLE_POINTS:
+        uv = mesh.uvs[triangles[:, 0]] * weights[0] + mesh.uvs[triangles[:, 1]] * weights[1] + mesh.uvs[triangles[:, 2]] * weights[2]
+        x = np.clip((uv[:, 0] % 1.0) * width, 0, width - 1).astype(int)
+        y = np.clip((uv[:, 1] % 1.0) * height, 0, height - 1).astype(int)
+        values.append(alpha[y, x])
+    return float(np.mean(np.concatenate(values) < SEE_THROUGH_ALPHA))
+
+
+def wants_alpha_test(source_path, mesh, primitive, texture):
+    name = primitive.material_name.lower()
+    if PLAYERCOLOR_WORD in name or texture is None:
+        return False
+    if ALPHATEST_WORD in name:
+        return True
+    if primitive.two_sided and primitive.opacity_map:
+        return True
+    source = (source_path or "").replace("\\", "/").lower()
+    if texture.get("alpha") == "player_color" and source.startswith(STRUCTURE_PREFIXES):
+        return see_through_share(mesh, primitive, texture.get("png_path")) > SEE_THROUGH_SHARE
+    return False
+
+
 def read_mesh(mesh, bone_lookup, conversion):
-    vertex_data = mesh["PrimaryVertexData"]
-    layout, rows = vertex_data["Vertices"]["$layout"], vertex_data["Vertices"]["rows"]
-    positions, _ = column(layout, rows, "Position")
-    normals, _ = column(layout, rows, "Normal")
-    uvs, _ = column(layout, rows, "TextureCoordinates0")
-    weights, weight_type = column(layout, rows, "BoneWeights")
-    palette_indices, _ = column(layout, rows, "BoneIndices")
+    vertices = (mesh.get("PrimaryVertexData") or {}).get("Vertices") or {}
+    layout, rows = vertices.get("$layout") or [], vertices.get("rows") or []
+    positions = None if mesh.get("$packed") or not layout else column(layout, rows, "Position")[0]
+    converted_indices = None
+    if mesh.get("$packed"):
+        positions, normals, uvs, weights, palette_indices = unpack_vertices(packed_blob(mesh))
+        weight_type = 12
+    elif (positions is None or len(positions) == 0) and mesh.get("$converted"):
+        table = np.array(mesh["$converted"]["rows"], dtype=np.float64).reshape(-1, 16)
+        positions = table[:, 0:3]
+        weights, weight_type = table[:, 3:7], 12
+        palette_indices = table[:, 7:11]
+        normals = table[:, 11:14]
+        uvs = table[:, 14:16]
+        converted_indices = mesh["$converted"].get("indices") or []
+    elif positions is None or len(positions) == 0:
+        return None
+    else:
+        if not len(rows):
+            return None
+        normals, _ = column(layout, rows, "Normal")
+        uvs, _ = column(layout, rows, "TextureCoordinates0")
+        weights, weight_type = column(layout, rows, "BoneWeights")
+        palette_indices, _ = column(layout, rows, "BoneIndices")
     bindings = [binding["BoneName"] for binding in mesh.get("BoneBindings") or []]
     missing = [name for name in bindings if name not in bone_lookup]
     if missing:
         raise GrannyError(f"mesh {mesh['Name']!r} binds bones the skeleton lacks: {missing}")
     palette = np.array([bone_lookup[name] for name in bindings] or [0])
-    count = len(rows)
+    if palette_indices is not None and len(palette_indices) and palette_indices.max() >= len(palette):
+        raise GrannyError(f"mesh {mesh['Name']!r} uses bone binding {int(palette_indices.max())} of {len(palette)}")
+    count = len(positions)
     if weights is None or palette_indices is None:
         joints = np.zeros((count, 4), dtype=np.int64)
         joints[:, 0] = palette[0]
@@ -271,6 +438,8 @@ def read_mesh(mesh, bone_lookup, conversion):
         joints[weights == 0] = 0
     topology = mesh["PrimaryTopology"]
     flat = np.array(topology.get("Indices16") or topology.get("Indices") or [], dtype=np.int64)
+    if converted_indices is not None and (len(flat) == 0 or flat.max(initial=0) >= len(positions)):
+        flat = np.array(converted_indices, dtype=np.int64)
     triangles = flat.reshape(-1, 3)
     positions = conversion.points(positions)
     normals = conversion.directions(normals) if normals is not None else None
@@ -289,7 +458,7 @@ def read_mesh(mesh, bone_lookup, conversion):
         index = group["MaterialIndex"]
         material = material_bindings[index]["Material"] if index < len(material_bindings) else None
         part = triangles[group["TriFirst"]:group["TriFirst"] + group["TriCount"]]
-        primitives.append(Primitive(diffuse_texture(material), part.reshape(-1)))
+        primitives.append(Primitive(diffuse_texture(material), part.reshape(-1), *material_flags(material)))
     return Mesh(mesh["Name"], positions, normals, uvs, joints, weights, primitives, flipped)
 
 
@@ -308,7 +477,10 @@ def read_model(document, model_index=0):
         inverse = conversion.inverse_bind(bone["InverseWorldTransform"])
         bones.append(Bone(bone["Name"], bone["ParentIndex"], translation, rotation, scale, inverse))
     lookup = {bone.name: index for index, bone in enumerate(bones)}
-    meshes = [read_mesh(binding["Mesh"], lookup, conversion) for binding in model.get("MeshBindings") or []]
+    meshes = [mesh for mesh in (read_mesh(binding["Mesh"], lookup, conversion) for binding in model.get("MeshBindings") or []
+              if ((binding["Mesh"].get("PrimaryVertexData") or {}).get("Vertices") or {}).get("rows") or binding["Mesh"].get("$converted")) if mesh is not None]
+    if model.get("MeshBindings") and not meshes:
+        raise GrannyError(f"{model.get('Name')}: no mesh with a readable vertex format")
     basis = {key: art.get(key) for key in ("RightVector", "UpVector", "BackVector", "Origin")}
     return Model(model["Name"], info.get("FromFileName") or "", bones, meshes, art.get("UnitsPerMeter"), basis)
 
@@ -457,25 +629,32 @@ def preview_textures(archive_set, out_dir):
     return texture_for
 
 
-def add_material(builder, source, texture_for, cache):
-    if source in cache:
-        return cache[source]
+def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=None, textures=None):
+    source = primitive.material
+    textures = {} if textures is None else textures
+    if source and texture_for and source not in textures:
+        textures[source] = texture_for(source)
+    texture = textures.get(source) if source else None
+    alpha_test = bool(mesh is not None and wants_alpha_test(source_path, mesh, primitive, texture))
+    key = (source, alpha_test, PLAYERCOLOR_WORD in primitive.material_name.lower())
+    if key in cache:
+        return cache[key]
     material = {"name": Path(texture_archive_path(source)).stem if source else "untextured",
                 "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 1.0}}
-    texture = texture_for(source) if source and texture_for else None
     if texture is not None:
         builder.doc["images"].append({"uri": texture["uri"], "name": Path(texture["name"]).stem})
         builder.doc["textures"].append({"source": len(builder.doc["images"]) - 1, "sampler": 0})
         material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(builder.doc["textures"]) - 1}
-        material["extras"] = {"aoe3_texture": texture["name"], "aoe3_alpha": texture["alpha"]}
+        material["extras"] = {"aoe3_texture": texture["name"], "aoe3_alpha": texture["alpha"],
+                              "aoe3_material": primitive.material_name, "aoe3_alphatest": alpha_test}
     elif source:
         material["extras"] = {"aoe3_texture_missing": source}
     builder.doc["materials"].append(material)
-    cache[source] = len(builder.doc["materials"]) - 1
-    return cache[source]
+    cache[key] = len(builder.doc["materials"]) - 1
+    return cache[key]
 
 
-def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True):
+def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True, source_path=None):
     gltf_path = Path(gltf_path)
     gltf_path.parent.mkdir(parents=True, exist_ok=True)
     builder = GltfBuilder("3rdAge importer (gr2.py)")
@@ -497,6 +676,7 @@ def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True):
     doc["skins"].append({"name": model.name, "joints": bone_nodes, "skeleton": roots[0],
                          "inverseBindMatrices": builder.accessor(inverse_binds, FLOAT, "MAT4")})
     materials = {}
+    textures = {}
     mesh_nodes = []
     for mesh in model.meshes if include_meshes else []:
         attributes = {"POSITION": builder.accessor(mesh.positions, FLOAT, "VEC3", ARRAY_BUFFER, bounds=True)}
@@ -514,7 +694,7 @@ def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True):
             primitives.append({
                 "attributes": attributes,
                 "indices": builder.accessor(primitive.indices, index_type, "SCALAR", ELEMENT_ARRAY_BUFFER),
-                "material": add_material(builder, primitive.material, texture_for, materials),
+                "material": add_material(builder, primitive, texture_for, materials, mesh, source_path or model.source, textures),
             })
         doc["meshes"].append({"name": mesh.name, "primitives": primitives})
         doc["nodes"].append({"name": mesh.name, "mesh": len(doc["meshes"]) - 1, "skin": 0})

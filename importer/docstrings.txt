@@ -499,11 +499,34 @@ diffuse_texture(material)
     The artist path of a material's diffuse texture: its own Texture, else the "Diffuse Color" map, else
     any map that has one.
 
+PACKED_MAGIC / PACKED_HEADER / PACKED_RUN / PACKED_BLOCK_WORDS / PACKED_SKINNED_WORDS
+    Ensemble's packed vertex format (docs/formats.md 6.6): the 0xFDABCD01 magic, the 64-byte header
+    (16 uint32), one bone-run entry (uint16 block count, uint16 first rigid vertex, uint32 bone binding),
+    and the sizes in 32-bit words of a rigid block (4 vertices, 112 bytes) and a skinned vertex (32 bytes).
+
+packed_blob(mesh)
+    The raw bytes of a packed mesh. The helper dumps the bogus one-byte vertex type as one row per byte.
+
+unpack_directions(words)
+    Normal or tangent words to vectors: bytes 0-2 are x, y, z with 7 bits each, value = byte / 63.5 - 1.
+    Byte 3 (0xFF, or 0x7F on some tangents) is ignored.
+
+unpack_vertices(blob)
+    Decodes a packed blob into the arrays read_mesh builds for a normal Granny mesh, before the coordinate
+    conversion: positions, normals, UVs, weights (0-255, four slots) and bone binding indices (four slots).
+    Rigid vertices come first, unpacked from the blocks' structure-of-arrays layout, with weight 255 on
+    their run's bone. The skinned vertices follow, each with two influences (weight0, weight1, bone0,
+    bone1 in one uint32). The header's sizes must agree with each other and with the blob length, and
+    every rigid vertex must belong to a bone run; otherwise GrannyError names the header, so a variant
+    we haven't seen fails loudly instead of producing garbage. Tangents are skipped: the glTF has none.
+
 read_mesh(mesh, bone_lookup, conversion)
-    Vertices to arrays. Bone indices go through the mesh's BoneBindings to skeleton bone indices; weights
-    (normalized uint8) become floats summing to 1; meshes without weights are bound rigidly to their first
-    bone binding. Positions and normals are converted, then the triangle winding is checked against the
-    vertex normals and reversed if most faces disagree (a mirror flips winding). One primitive per
+    Vertices to arrays. Packed meshes ("$packed", set by dump) go through unpack_vertices; the others are
+    read from their named columns or from the helper's converted copy. Bone indices go through the mesh's
+    BoneBindings to skeleton bone indices; an index past the bindings raises GrannyError. Weights
+    (normalized uint8) become floats summing to 1; meshes without weights are bound rigidly to their
+    first bone binding. Positions and normals are converted, then the triangle winding is checked against
+    the vertex normals and reversed if most faces disagree (a mirror flips winding). One primitive per
     topology group, each with its diffuse texture.
 
 read_model(document, model_index)
@@ -636,6 +659,12 @@ GODOT_PROJECT_NAME / CACHE_FOLDER / default_cache_dir()
     %APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache on Windows (Linux/macOS equivalents in the code).
     AOE3_CACHE or --cache override it.
 
+DEFAULT_PROPS / --props
+    Rock and underbrush models for decorating the map (cliff_rock_a-d_ne, underbrush_rock/bush_*_ne,
+    lake_rocks*_ne), converted like unit models and listed in the manifest's "props" (art path -> glTF).
+    The default textures now also include New England shorelines, cliff surfaces, the riverbed, underwater
+    textures and the first ten frames of the animated lake water (art/terrain/water/lake1/).
+
 DEFAULT_UNITS / DEFAULT_TEXTURES
     Explorer and Musketeer (M1-M4), Settler, TownCenter, Manor (the British house), TreeNewEngland,
     BerryBush and MineGold (M5), and two terrain sets with grass.
@@ -746,4 +775,385 @@ resolve(element, civ, target)
 anim_sets / wanted_sets / sound_path / cache_name
     Soundsets named by the units' SpecificSoundSet anim tags; everything the import needs; archive path and
     cache path of a sound file.
+
+
+scenario.py
+    Reads AoE3 scenarios (.age3scn / .age3Xscn / .age3Yscn): "l33t" + size + zlib, then a tree of
+    chunks (two-letter tag + uint32 length). Only what a map needs is read:
+    T3 (terrain, version 6 or 7): TT holds the texture groups (PassableLand, Water, NonPassableLand,
+    Underwater, Shoreline, Ice; version 7 adds more), each a list of texture names; then width, height,
+    tile size (2.0) and a base height; then TT (group per tile, u8), TS (index in the group per tile,
+    u8 in version 6 and u16 in version 7), WC (water colour per vertex, BGRA), WI (water type names),
+    WT (water type per tile, 255 = dry), then the vertex heights and the water surface heights (floats,
+    (w + 1) x (h + 1), x-major).
+    PT: the proto names used by the scenario; Z1: the placed objects (H1 > EN with owner, position and
+    orientation, UN with a name, then the proto index).
+    The title is the second string of the BG header (the cinematics and sub-scenarios often have none).
+    binary() writes the cache layout: heights f32, water heights f32, water colour RGBA8 per vertex,
+    texture palette index u16 and water type u8 per tile.
+
+main.py --maps / --map-objects
+    --maps globs scenarios under the install (default: every campaign scenario). The Mother Nature
+    objects whose proto matches --map-objects (trees, mines, berry bushes, underbrush, rocks, plants,
+    ruins...) are converted like units so the game can place them; failures there are warnings.
+    write_maps() converts the terrain textures each map uses and writes maps/<id>.json and .bin; the
+    manifest gets "maps" (title, campaign, size, player count, objects converted).
+
+main.py --ui / --fonts
+    Original UI textures (pregame menu, core buttons, in-game console, loading screens, resource and
+    banner icons) and the install's fonts (copied to fonts/), listed in the manifest's "ui" and "fonts".
+
+gr2.read_model
+    Meshes without vertices are skipped (one prop model has an empty mesh binding).
+
+
+xs.py
+=====
+A small interpreter for the subset of XS (Ensemble's C-like script language) that the random-map
+scripts in RM, RM2 and RM3 use. randommap.py runs the scripts with it; every rm* call goes to a host.
+
+TYPES / QUALIFIERS
+    The declaration keywords XS knows. Qualifiers (const, static, extern, ...) are accepted and ignored.
+
+TOKEN / tokenize(text, source)
+    Splits a script into numbers, strings, names and operators and drops // and /* */ comments (an
+    unterminated block comment runs to the end of the file). Strings have no escapes: the scripts write
+    texture paths with single backslashes ("new_england\ground1_ne"). Each token keeps its line number.
+
+text_of(value)
+    How a value looks when added to a string ("Player"+i). Floats use %f like the engine's printf.
+
+coerce(kind, value) / default_of(kind)
+    XS converts values to the declared type on every assignment, parameter and return: a float stored in
+    an int is truncated toward zero (int size=2.0*sqrt(...)), an int stored in a float becomes a float.
+    Vectors are 3-tuples. default_of is the value of a declaration without an initialiser.
+
+truthy(value)
+    Conditions accept ints, floats, bools, strings (non-empty) and vectors.
+
+_divide / _modulo / _add / _subtract / _multiply / _equal, BINARY, COMPOUND, PRECEDENCE
+    Operators with C semantics: int / int truncates toward zero, % keeps the sign of the left side,
+    division by zero gives 0 instead of crashing, + concatenates when either side is a string, vectors
+    add, subtract and scale. PRECEDENCE lists the binary levels from loosest (||) to tightest (* / %).
+
+Parser
+    Recursive descent. program() reads includes, functions and global declarations; a stray "}" at the
+    top level is skipped because several shipped scripts (texas.xs, yukon.xs, ...) end with one.
+    statement() handles declarations, if/else, while, do/while, break, continue, return and blocks;
+    switch and rules are not used by the scripts and raise an error.
+    for_statement(): XS writes for(i=0; <n) (start value, comparison and bound; the variable steps by +1
+    for < and <=, by -1 for > and >=). A normal C for(init; cond; step) is accepted as well.
+    expression() treats "name = ...", "+=", "-=", "*=", "/=" as assignments; unary() and postfix() add
+    negation, !, ++ and --, calls, literals and parenthesised expressions.
+
+Frame / Function
+    Variables of one call (values and declared types) and a compiled user function. Like XS, a function
+    has one scope: a variable declared inside a block stays visible after it.
+
+Interpreter(host, search_dirs, max_steps)
+    host must offer constant(name) (raising KeyError when unknown), call(name, args) and warn(text).
+    load(path) parses a script and, depth first, every include, looked up case-insensitively next to the
+    including file and then in search_dirs; each file is loaded once.
+    run(entry) runs the global declarations, then main().
+    tick() counts executed statements and stops a script after max_steps so a loop that waits for
+    something the generator never does cannot hang the importer.
+    lookup() reads locals, then globals, then the host's constants; an unknown name is reported once and
+    reads as 0 (some scripts read variables only declared in a branch that did not run).
+    assign() writes to the frame that declared the name (local, then global) and creates a local
+    otherwise (the loop variable of for(i=...)).
+    call() dispatches to user functions, then the built-ins (sqrt, abs, trig, vector(), xsVector*), then
+    the host.
+    compile_expression / compile_statement turn the parse tree into nested Python closures once, so a
+    loop does not re-walk the tree. break, continue and return travel as the private exceptions
+    _Break, _Continue and _Return.
+
+
+randommap.py
+============
+Runs AoE3's random-map scripts (RM3 by default) and turns the result into the same map format as the
+converted scenarios: a height field, water, a texture per tile, the Mother Nature objects and one start
+position per player. The engine's map generator is closed source, so the rm* calls are reimplemented
+from what the scripts ask for; the output follows the scripts' intent, not the original pixel for pixel.
+
+Constants
+    GENERATOR_VERSION is part of the reuse fingerprint: raise it whenever the generator's output changes.
+    TILE is 2 m, as in the scenarios. LAND / WATER / BLOCKED / SHALLOW are the tile kinds used by terrain
+    constraints and placement (BLOCKED = cliff sides, SHALLOW = fords, passable by land and water units).
+    ELEVATION_FREQUENCY scales the scripts' elevation frequencies (cycles per tile) so their hills have a
+    size similar to the original maps. LOCATION_SLACK: an area whose requested location is taken may
+    start this many tiles away, otherwise it fails like in the game. INFLUENCE_WEIGHT makes influence
+    segments pull less than the area's own blobs. TREE_SPACING is the grid forests are planted on.
+    CIVS: the names rmGetCivID knows; every player is reported as a European civ (British), so Asian
+    and Native-only branches of the scripts are skipped.
+    IGNORED: calls that only affect lighting, triggers, mercenaries, natives, connections, home-city
+    points and similar; they are not reported as unknown.
+
+smoothstep / box_blur / tile_average / vertex_mask
+    Helpers on numpy grids. Tiles are (width, depth) arrays indexed [x, z]; vertices are
+    (width + 1, depth + 1). vertex_mask turns a tile mask into a vertex mask (every / any of the four
+    tiles around the vertex).
+
+distance_field(mask)
+    Exact Euclidean distance from every cell to the nearest True cell, in cells, in plain numpy: a 1-D
+    pass per column, then for every row the minimum over all columns of dx^2 + column distance^2
+    (processed in chunks to bound memory). About 10 ms for a 160 x 160 map. Used for every distance
+    constraint, edge blend and beach.
+
+fbm / uniform_rank
+    Value-noise fractal (octaves, persistence, frequency in cycles per cell) seeded from the generator's
+    random stream. uniform_rank flattens a noise field to an even distribution so a terrain mix's texture
+    weights become the share of tiles each texture gets.
+
+texture_key / snake / number
+    Texture names are stored as "terrain/<folder>/<name>" in lower case, like the scenarios' palettes.
+    snake() turns rmSetAreaMinBlobs into set_area_min_blobs: Generator.call looks up api_<snake name>.
+
+PointIndex
+    Objects in 8 m cells, for "is anything of this type / class within d metres" checks during placement.
+
+TerrainLibrary(sources, archive_set, catalog)
+    Reads the install's terrain data once: art/terrain/terraintypes*.xml (texture -> terrain class),
+    art/terrain/mix/*.xml (terrain mixes: textures with weights and the turbulence noise that picks
+    them), data/forest*.xml (floor or floormix, density, tree protos, underbrush), data/clifftypes*.xml
+    (top, top edge, side and bottom edge textures) and data/waterbodies*.xml (colour, depth, bottom,
+    bank and outer bank textures, beach textures by distance). Water bodies shallower than 1 m (Bayou)
+    are walkable. proto(name) returns the canonical proto name, its unit types (for type distance
+    constraints: "gold", "resource", "AbstractNugget", ...), whether it lives on water and its
+    obstruction radius. known(name) tells whether a name is a proto at all.
+
+Area / ObjectDef / Constraint
+    What the script set up through rmSetArea*, rmAddObjectDef* and rmCreate*Constraint.
+    Constraint.static_mask() is the part that only depends on terrain, areas and classes of areas;
+    area_mask() also turns objects into tiles (used when growing areas); point_ok() checks the object
+    part (type distance, class distance to placed objects) for one candidate point.
+
+Generator
+    The rm* implementation. call(name, args) maps a script call to api_* (extra arguments are dropped),
+    counts unknown calls and turns errors into warnings so one bad call does not abort a map.
+    Coordinates: the scripts use fractions (0..1) and metres; x runs along the first grid axis, z along
+    the second, and the game's to_world() maps them the same way as for scenarios.
+
+Generator: map setup
+    rmSetMapSize allocates the grids (2 m tiles). rmTerrainInitialize("water") fills the map with the sea
+    type (rmSetSeaType) at sea level, ground at sea level minus the water body's depth; any other name is
+    a texture or a mix, at the given height, painted with rmSetBaseTerrainMix if one was set. Map-level
+    elevation (rmSetMapElevationParameters) adds turbulence (absolute-value noise, so land never sinks
+    below its base height) and rmSetMapElevationHeightBlend smooths it.
+
+Generator: players
+    rmSetPlacementSection fractions run clockwise from the top (+z): fraction 0.25 is +x. The scripts
+    rely on this (Carolina keeps its ocean side free of players with it). rmPlacePlayersCircular spaces
+    the players of the current placement team evenly inside the section; rmPlacePlayersLine puts them on
+    a line; rmSetPlayerPlacementArea squeezes circular placement into a rectangle. With 2 players there
+    are 2 teams; with more, the first half of the players is team 0 and the rest team 1.
+    rmPlayerLoc*Fraction places everyone on a circle first if the script never placed them.
+
+Generator: constraints
+    constraint_mask() builds a tile mask per constraint kind: class distance (tiles of areas in the
+    class, plus objects in the class when growing areas), type distance (objects of that proto or unit
+    type), terrain distance ("Land", false = keep away from water and cliffs; "land", true = keep away
+    from dry land; "water" kinds the same for water), box, pie (angles clockwise from +z like player
+    placement), corner, trade route, area, area distance, max height and edge distance. Distance fields
+    are cached per (feature, version) and recomputed only when what they depend on changed.
+
+Generator: areas
+    Areas may overlap areas built earlier (Bayou's forests sit on its islands without a parent); a
+    child area (rmCreateArea(name, parent)) stays inside its parent; areas built together by
+    rmBuildAllAreas never share tiles. prepare_area() picks the size (min..max fraction of the map), the
+    centre (location, player or team location, or a random allowed tile), the blob centres
+    (rmSetArea*Blobs, blob distances in metres) and the influence points, and computes a growth priority:
+    distance to the nearest centre plus smooth noise whose strength grows as coherence falls.
+    grow_step() claims one tile at a time from a heap, only through allowed tiles (constraints, world
+    circle, parent), so areas stay connected. build_areas() grows a batch round-robin; separate() then
+    trims batch members that must keep a class distance from each other by half that distance each, which
+    leaves channels between Bayou's islands. rmBuildArea returns false when the area got less than half
+    its minimum size, which ends the scripts' "try until it fails 3 times" loops.
+
+apply_area(area)
+    Water areas become water of their type with the surface at the area's base height (sea level if none)
+    and a bed carved below it (carve_water: bed depth from the water body, banks sloping up outside).
+    Other areas turn water into land only if they have a base height at or above sea level; terrain
+    types, mixes, forest floors and rmAddAreaTerrainLayer bands (by distance from the area's edge, in
+    tiles) are painted on dry tiles only, so a forest or grass patch never drains a pond.
+    raise_area(): the area's vertices get its base height plus its elevation noise; the ground outside,
+    within a blend width taken from the smooth distance, is smoothed toward it. Blending outward only
+    keeps low continents (Carolina at 0.5 m above the sea) dry up to their edge.
+    build_cliff(): raises (or lowers) the area by the cliff height, steeply along rmSetAreaCliffEdge's
+    edge sections and as ramps elsewhere, paints top, top edge, side and bottom edge textures from the
+    cliff type and marks the steep tiles as BLOCKED.
+    plant_forest(): trees of the forest type on a jittered grid over the area's dry tiles; density
+    (forest.xml or rmSetAreaForestDensity) decides how many grid points get a tree; underbrush protos are
+    added near trees when the script asked for underbrush.
+
+Generator: objects
+    place_definition() finds candidate tiles from the static constraint masks, the distance ring
+    (min/max distance from the placement point) or the area, and dry or wet tiles depending on the first
+    item's proto, then tries random points until the object constraints accept one. A definition with no
+    distance set is placed exactly at the point. place_items() scatters each item's count within its
+    cluster distance. Objects of player 0 end up in the map; player objects (town centres, starting
+    units, water flags) only steer later placement, because the game builds the towns itself.
+    rmGetUnitPlacedOfPlayer / rmGetUnitPosition / rmFindClosestPoint* answer from the placed objects
+    and the closest-point constraints.
+
+Generator: groupings, trade routes, rivers
+    Groupings (native villages, decorations from RM*/groupings) are not built; the calls succeed so the
+    scripts continue. Trade routes are only a polyline: waypoints, rmGetTradeRouteWayPoint and the
+    trade-route distance constraint work, nothing is painted. Rivers (rmRiverCreate/AddWaypoint/
+    AddShallow/Build) meander between their waypoints, are carved to the water body's depth with
+    shallow fords at the requested fractions, and get bank and outer bank textures. Their surface is the
+    sea level unless the land around is more than 4 m above it.
+
+finish()
+    Decides which tiles are wet: below their water surface (water areas, rivers) or, when a sea type was
+    set, below sea level (land that the edge blend left under water becomes beach shallows). Builds the
+    water type per tile, the water surface per vertex (highest neighbouring wet tile) and the water
+    colour per vertex, then paint_beaches() paints beach textures (by distance in metres) or bank and
+    outer bank textures on land next to the nearest water body.
+
+RandomMap / generate(script, library, players, seed, ...)
+    One generated map in the shape write_maps() in main.py expects (texture_of, players, heights,
+    water_heights, water_color, tile_water, objects) plus starts (one [x, y, z] in AoE3 metres per
+    player), the group "Random Maps", the description and the calls that were not understood.
+
+script_info / map_key / name_pattern / find_scripts
+    A script counts as a map only if a <mapinfo> .xml with the same name sits next to it (backups like
+    bayou2backup.xs and the include files have none); the title and description come from the string
+    table ids in that file. Map ids are rm_<script name>. --random-maps names match the ids, with or
+    without "rm_", spaces or underscores, and * as a wildcard. Without names only the first folder of
+    RM3, RM2, RM that has scripts is used.
+
+fingerprint / save / load / generate_all
+    A generated map is kept in importer/out/randommaps/<id>.json + .bin (the same binary layout as the
+    cache but with indices into the map's own texture name list) together with a fingerprint of
+    GENERATOR_VERSION, player count, seed and the bytes of the script, its includes and its .xml.
+    generate_all() reuses a kept map when the fingerprint matches and otherwise generates it; a script
+    that fails is logged and skipped.
+
+main.py --random-maps / --no-random-maps / --random-players / --random-seed
+    By default every RM3 script that works is generated with 2 players and seed 1 and listed in the
+    manifest's "maps" with group "Random Maps". --random-maps NAME ... limits the set, --no-random-maps
+    turns them off, --random-players 2-8 and --random-seed change the layout. The trees, mines and
+    berry bushes they place go through map_object_protos() and --map-objects like the scenarios' objects;
+    animals, fish, nuggets and sockets are written to the map but not converted.
+    write_maps() takes the group from the map when it has one and adds "starts" and "description".
+
+
+civs.py
+    Reads each nation's Age0<Civ> tech in data/techtreey.xml: its "Data / Enable" effects with a ProtoUnit
+    target are the units and buildings that nation has. Splits them by the proto's Building unit type
+    (walls, trading posts and docks are left out for now) and keeps each one's AllowedAge. main.py
+    --civs (default: the eight European nations) imports every listed building and writes the manifest's
+    "civs": {nation: {buildings: [{name, age}], units: [{name, age}]}}. `python importer/civs.py` prints
+    the lists.
+
+gr2.read_mesh / read_model
+    Meshes with no readable vertices are skipped; a model with no readable mesh at all raises GrannyError,
+    so the unit is reported as failed instead of becoming invisible. (The grass "tree" models once
+    skipped here for their 'FD' layout use the packed format, which is now decoded; see below.)
+
+
+main.py --civs (units)
+    The nations' units are imported too, except Sheep, the Spy and the Petard (their mechanics do not
+    exist yet).
+
+sounds.convention_types
+    For units whose sound file has no voices: looks up "<nation prefix><unit><male|female><type>" sets
+    (Select, Acknowledge, Attack, Build, Farm, GatherCoin, GatherFruit, GatherMeat, GatherWood) for each
+    nation; female ones are stored as "<Type>@female".
+
+gr2 packed meshes
+    Some models store their vertices in Ensemble's own packed format: the vertex type is a single byte
+    member and the blob starts with the magic 0xFDABCD01. Granny cannot unpack it (the game engine does
+    it itself), so dump() marks these meshes "$packed" and read_mesh() decodes them with
+    unpack_vertices(): rigid vertices in blocks of four per bone, then skinned vertices with two
+    influences, 7-bit-per-axis normals (layout: docs/formats.md 6.6). This covers about half the cavalry,
+    archers, skirmishers, priests and artillery, the Coureur, the Envoy, every ship, the fish and some
+    lake and grass props. Models that mix packed and plain meshes and were converted before the decoder
+    existed are missing their packed meshes in an old cache; the model fingerprint does not change when
+    gr2.py does, so rebuild with --clean once. Other unreadable layouts go through the helper's
+    "vertices" command, which lets Granny convert the mesh to its PWNT3432 layout (position, 4 bone
+    weights, 4 bone indices, normal, UV) and copy the indices.
+
+
+importer/effects.py
+===================
+Converts the AoE3 particle effects the game uses into one file, effects/effects.json, with their textures.
+
+wanted(manifests)
+    Collects what the converted units and buildings use: particle set names from Particles tags on their
+    animations, particle files from ParticleSystem attachments, and impact effects named by their tactics
+    (impacteffect). EXTRA_SETS (musketshot, smallcannonmuzzle) and EXTRA_IMPACTS (cannon, mortar, gun) are
+    always included.
+
+read_particlesets(archive_set)
+    art/effects/particlesets.xml plus the xpack and ypack files: named sets of .particle files, each with an
+    optional bone.
+
+parse_particle(root)
+    One .particle file (an XMB <particlefile>) into a flat dictionary: emitter (loop, tied to emitter, max
+    particles, life, rate, emission time, dormancy, velocity, acceleration, appearance type), shape (type,
+    radii, centre height, off-axis angles), appearance (additive for materialtype 1, orient by motion,
+    sprite-sheet frames, emissive colour, texture files), opacity / scale / speed / colour stages (value,
+    variance, hold and fade seconds) and forces (gravity, spin, random orientation, wind).
+    Colours are 0xRRGGBB integers. The per-texture "material" is only a stage index.
+
+parse_impact(root)
+    An .impacteffect file: per surface (wood, stone, flesh, terraingrass, terrainwater...) a list of weighted
+    entries with particle sets, secondary sets and sound sets.
+
+EffectImporter
+    particle(path) converts one emitter and its textures (DDT to PNG through Importer.texture); particle sets
+    resolve by name, through effect .xml files (animfiles whose ParticleSystem asset names a set), or as a
+    single .particle file. impact(name) converts an impact effect and every set it names.
+
+import_effects(importer, archive_set, cache, manifests)
+    Writes effects/effects.json ({particles, sets, impacts, attachments}) and returns the manifest's
+    "effects" section ({file, particles, sets, impacts}).
+
+importer/units.py death_models(scope, component_name, lod)
+    Death animations (any anim whose name starts with "Death") that show a component other than the body
+    get that component's models recorded under "anim_models" (top level and per submodel), e.g. the
+    Barracks' barracks_generic_deathModel or the Caravel's caravel_ship_deathModel. scope_jobs adds them to
+    the unit's models, so they are converted and the death clip is sampled against them (they carry the
+    debris bones the clip animates; sampled against the intact model those tracks were lost).
+
+importer/effects.py fires()
+    Reads art/effects/fire/fire.xml (the attachments AoE3 burns on damaged buildings: flames, ground fires,
+    embers, white smoke) into sets "fire:<particle>"; effects.json lists their keys under "fires".
+
+importer/gr2.py material_flags / wants_alpha_test / see_through_share
+    AoE3 textures flagged player_color use their alpha for two things: team colour (low but non-zero alpha,
+    or exactly zero on soldiers) and holes (exactly zero, around ropes and scaffolding). Ensemble chose
+    per material, so each primitive now keeps its Granny material's name, its 3ds Max "Two-sided" flag and
+    whether it has an Opacity map, and a material is marked "aoe3_alphatest" in the glTF extras when:
+    its name contains "alphatest" (the Caravel's sail and rigging), or it is two-sided with an opacity
+    map (scaffolding), or it belongs to a ship or construction model (art/units/naval/,
+    art/buildings/constructions/), its texture is player_color and more than 15% of the texels its
+    triangles cover are fully transparent (the Frigate's and Monitor's rigging, whose materials have no
+    other hint). Materials named "playercolor" never are (they are the team-coloured pieces). Soldiers
+    are left alone: their coats use exactly-zero alpha for team colour.
+    The glTF extras also carry "aoe3_material" (the Granny material name). add_material caches per
+    texture, alpha test and playercolor flag.
+
+importer/main.py MATERIAL_VERSION
+    Part of every model's fingerprint, so changing how materials are written re-converts the models.
+    Texture info handed to gr2 includes png_path, the decoded PNG in the cache, for the coverage test.
+
+Impact sounds (importer/effects.py import_effects, importer/main.py import_sounds)
+    import_effects also returns "sounds": every sound set the converted impact effects name (CannonImpactDirt,
+    CannonImpactWood, CannonImpactWater, CannonImpactStone, CannonImpactFlesh, Explosion, the bullet and
+    melee hits...). It now runs before the sound import, and import_sounds(..., extra) adds those names to
+    the sets it converts, so cannon shells and the other impacts are heard (AoeParticles.play_impact plays
+    them with the particles).
+
+importer/effects.py particleset_files
+    The particle sets come from every file named by art/effects/particleSetFileList.xml (twelve files: the
+    base, xpack and ypack lists plus the cannon muzzle, torch, fire ship, war wagon, explosion, geyser and
+    animal sets), so sets such as the Organ Gun's OrganGunMuzzle01 (its own flame, glow, smoke and sparks at
+    bone_muzzle) and the Mortar's mortarmuzzlefx resolve.
+
+importer/gr2.py read_mesh, importer/main.py OPTIONAL_MODEL_WORD
+    A mesh without vertex data is skipped instead of failing the model. Death (debris) models are optional:
+    when one cannot be converted (the Livestock Pen's has no usable mesh) the importer warns and imports the
+    building without its collapse animation.
 

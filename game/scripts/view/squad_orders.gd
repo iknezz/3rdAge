@@ -137,7 +137,7 @@ func _hold(units: Array[Unit]) -> void:
 func _attack(units: Array[Unit]) -> void:
 	var victim: Node3D = _crosshair_enemy()
 	var structure := session.direct.crosshair_building
-	if victim == null and is_instance_valid(structure) and structure.player != session.hero.player and structure.is_targetable():
+	if victim == null and is_instance_valid(structure) and GameConfig.is_enemy(session.hero.player, structure.player) and structure.is_targetable():
 		victim = structure
 	if victim == null:
 		notice.emit("No enemy under the crosshair")
@@ -221,7 +221,7 @@ func _remember(unit: Unit, ai: AIController) -> void:
 
 func _crosshair_enemy() -> Unit:
 	var looked := session.rig.crosshair_unit
-	if is_instance_valid(looked) and looked.player != session.hero.player and looked.is_targetable():
+	if is_instance_valid(looked) and GameConfig.is_enemy(session.hero.player, looked.player) and looked.is_targetable():
 		return looked
 	var camera := session.rig.camera
 	var forward := -camera.global_basis.z
@@ -229,7 +229,7 @@ func _crosshair_enemy() -> Unit:
 	var best_angle := deg_to_rad(GameConfig.SQUAD_TARGET_CONE)
 	for node in get_tree().get_nodes_in_group("units"):
 		var other := node as Unit
-		if other == null or other.player == session.hero.player or not other.is_targetable():
+		if other == null or not GameConfig.is_enemy(session.hero.player, other.player) or not other.is_targetable():
 			continue
 		if other.global_position.distance_to(session.hero.global_position) > GameConfig.SQUAD_TARGET_RANGE:
 			continue
@@ -245,7 +245,7 @@ func _nearest_enemy(point: Vector3, radius: float) -> Unit:
 	var best_distance := radius
 	for node in get_tree().get_nodes_in_group("units"):
 		var other := node as Unit
-		if other == null or other.player == session.hero.player or not other.is_targetable():
+		if other == null or not GameConfig.is_enemy(session.hero.player, other.player) or not other.is_targetable():
 			continue
 		var distance := other.global_position.distance_to(point)
 		if distance <= best_distance:

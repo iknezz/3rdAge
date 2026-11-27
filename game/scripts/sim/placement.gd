@@ -6,6 +6,25 @@ const CHECK_LIFT := 0.3
 const FIELD_MARGIN := 4.0
 const RING_STEP := 3.0
 const ANGLE_STEPS := 16
+const MAX_STEP := 1.2
+
+
+static func slope(point: Vector3, radius: float) -> float:
+	var lowest := INF
+	var highest := -INF
+	for offset: Vector2 in [Vector2.ZERO, Vector2(radius, radius), Vector2(-radius, radius), Vector2(radius, -radius), Vector2(-radius, -radius)]:
+		var h := WorldMap.height(point.x + offset.x, point.z + offset.y)
+		lowest = minf(lowest, h)
+		highest = maxf(highest, h)
+	return highest - lowest
+
+
+static func is_water_building(unit_name: String) -> bool:
+	for civ: String in AssetCache.manifest.get("civs", {}):
+		for entry: Dictionary in AssetCache.manifest["civs"][civ].get("buildings", []):
+			if str(entry.get("name", "")) == unit_name:
+				return bool(entry.get("water", false))
+	return unit_name == "Dock"
 
 
 static func footprint(unit_name: String) -> float:
@@ -14,9 +33,19 @@ static func footprint(unit_name: String) -> float:
 
 static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float, player: int, check_cost := true) -> String:
 	var radius := footprint(unit_name)
-	var half := GameConfig.FIELD_SIZE * 0.5 - FIELD_MARGIN - radius
-	if absf(point.x) > half or absf(point.z) > half:
+	var half := WorldMap.half_extents() - Vector2.ONE * (FIELD_MARGIN + radius)
+	if absf(point.x) > half.x or absf(point.z) > half.y:
 		return "too close to the edge"
+	if is_water_building(unit_name):
+		if WaterGrid.current == null or WaterGrid.current.nearest_water(point, int(ceil((radius + 4.0) / WaterGrid.CELL))) == null:
+			return "must be built on the shore"
+		if WorldMap.water_depth(point.x, point.z) > WaterGrid.DRAFT * 2.0:
+			return "too far from the shore"
+	else:
+		if slope(point, radius) > MAX_STEP:
+			return "the ground is too steep"
+		if WorldMap.near_water(point.x, point.z, 0.3):
+			return "too close to the water"
 	if check_cost:
 		var price := Economy.cost_of(AssetCache.unit(unit_name).get("proto", {}))
 		if not Economy.can_afford(player, price):
@@ -45,6 +74,7 @@ static func find_spot(world: Node3D, unit_name: String, center: Vector3, yaw: fl
 			var angle := offset + TAU * step / ANGLE_STEPS
 			var point := center + Vector3(cos(angle), 0.0, sin(angle)) * distance
 			point = Vector3(snappedf(point.x, GameConfig.BUILD_SNAP), 0.0, snappedf(point.z, GameConfig.BUILD_SNAP))
+			point.y = WorldMap.height(point.x, point.z)
 			if problem(world, unit_name, point, yaw, player, false) == "":
 				return point
 		distance += RING_STEP

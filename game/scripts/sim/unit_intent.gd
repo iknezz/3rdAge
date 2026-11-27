@@ -4,6 +4,7 @@ extends RefCounted
 enum AttackKind { NONE, RANGED, MELEE, SIEGE }
 
 var move := Vector3.ZERO
+var steer := Vector3.ZERO
 var run := false
 var face := Vector3.ZERO
 var turn_fast := false

@@ -4,6 +4,7 @@ extends StaticBody3D
 signal depleted(site: ResourceSite)
 
 const MIN_HEIGHT := 1.0
+const SETTLE_RADIUS := 1.2
 
 var unit_name := ""
 var kind := "Wood"
@@ -45,7 +46,18 @@ func setup(name_in_cache: String) -> bool:
 	add_child(collider)
 	add_to_group("resources")
 	add_to_group(GameConfig.NAVIGATION_GROUP)
+	_settle()
 	return true
+
+
+func _settle() -> void:
+	if radius < SETTLE_RADIUS:
+		return
+	var lowest := INF
+	for offset: Vector2 in [Vector2.ZERO, Vector2(radius, 0), Vector2(-radius, 0), Vector2(0, radius), Vector2(0, -radius)]:
+		lowest = minf(lowest, WorldMap.height(global_position.x + offset.x, global_position.z + offset.y))
+	if lowest < global_position.y:
+		position.y -= global_position.y - lowest
 
 
 func take(want: float) -> float:

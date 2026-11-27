@@ -398,7 +398,7 @@ Format 9 bump maps keep a normal map's X in **alpha**, its Y in **green**, red n
 
 - `FileInfo`: `ArtToolInfo` (basis and units, 6.4), `ExporterInfo` ("Granny Standard Exporter, SDK version 2.5.0.1"), `FromFileName` (the artist's `.max` path), and lists of `Textures`, `Materials`, `Skeletons`, `VertexDatas`, `TriTopologies`, `Meshes`, `Models`, `TrackGroups` and `Animations`. Model files have 0 animations; animation files have no meshes.
 - **Skeleton:** a 3ds Max Biped, `Bip01` root, with bones like `Bip01 Pelvis`, `Bip01 R Thigh`, `Bip01 Head`, `Bip01 Prop1/Prop2` (hand props) and `bone hitpointbar`. The Explorer has 24 bones, the Musketeer 27. Each bone has a name, parent index, local rest `Transform` and `InverseWorldTransform` (4×4, row-vector form, translation in the last row; byte-for-byte the same layout as a glTF column-major inverse bind matrix).
-- **Mesh:** a variant vertex array with layout `Position` (3 floats), `BoneWeights` (4 × normalized uint8), `BoneIndices` (4 × uint8), `Normal` (3), `Tangent` (3, all zero), `TextureCoordinates0` (2). Bone indices point into the mesh's `BoneBindings` list (18 for the Explorer), which names skeleton bones. Triangles are in `PrimaryTopology.Indices16`, split into `Groups` `{MaterialIndex, TriFirst, TriCount}`.
+- **Mesh:** a variant vertex array with layout `Position` (3 floats), `BoneWeights` (4 × normalized uint8), `BoneIndices` (4 × uint8), `Normal` (3), `Tangent` (3, all zero), `TextureCoordinates0` (2). Many later models use Ensemble's packed vertex format instead (6.6). Bone indices point into the mesh's `BoneBindings` list (18 for the Explorer), which names skeleton bones. Triangles are in `PrimaryTopology.Indices16`, split into `Groups` `{MaterialIndex, TriFirst, TriCount}`.
 - **Materials:** a material has `Maps` such as `{"Diffuse Color" → Map}` and `{"Bump" → Map #0}`. The map material holds a `Texture` whose `FromFileName` is the artist path, e.g. `D:\Age3w\art\units\explorers\b_explorer.ddt`. Everything after `\art\` is the archive path.
 - Mesh `ExtendedData` carries Max user properties, e.g. `AnimationLength=3.0`.
 - UVs need no flip: textures land correctly as stored.
@@ -430,6 +430,42 @@ Every `.gr2` declares its own basis in `ArtToolInfo`, and **files differ**:
 ### 6.5 Results
 
 `python importer/gr2.py gltf …` wrote `explorer_british` (456 vertices, 24 joints, 7 animations: Idle, Walk, Run, HandAttack, RangedAttack, Reload, Death) and `musketeer` (342 vertices, 27 joints, 7 stance animations). **Blender 5.3** (headless) imports both: armature, skinned mesh with vertex groups, textured material and every action at the right length. Renders of rest, idle, walk, melee/bayonet, fire and death poses all look right. Not included yet: attachments (hats, muskets, swords), which come from the anim XML in `units.py`, and bump maps.
+
+### 6.6 Ensemble's packed vertex format (`0xFDABCD01`): verified
+
+Many models from the later art passes (Hussar, Dragoon, Longbowman, Crossbowman, Skirmisher, Coureur, Priest, Culverin, Mortar, Lancer, Ruyter, Cossack, Strelet, Cavalry Archer, Spahi, Oprichnik, Abus Gun, War Wagon, Missionary, Envoy, every ship, the fish and some lake/grass props) don't store a normal Granny vertex array. The mesh's `PrimaryVertexData.Vertices` is a variant array whose type is one `uint8` member named `FD`, so Granny sees only raw bytes and `GrannyCopyMeshVertices` can't convert it. The game decodes the bytes itself. `gr2.py` (`unpack_vertices`) does the same. We didn't need to look inside `age3y.exe`: the layout below follows from the data and was checked against an unpacked copy of the same mesh.
+
+All values are little-endian. A blob has four parts: a 64-byte header, a bone-run table, rigid blocks, then skinned vertices.
+
+**Header (16 × uint32):**
+
+| Offset | Field |
+|---:|---|
+| 0 | magic `0xFDABCD01` (bytes `01 CD AB FD`) |
+| 4 | blob size minus 12 |
+| 8 | a hash or checksum (differs per mesh; not checked) |
+| 12 | vertex count = rigid vertices + skinned vertices |
+| 16, 20 | bone-run count, bone-run table bytes (8 per run, padded to a multiple of 16) |
+| 24, 28 | rigid block count, rigid block bytes (112 per block) |
+| 32, 36 | skinned vertex count, skinned bytes (32 per vertex) |
+| 40 | rigid vertex count (4 per block) |
+| 44 | highest bone binding used + 1 (at most the mesh's `BoneBindings` count) |
+| 48 | 0 or 1 (402 of the 1930 meshes). On the meshes we checked, 1 means no tangents (all tangent words are `0x404040`) and no duplicated vertices |
+| 52–63 | zero |
+
+The sizes always add up: 64 + run bytes + block bytes + skinned bytes = blob size.
+
+**Bone runs** (at 64): `{uint16 block count, uint16 first rigid vertex, uint32 bone binding}`. Rigid vertices are grouped by the one bone they follow. Runs are in vertex order, and each starts where the previous one ends.
+
+**Rigid blocks** (112 bytes, 4 vertices as a structure of arrays, the SIMD-friendly layout): `float x[4], y[4], z[4]; uint32 normal[4]; uint32 tangent[4]; float uv[4][2]` (u, v pairs). Each vertex has weight 1 on its run's bone.
+
+**Skinned vertices** (32 bytes): `float position[3]; uint8 weight0, weight1, bone0, bone1; uint32 normal; uint32 tangent; float u, v`. weight0 + weight1 = 255 always. The packer keeps the two strongest of Granny's four influences and rescales them: a vertex with 143/64/48 in the unpacked twin has 177/78 here.
+
+**Direction words** (normal and tangent): byte 0 = x, byte 1 = y, byte 2 = z, each 7 bits (0–127), value = byte / 63.5 − 1. Byte 3 is `0xFF` on normals. On tangents it is `0xFF` or `0x7F`; the top bit is probably the bitangent sign, which we haven't confirmed. Decoded normals are unit length (mean 1.000, deviation 0.004). Tangents copy Granny's `Tangent`, which is not normalized (lengths 0, 0.5 or 1). `gr2.py` doesn't use them.
+
+**Vertex order and the rest:** vertex *i* is rigid vertex *i* (block *i* / 4, slot *i* mod 4) for *i* < rigid count, then the skinned vertices follow. The mesh's own `PrimaryTopology.Indices16` index this order directly. Bone indices (runs and skinned) point into the mesh's `BoneBindings`, as in normal meshes. Positions are in the same model space as Granny's `Position`. UVs are Granny's `TextureCoordinates0`, unflipped. About a quarter of the vertices aren't used by any triangle; each one is an exact copy (position and UV) of a used vertex, probably split off for tangents. Meshes with the no-tangent flag have none.
+
+**How it was checked:** every packed mesh in the install decodes, 1930 meshes in 1452 files (units, home city, native settlements). The header sizes are consistent, every index is within the vertex count, every bone within the bindings, and no mesh has more than 7811 vertices, so the 16-bit "first rigid vertex" never overflows. On 61 meshes from 42 files we went further. Decoded normals agree with the triangle normals (median dot product 0.7–1.0; the grass cards are lower, 0.3–0.5, because their normals deliberately point up, but they still face the same side). On the horse and infantry meshes we checked against the skeleton, a vertex's bone is typically its nearest or second-nearest. `light_cavalry_age2_horse` (packed) and `light_cavalry_age3_horse` (unpacked) share their mesh: positions and UVs are identical, normals agree (median dot product 0.998), and bone indices match. Decoded units render correctly in the game.
 
 ## 7. Build tools on the dev PC
 

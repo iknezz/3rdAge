@@ -1,0 +1,39 @@
+tools/godot_background.py
+=========================
+Launches Godot for tests so its window opens behind the windows you are using and never takes keyboard
+focus. Usage, from the game folder:
+
+    python ../tools/godot_background.py --path . -- --autotest=<dir> --scenario=<name>
+
+Every argument is passed to Godot unchanged, except --report-focus, which prints how many windows the
+run opened and whether one of them took the foreground. The GODOT environment variable overrides the
+executable (default D:\Godot\Godot_v4.7.2-stable_win64.exe). The exit code is Godot's.
+
+GODOT, WATCH_SECONDS, POLL_SECONDS
+    The executable, how long the launcher watches the new windows (12 s covers the boot splash, the menu
+    and the first scene), and how often it looks (every 50 ms).
+
+ProcessEntry, IoCounters, BasicLimits, ExtendedLimits
+    ctypes copies of the Windows PROCESSENTRY32W and JOBOBJECT_EXTENDED_LIMIT_INFORMATION structures.
+
+process_tree(pid)
+    The process and all its descendants, from a Toolhelp snapshot, so windows of child processes count too
+    (the console build and the net test start child processes).
+
+windows_of(pid)
+    The visible top-level windows that belong to that process tree.
+
+keep_behind(process, previous, report, locked)
+    For WATCH_SECONDS, puts every new Godot window at the bottom of the z-order without activating it. If
+    one takes the foreground anyway, gives the foreground back to the window that had it before. Releases
+    the foreground lock at the end.
+
+kill_with_launcher(process)
+    Puts Godot in a job object that kills it when the launcher exits, so a test killed by a timeout leaves
+    no Godot running.
+
+main()
+    Remembers the foreground window, locks foreground changes (LockSetForegroundWindow; Windows releases
+    the lock as soon as you click or press Alt, so it cannot get stuck), starts the GUI build with
+    SW_SHOWNOACTIVATE and with stdout and stderr passed through explicitly (Python only hands pipes to the
+    child when they are given), then waits for Godot and returns its exit code.

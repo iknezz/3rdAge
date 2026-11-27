@@ -264,8 +264,54 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] Barracks (200 wood) for you and the AI; trains Musketeers (75 food, 25 coin)
   - [x] Victory and defeat (no buildings and no Settlers left); notices for incoming waves and buildings under attack
   - Not done: difficulty levels, fog of war, AI scouting/retreating, other unit types; the AI knows where your buildings are
-- [ ] M7 Terrain & map
-- [ ] M8 Multiplayer
+- [x] M7 Terrain & map — done 2026-11-27 (self-tests with screenshots on the handmade map, three campaign maps and a generated map; not yet played by hand)
+  - [x] Twin Fords, our handmade map: hills, a cliff plateau with a ramp, a river with two fords, AoE3 New England textures blended by a splat shader, animated AoE3 water normals, HeightMapShape3D collision, a navmesh that keeps AI units to the fords
+  - [x] All 145 campaign scenarios of the install (vanilla, The WarChiefs, The Asian Dynasties) converted: per-tile AoE3 terrain textures, heights, water with its colour, and the Mother Nature objects (trees, mines, berry bushes, underbrush, rocks, plants, ruins: 88 protos, 388 models)
+  - [x] Skirmish on any of them: towns are placed on open ground near the scenario's player areas, with berries, a gold mine and a forest added only where the map has none
+  - [x] Everything uses the ground height (spawns, buildings, formation slots, markers, the build ghost, placement); the hero can't walk into deep water
+  - [x] Random maps — 2026-11-27: the importer runs the install's random-map scripts (`RM3/*.xs`) with its own XS interpreter (`importer/xs.py`) and a reimplementation of the `rm*` map calls (`importer/randommap.py`: areas, constraints, terrain mixes, water and rivers, cliffs, forests, mines, berry bushes, herds, player placement). All 46 RM3 maps with a map description generate (2 players, seed 1 by default; `--random-players 2-8`, `--random-seed`) and are listed in the lobby under Random Maps with one start per player; self-tested on New England, Great Plains, Texas, Carolina, Bayou, Deccan and Honshu
+  - Not done: cliffs as meshes (steep slopes get the cliff texture), animals and hunting (random maps place herds and fish, but they are not converted), random-map groupings (native villages, decorations) and trade-route paths, the scenarios' own units, triggers and objectives
+- [x] Main menu, lobby and in-game UI — done 2026-11-27
+  - [x] Main menu on the original art (loading-screen painting, pregame frame and red buttons, our title instead of the AoE3 logo): Single Player, LAN Game, Options, Help, Credits, Exit Game
+  - [x] Skirmish lobby: 8 slots (you, bots, open, closed), nation, colour and team per slot, map list (Twin Fords, campaign maps by campaign, custom maps), LAN box
+  - [x] LAN lobby: host, discovery over LAN and VPNs (Radmin VPN, Hamachi), join by IP, synced slots, chat; starting with remote players waits for M8
+  - [x] Options: volumes (master, music, effects, voices), fullscreen, vsync, anti-aliasing, mouse sensitivity, player name, FPS display (saved in `user://settings.cfg`)
+  - [x] In-game: the original bottom console in RTS view (minimap, population, idle settlers, clock, 6x3 command grid with unit icons, resources, selection panel), a resource bar with the original icons in the hero views, game menu on F10 (pauses)
+  - [x] Teams and up to 8 players in the simulation (one AI per bot)
+- [x] World Generator — done 2026-11-27: `World Generator/world_generator.py` turns `layout.png` (colour = texture, forest, water, mine, berries, player start) and `heightmap.png` into a map in `custom_maps/` that the lobby lists
+- [x] Ages, build menu, nations' buildings — done 2026-11-27
+  - [x] Five ages; advancing at the Town Center costs and takes what the install's politician techs say; buildings and units unlock by their AllowedAge (Barracks and Musketeers need the Colonial Age)
+  - [x] B opens the build menu in every view: the player's nation's buildings from the data (houses per nation, Market, Mill, Outpost, Barracks, Church, Saloon, Stable, Arsenal, Artillery Foundry, Plantation, Capitol), locked ones show the age they need
+  - [x] Mills and Plantations are endless food and coin fields; the AI builds a Mill, saves up and advances before it arms
+  - [x] First person keeps the musket at rest until the right mouse button is held
+  - [x] HUD text in the game's own framed panels, hero card, no controls text on screen; Options > Controls rebinds every key
+  - Not done: most new buildings are placeable and constructible but have no function yet (Market techs, Church techs, Stable/Artillery units, Capitol); walls, docks and trading posts
+- [x] M8 Multiplayer — done 2026-11-27 (self-test with two game instances on one PC; not yet played across two PCs)
+  - [x] LAN lobby (also Radmin VPN / Hamachi), host-authoritative match: the host simulates, clients show puppets from 20 Hz snapshots plus events, client heroes and orders go to the host
+  - [x] Everything the UI does works for clients: hero movement, aiming and fire, RTS and squad orders, building placement, training, age-up; notices per player
+  - Not done: internet play without a VPN (no NAT punch-through or relay), reconnecting, client-side prediction for the hero (movement has one round trip of delay), host migration
+- [ ] M9 Every nation — in progress (the user's goal: all units, buildings and logic of every nation, data-driven from the install)
+  - [x] Every European nation's buildings and units listed from its Age0<Civ> tech; buildings train the nation's units; real AoE3 damage, damage bonuses against unit types and armor; the AI builds Stables and Artillery Foundries and trains mixed armies
+  - [x] Converted so far: Musketeer, Pikeman, Halberdier, Grenadier, Rodelero, Dopplesoldner, Janissary, Cuirassier, Uhlan, War Dog, Falconet, Horse Artillery, Organ Gun, Settler Wagon, Imam
+  - [ ] 21 unit types use Ensemble's packed vertex format (0xFDABCD01) and are waiting for a decoder: Hussar, Dragoon, Longbowman, Crossbowman, Skirmisher, Coureur, Priest, Culverin, Mortar, Lancer, Ruyter, Cossack, Strelet, Cavalry Archer, Spahi, Oprichnik, Abus Gun, War Wagon, Missionary, Envoy, Cacadore
+  - [x] Artillery — done 2026-11-27: the five guns fire shells with area damage and building damage, unlimber before firing and limber before moving, with their own clips
+  - [x] AoE3 effects — done 2026-11-27: 137 particle emitters, 88 sets and 8 impact effects converted; cannon and musket impacts by surface, muzzle flashes from animation tags, ship and building death smoke; Mill sails turn, ship sails billow under way
+  - [x] Building damage and collapse — done 2026-11-27: damaged models below 99% health, AoE3 fires and smoke at the impact bones under 75%, and the collapse clip on each building's debris model; ships break apart on their wreck model
+  - [ ] Unit mechanics: healing, herding, Ottoman free settlers, Dutch banks, Russian batch training, home city shipments; buildings' own functions (Market, Church, Arsenal techs); natives, The WarChiefs and The Asian Dynasties nations
+  - [x] Naval — done 2026-11-27: Docks on the shore train ships onto the water; ships sail on a water grid (water bodies labelled, so boats only go where they can), turn at their proto rate, keep their hulls apart, plan around other ships and make way for friendly ones; side guns fire only abeam (broadside rule), long-range and mortar attacks in any direction, R broadside x3 with a 30 s wait; fishing boats fish; the Explorer boards with G, sails with W/S/A/D, fires the side he looks at, goes ashore with G. Bots build a Dock on the nearest good water, fish with boats, train warships by age, defend their water, hunt enemy ships and shell the coast during attacks (done 2026-11-27)
+- [x] Sky, weather, fog of war, chat and cheats — done 2026-11-27: day and night with sun, moon and stars, clouds, rain, snow and fog; fog of war in every view (lobby option); Enter chat with the AoE3 cheat codes; torches on T; settler voices per order
+
+**Learned in M8:**
+- Loading a world blocks the main thread for seconds; with ENet's default timeouts the client dropped right after the match began. Spawning puppets a dozen per frame and 20-60 s peer timeouts fixed it.
+- An RPC named `_input` silently overrides Node._input's signature check and stops the script compiling; RPC names must not collide with engine callbacks.
+- Sending a unit's whole order queue on every change (instead of single commands) keeps the existing squad code, which edits queues directly, working unchanged for clients.
+
+**Learned in M7:**
+- AoE3 scenarios are zlib ("l33t") chunk trees. Terrain grids are x-major with 2-unit tiles; heights, water surface and water colour are per vertex, textures and water types per tile. The Asian Dynasties scenarios (version 7) store the texture index as 16 bits; reading it as 8 bits gave a snow checkerboard on Delhi.
+- AoE3's world is left-handed: the converted models already are right-handed, so map positions flip z and objects use their stored forward axis.
+- Underbrush and plant cards flag their alpha as "player color" although it is a cut-out; for nature objects under `art/terrain` the game cuts it out.
+- Water drawn per tile shows the tile steps; drawing one more flat tile around the water and letting the ground cover it gives a natural shore.
+- Radmin VPN and Hamachi show up as their own /8 networks (26.x, 25.x); discovery broadcasts go to every local network's broadcast address, not only 255.255.255.255.
 
 **Open questions to answer in M0:**
 - ~~Exact folder layout and `.bar` file names of the installed Complete Collection~~ — answered 2026-11-27: retail install at `E:\Age of Empires III - Complete Collection` (not Steam, no `bin\`), 23 BAR v2 archives, 2.6 GB. See `docs/formats.md` §1.
@@ -282,7 +328,7 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
 - Unit textures use alpha as a player-color mask, not transparency. The material needs a team-color shader.
 - Every `.gr2` has its own coordinate system and units. Animations are converted per file before they're applied, so the importer handles this and the game never sees it.
 - Scale: 1 AoE3 unit ≈ 1.63 m by the files' own numbers, but the Explorer is 2.14 units tall. Pick one global scale factor in M1 so humans are about 1.8 m.
-- Players need the 32-bit helper. Either ship a prebuilt `grn_helper.exe` (our own code) or require the C++ build tools; decide before any release.
+- Players need the 32-bit helper. v0.1.0 (2026-11-27, the first public release, source only) requires the free C++ Build Tools and builds it on the first import; shipping a prebuilt `grn_helper.exe` (our own code) is still an option for later releases.
 
 **Learned in M1:**
 - AoE3 bodies are a single mesh, so "hide the head mesh" (§5.2) is done by collapsing the head bone in first person (`HeadHider`). The hat is a separate attachment and is hidden by render layer.

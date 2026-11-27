@@ -15,6 +15,12 @@ var rate := 1.5
 var anim := ""
 var reload_anim := ""
 var hit_time := DEFAULT_HIT_TIME
+var bonus := {}
+var area := 0.0
+var outer_distance := 0.0
+var outer_factor := 0.0
+var projectile := ""
+var impact := ""
 
 
 static func from_manifest(manifest: Dictionary, want_ranged: bool) -> Attack:
@@ -49,6 +55,14 @@ static func _build(manifest: Dictionary, chosen: Dictionary, protos: Array, want
 			proto_action = entry
 	attack.damage = _number(proto_action.get("damage", chosen.get("damage")), 10.0)
 	attack.damage_type = _text(proto_action.get("damagetype", "Ranged" if want_ranged else "Hand"))
+	for entry: Variant in _as_array(proto_action.get("damagebonus", [])):
+		if entry is Dictionary and entry.has("@type"):
+			attack.bonus[str(entry["@type"])] = _number(entry.get("#text"), 1.0)
+	attack.area = _number(proto_action.get("damagearea", chosen.get("damagearea")), 0.0) * GameConfig.AOE3_UNIT_SCALE
+	attack.outer_distance = _number(chosen.get("outerdamageareadistance"), 0.0)
+	attack.outer_factor = _number(chosen.get("outerdamageareafactor"), 0.0)
+	attack.projectile = _text(chosen.get("projectile"))
+	attack.impact = _text(chosen.get("impacteffect")).replace("\\", "/").get_file().to_lower()
 	var reach_units := _number(proto_action.get("maxrange", chosen.get("maxrange")), 12.0 if want_ranged else 1.75)
 	attack.reach = reach_units * GameConfig.AOE3_UNIT_SCALE
 	attack.rate = _number(proto_action.get("rof", chosen.get("rof")), 3.0 if want_ranged else 1.5)

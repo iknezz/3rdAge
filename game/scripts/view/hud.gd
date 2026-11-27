@@ -1,8 +1,16 @@
 class_name Hud
 extends CanvasLayer
 
-const HELP_DIRECT := "WASD move · Shift run · left-click attack · right-click aim · 1 musket · 2 sword · V 1st/3rd person · Tab RTS view · C shoulder · wheel zoom · [ ] FOV\nQ (hold) squad orders · F1 follow me · F2 hold here · F3 attack my target · F4 charge · F5 return to work · B build · M music · N next · Esc mouse"
-const HELP_RTS := "Tab back to the hero · drag or click to select · Shift adds · right-click move / attack / follow / gather / build · WASD or edges pan · Q/E or middle-drag rotate · wheel zoom · Space hero · M music · N next"
+const FRAME_ART := "art/ui/ingame/ingame/mission_objectives"
+const CARD_PORTRAIT := 56.0
+const RESOURCE_ICONS := {"Food": "art/ui/ingame/ingame/resource_food", "Wood": "art/ui/ingame/ingame/resource_wood", "Gold": "art/ui/ingame/ingame/resource_gold"}
+const POPULATION_ICON := "art/ui/ingame/ingame/resource_population"
+const MENU_ART := "art/ui/ingame/ingame_menu_normal"
+const MENU_HOVER_ART := "art/ui/ingame/ingame_menu_active"
+const MENU_PRESSED_ART := "art/ui/ingame/ingame_menu_depressed"
+const MENU_SCALE := 1.25
+const MENU_MARGIN := 8.0
+const MENU_FALLBACK_SIZE := Vector2(106, 26)
 const PORTRAIT_SIZE := 64
 const TRACK_TOAST_SECONDS := 5.0
 const NOTICE_SECONDS := 6.0
@@ -15,62 +23,44 @@ var _crosshair: Label
 var _weapon: Label
 var _squad: Label
 var _radial: RadialMenu
-var _resources: Label
+var _resources: HBoxContainer
+var _resource_values: Dictionary = {}
 var _placing: Label
-var _build_row: HBoxContainer
-var _build_buttons: Dictionary = {}
-var _building_root: PanelContainer
-var _building_title: Label
-var _building_status: Label
-var _building_progress: ProgressBar
-var _building_row: HBoxContainer
-var _shown_building: Building = null
+var _console: Console = null
+var _menu: GameMenu = null
+var menu_button: TextureButton = null
+var _build_menu: BuildMenu = null
+var _age_label: Label = null
 var _notice: Label
 var _notice_tween: Tween = null
 var _hit_timer := 0.0
 var _bars: HudBars
 var _box: Panel
-var _selection_root: PanelContainer
-var _selection_title: Label
-var _selection_row: HBoxContainer
 var _track: Label
+var _card: PanelContainer = null
+var _torch_hint: Label = null
+var chat: ChatBox = null
+var _card_portrait: TextureRect = null
+var _card_name: Label = null
+var _card_health: ProgressBar = null
 var _track_tween: Tween = null
 
 
 func _ready() -> void:
 	_bars = HudBars.new()
 	add_child(_bars)
-	_info = _label(14, Control.PRESET_TOP_LEFT)
-	_info.position = Vector2(12, 8)
-	_weapon = _label(15, Control.PRESET_BOTTOM_LEFT)
-	_weapon.offset_left = 16.0
-	_weapon.offset_top = -46.0
-	_weapon.offset_bottom = -26.0
-	_squad = _label(14, Control.PRESET_BOTTOM_LEFT)
-	_squad.offset_left = 16.0
-	_squad.offset_top = -92.0
-	_squad.offset_bottom = -72.0
+	_info = _framed(13, Control.PRESET_TOP_LEFT, Vector2(8, 8))
+	_build_hero_card()
 	_radial = RadialMenu.new()
 	_radial.visible = false
 	add_child(_radial)
-	_resources = _label(16, Control.PRESET_CENTER_TOP)
-	_resources.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_resources.offset_top = 8.0
-	_resources.offset_left = -320.0
-	_resources.offset_right = 320.0
-	_placing = _label(16, Control.PRESET_CENTER_BOTTOM)
-	_placing.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_placing.offset_top = -200.0
-	_placing.offset_bottom = -176.0
-	_placing.offset_left = -500.0
-	_placing.offset_right = 500.0
-	_build_building_panel()
-	_notice = _label(20, Control.PRESET_CENTER_TOP)
-	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_notice.offset_top = 90.0
-	_notice.offset_left = -500.0
-	_notice.offset_right = 500.0
-	_notice.modulate.a = 0.0
+	_build_resource_bar()
+	_placing = _framed(15, Control.PRESET_CENTER_BOTTOM, Vector2(0, -330))
+	_build_menu_button()
+	_notice = _framed(18, Control.PRESET_CENTER_TOP, Vector2(0, 74))
+	_notice.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
+	_notice.add_theme_color_override("font_color", UiArt.GOLD)
+	_notice.get_parent().modulate.a = 0.0
 	_crosshair = _label(22, Control.PRESET_CENTER)
 	_crosshair.text = "+"
 	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -80,13 +70,8 @@ func _ready() -> void:
 	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_box.visible = false
 	add_child(_box)
-	_build_selection_panel()
-	_track = _label(15, Control.PRESET_TOP_RIGHT)
-	_track.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_track.offset_left = -420.0
-	_track.offset_right = -14.0
-	_track.offset_top = 10.0
-	_track.modulate.a = 0.0
+	_track = _framed(14, Control.PRESET_TOP_RIGHT, Vector2(-8, 46))
+	_track.get_parent().modulate.a = 0.0
 	Music.track_started.connect(_on_track_started)
 
 
@@ -94,17 +79,32 @@ func _on_track_started(title: String) -> void:
 	_track.text = "♪  " + title
 	if _track_tween:
 		_track_tween.kill()
-	_track.modulate.a = 1.0
+	var panel := _track.get_parent() as Control
+	panel.modulate.a = 1.0
 	_track_tween = create_tween()
 	_track_tween.tween_interval(TRACK_TOAST_SECONDS)
-	_track_tween.tween_property(_track, "modulate:a", 0.0, 1.0)
+	_track_tween.tween_property(panel, "modulate:a", 0.0, 1.0)
 
 
 func track(player_session: PlayerSession) -> void:
 	session = player_session
 	_bars.session = session
-	session.rts.selection_changed.connect(_on_selection_changed)
 	session.rts.box_changed.connect(_on_box_changed)
+	session.build_menu_requested.connect(toggle_build_menu)
+	chat = ChatBox.new()
+	chat.name = "Chat"
+	chat.session = session
+	add_child(chat)
+	chat.message_entered.connect(func(text: String) -> void:
+		var world := session.world
+		if world and world.has_method("chat"):
+			world.chat(text))
+	Lan.chat_received.connect(show_notice)
+	_console = Console.new()
+	_console.name = "Console"
+	add_child(_console)
+	_console.setup(session)
+	move_child(_console, 1)
 	session.notice.connect(show_notice)
 	session.hero.combat.hit_landed.connect(_on_hero_hit_landed)
 	_radial.squad = session.squad
@@ -114,153 +114,170 @@ func show_notice(text: String) -> void:
 	_notice.text = text
 	if _notice_tween:
 		_notice_tween.kill()
-	_notice.modulate.a = 1.0
+	var panel := _notice.get_parent() as Control
+	panel.modulate.a = 1.0
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(NOTICE_SECONDS)
-	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 1.0)
+	_notice_tween.tween_property(panel, "modulate:a", 0.0, 1.0)
 
 
 func _on_hero_hit_landed(_target: Unit, _amount: float) -> void:
 	_hit_timer = HIT_MARKER_SECONDS
 
 
-func _build_selection_panel() -> void:
-	_selection_root = PanelContainer.new()
-	_selection_root.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.08, 0.75), Color(0.8, 0.7, 0.4, 0.8), 1, 8))
-	_selection_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_selection_root)
-	_selection_root.anchor_left = 0.5
-	_selection_root.anchor_right = 0.5
-	_selection_root.anchor_top = 1.0
-	_selection_root.anchor_bottom = 1.0
-	_selection_root.offset_bottom = -14.0
-	_selection_root.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_selection_root.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var column := VBoxContainer.new()
-	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_selection_root.add_child(column)
-	_selection_title = Label.new()
-	_selection_title.add_theme_font_size_override("font_size", 13)
-	column.add_child(_selection_title)
-	_selection_row = HBoxContainer.new()
-	_selection_row.add_theme_constant_override("separation", 10)
-	_selection_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(_selection_row)
-	_build_row = HBoxContainer.new()
-	_build_row.add_theme_constant_override("separation", 8)
-	column.add_child(_build_row)
-	for unit_name: String in GameConfig.BUILDABLE:
-		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 12)
-		button.pressed.connect(func() -> void: session.placer.begin(unit_name))
-		_build_row.add_child(button)
-		_build_buttons[unit_name] = button
-	_selection_root.visible = false
-
-
-func _build_building_panel() -> void:
-	_building_root = PanelContainer.new()
-	_building_root.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.08, 0.75), Color(0.8, 0.7, 0.4, 0.8), 1, 8))
-	add_child(_building_root)
-	_building_root.anchor_left = 0.5
-	_building_root.anchor_right = 0.5
-	_building_root.anchor_top = 1.0
-	_building_root.anchor_bottom = 1.0
-	_building_root.offset_bottom = -14.0
-	_building_root.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_building_root.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var column := VBoxContainer.new()
-	_building_root.add_child(column)
-	_building_title = Label.new()
-	_building_title.add_theme_font_size_override("font_size", 15)
-	column.add_child(_building_title)
-	_building_status = Label.new()
-	_building_status.add_theme_font_size_override("font_size", 12)
-	column.add_child(_building_status)
-	_building_progress = ProgressBar.new()
-	_building_progress.custom_minimum_size = Vector2(260, 10)
-	_building_progress.show_percentage = false
-	column.add_child(_building_progress)
-	_building_row = HBoxContainer.new()
-	_building_row.add_theme_constant_override("separation", 8)
-	column.add_child(_building_row)
-	_building_root.visible = false
-
-
-func _show_building(building: Building) -> void:
-	_shown_building = building
-	for child in _building_row.get_children():
-		child.queue_free()
-	if building == null:
+func toggle_build_menu() -> void:
+	if _build_menu:
+		_build_menu.close()
 		return
-	_building_title.text = building.display_name
-	for trained_name: String in building.trains:
-		var button := Button.new()
-		button.focus_mode = Control.FOCUS_NONE
-		button.add_theme_font_size_override("font_size", 12)
-		var label := str(AssetCache.unit(trained_name).get("display_name", trained_name))
-		button.text = "Train %s (%s)" % [label, Economy.cost_text(building.train_cost(trained_name))]
-		button.pressed.connect(func() -> void:
-			var problem := building.train(trained_name)
-			if problem != "":
-				show_notice("Can't train %s: %s" % [label, problem]))
-		_building_row.add_child(button)
-	if not building.trains.is_empty():
-		var cancel := Button.new()
-		cancel.focus_mode = Control.FOCUS_NONE
-		cancel.add_theme_font_size_override("font_size", 12)
-		cancel.text = "Cancel last"
-		cancel.pressed.connect(building.cancel_last)
-		_building_row.add_child(cancel)
+	_build_menu = BuildMenu.new()
+	_build_menu.session = session
+	var hero_view := not session.in_rts()
+	var mouse_before := Input.mouse_mode
+	if hero_view:
+		session.direct.input_locked = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_build_menu.chosen.connect(func(building_name: String) -> void: session.placer.begin(building_name))
+	_build_menu.closed.connect(func() -> void:
+		_build_menu = null
+		if is_instance_valid(session.direct):
+			session.direct.input_locked = false
+			session.direct.hold_fire_until_release = true
+		if hero_view and not session.in_rts() and not GameConfig.ignore_player_input:
+			Input.mouse_mode = mouse_before if mouse_before != Input.MOUSE_MODE_VISIBLE else Input.MOUSE_MODE_CAPTURED)
+	add_child(_build_menu)
 
 
-func _building_text(building: Building) -> String:
-	var status := "HP %d / %d" % [ceili(building.hp), ceili(building.max_hp)]
-	if not building.is_complete():
-		return "%s  —  under construction %d %%" % [status, floori(building.percent())]
-	if building.pop_cap > 0:
-		status += "  —  houses %d" % building.pop_cap
-	if not building.queue.is_empty():
-		status += "  —  training %s (%d queued)" % [str(AssetCache.unit(building.queue[0]).get("display_name", building.queue[0])), building.queue.size()]
-	return status
+func build_menu_open() -> bool:
+	return _build_menu != null
 
 
-func _resource_text() -> String:
+func menu_open() -> bool:
+	return _menu != null
+
+
+func open_menu() -> void:
+	if _menu:
+		return
+	_menu = GameMenu.new()
+	_menu.closed.connect(func() -> void: _menu = null)
+	add_child(_menu)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("game_menu"):
+		get_viewport().set_input_as_handled()
+		open_menu()
+
+
+func _build_resource_bar() -> void:
+	var panel := PanelContainer.new()
+	var style := _style(Color(0.08, 0.06, 0.04, 0.78), Color(0.62, 0.48, 0.24, 0.9), 1, 6)
+	panel.add_theme_stylebox_override("panel", style)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.offset_top = 6.0
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_resources = HBoxContainer.new()
+	_resources.add_theme_constant_override("separation", 14)
+	_resources.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(_resources)
+	for kind: String in RESOURCE_ICONS:
+		_resource_values[kind] = _resource_entry(RESOURCE_ICONS[kind], Economy.LABELS.get(kind, kind))
+	_resource_values["Population"] = _resource_entry(POPULATION_ICON, "Population")
+	_age_label = Label.new()
+	_age_label.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
+	_age_label.add_theme_font_size_override("font_size", 16)
+	_age_label.add_theme_color_override("font_color", UiArt.GOLD)
+	_age_label.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	_age_label.add_theme_constant_override("outline_size", 3)
+	_age_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_resources.add_child(_age_label)
+
+
+func _resource_entry(icon_art: String, fallback: String) -> Label:
+	var icon_texture := UiArt.texture(icon_art)
+	if icon_texture:
+		var icon := TextureRect.new()
+		icon.texture = icon_texture
+		icon.custom_minimum_size = Vector2(32, 18)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_resources.add_child(icon)
+	var value := Label.new()
+	value.add_theme_font_size_override("font_size", 16)
+	value.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	value.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	value.add_theme_constant_override("outline_size", 3)
+	value.set_meta("prefix", "" if icon_texture else fallback + " ")
+	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_resources.add_child(value)
+	return value
+
+
+func _build_menu_button() -> void:
+	var button := TextureButton.new()
+	button.texture_normal = UiArt.cropped(MENU_ART)
+	button.texture_hover = UiArt.cropped(MENU_HOVER_ART)
+	button.texture_pressed = UiArt.cropped(MENU_PRESSED_ART)
+	button.tooltip_text = "Game menu (%s)" % _key("game_menu")
+	button.focus_mode = Control.FOCUS_NONE
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_SCALE
+	add_child(button)
+	var art_size := button.texture_normal.get_size() if button.texture_normal else MENU_FALLBACK_SIZE
+	var size := art_size * MENU_SCALE
+	button.anchor_left = 1.0
+	button.anchor_right = 1.0
+	button.offset_left = -MENU_MARGIN - size.x
+	button.offset_right = -MENU_MARGIN
+	button.offset_top = MENU_MARGIN
+	button.offset_bottom = MENU_MARGIN + size.y
+	var label := Label.new()
+	label.text = "Menu"
+	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
+	label.add_theme_color_override("font_color", UiArt.INK)
+	label.add_theme_color_override("font_outline_color", UiArt.INK_GLOW)
+	label.add_theme_constant_override("outline_size", 2)
+	label.add_theme_font_size_override("font_size", 17)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(label)
+	button.button_down.connect(func() -> void: label.position.y = 1.0)
+	button.button_up.connect(func() -> void: label.position.y = 0.0)
+	button.pressed.connect(open_menu)
+	menu_button = button
+
+
+func _update_resource_bar() -> void:
 	var player := session.hero.player
-	var parts: Array[String] = []
-	for kind: String in Economy.KINDS:
-		parts.append("%s %d" % [Economy.LABELS[kind], floori(Economy.amount(player, kind))])
-	parts.append("Population %d / %d" % [Economy.population(player), Economy.population_cap(player)])
-	return "     ".join(parts)
+	for kind: String in RESOURCE_ICONS:
+		var label: Label = _resource_values[kind]
+		label.text = str(label.get_meta("prefix", "")) + str(floori(Economy.amount(player, kind)))
+	var population: Label = _resource_values["Population"]
+	population.text = str(population.get_meta("prefix", "")) + "%d/%d" % [Economy.population(player), Economy.population_cap(player)]
+	var progress := Economy.age_progress(player)
+	_age_label.text = "Age %s" % Economy.AGE_NUMERALS[Economy.age(player)]
+	if progress >= 0.0:
+		_age_label.text += "  > %s %d %%" % [Economy.AGE_NUMERALS[Economy.age(player) + 1], floori(progress * 100.0)]
 
 
 func _update_economy_panels(rts: bool) -> void:
-	_resources.text = _resource_text()
+	_update_resource_bar()
+	(_resources.get_parent() as Control).visible = not rts
+	if _console:
+		_console.visible = rts
 	var placer := session.placer
-	_placing.visible = placer.active()
+	_placing.get_parent().visible = placer.active()
 	if placer.active():
 		var name_text := str(AssetCache.unit(placer.building_name).get("display_name", placer.building_name))
-		var hint := "left-click to place (Shift: more), right-click to cancel" if rts else "left-click to place, right-click to cancel, B for the next building"
+		var hint := "left-click to place (Shift: more), right-click to cancel, B to pick another" if rts else "left-click to place, right-click to cancel, B to pick another building"
 		_placing.text = "Placing %s (%s)%s  —  %s" % [name_text, Economy.cost_text(placer.cost()), "" if placer.valid else ": " + placer.reason, hint]
 		_placing.add_theme_color_override("font_color", Color.WHITE if placer.valid else Color(1.0, 0.55, 0.5))
-	var builders := session.rts.builders()
-	_build_row.visible = rts and not builders.is_empty()
-	if _build_row.visible:
-		for unit_name: String in _build_buttons:
-			var button: Button = _build_buttons[unit_name]
-			var manifest := AssetCache.unit(unit_name)
-			var price := Economy.cost_of(manifest.get("proto", {}))
-			button.text = "Build %s (%s)" % [str(manifest.get("display_name", unit_name)), Economy.cost_text(price)]
-			button.disabled = not Economy.can_afford(session.hero.player, price)
-	var building := session.rts.selected_building if rts else null
-	if building != _shown_building:
-		_show_building(building)
-	_building_root.visible = building != null
-	if building:
-		_building_status.text = _building_text(building)
-		_building_progress.visible = not building.is_complete() or not building.queue.is_empty()
-		_building_progress.value = (building.percent() if not building.is_complete() else building.train_fraction() * 100.0)
 
 
 func _on_box_changed(rect: Rect2, shown: bool) -> void:
@@ -269,41 +286,131 @@ func _on_box_changed(rect: Rect2, shown: bool) -> void:
 	_box.size = rect.size
 
 
-func _on_selection_changed(units: Array[Unit]) -> void:
-	for child in _selection_row.get_children():
-		child.queue_free()
-	var groups: Dictionary = {}
-	var order: Array[String] = []
-	for unit in units:
-		var key := ("*" if unit.is_hero else "") + unit.unit_name
-		if not groups.has(key):
-			groups[key] = []
-			order.append(key)
-		groups[key].append(unit)
-	order.sort_custom(func(a: String, b: String) -> bool: return a.begins_with("*") and not b.begins_with("*"))
-	for key in order:
-		var first: Unit = groups[key][0]
-		var entry := VBoxContainer.new()
-		entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var picture := TextureRect.new()
-		picture.texture = first.visual.portrait() if first.visual else null
-		picture.custom_minimum_size = Vector2(PORTRAIT_SIZE, PORTRAIT_SIZE)
-		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		if first.is_hero:
-			picture.modulate = Color(1.0, 0.95, 0.8)
-		entry.add_child(picture)
-		var caption := Label.new()
-		var count: int = groups[key].size()
-		caption.text = first.display_name() + (" ×%d" % count if count > 1 else "")
-		caption.add_theme_font_size_override("font_size", 12)
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		if first.is_hero:
-			caption.add_theme_color_override("font_color", GameConfig.HERO_COLOR)
-		entry.add_child(caption)
-		_selection_row.add_child(entry)
-	_selection_title.text = "%d selected" % units.size()
+func _framed(size: int, preset: int, at: Vector2) -> Label:
+	var panel := PanelContainer.new()
+	var frame := UiArt.box(FRAME_ART, 6)
+	frame.content_margin_left = 14
+	frame.content_margin_right = 14
+	frame.content_margin_top = 5
+	frame.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", frame)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(panel)
+	var label := Label.new()
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	label.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	label.add_theme_constant_override("outline_size", 3)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+	panel.set_anchors_preset(preset)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH if preset in [Control.PRESET_CENTER_TOP, Control.PRESET_CENTER_BOTTOM, Control.PRESET_CENTER] else \
+		(Control.GROW_DIRECTION_BEGIN if preset in [Control.PRESET_TOP_RIGHT, Control.PRESET_BOTTOM_RIGHT] else Control.GROW_DIRECTION_END)
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN if preset in [Control.PRESET_CENTER_BOTTOM, Control.PRESET_BOTTOM_LEFT, Control.PRESET_BOTTOM_RIGHT] else Control.GROW_DIRECTION_END
+	panel.position += at
+	panel.resized.connect(func() -> void:
+		var view := get_viewport().get_visible_rect().size
+		if panel.grow_horizontal == Control.GROW_DIRECTION_BOTH:
+			panel.position.x = (view.x - panel.size.x) * 0.5 + at.x
+		if preset == Control.PRESET_CENTER:
+			panel.position.y = view.y * 0.5 + at.y)
+	return label
+
+
+func _build_hero_card() -> void:
+	_card = PanelContainer.new()
+	var frame := UiArt.box(FRAME_ART, 6)
+	frame.set_content_margin_all(8)
+	_card.add_theme_stylebox_override("panel", frame)
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_card)
+	_card.anchor_left = 0.0
+	_card.anchor_right = 0.0
+	_card.anchor_top = 1.0
+	_card.anchor_bottom = 1.0
+	_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_card.offset_left = 10.0
+	_card.offset_right = 10.0
+	_card.offset_top = -10.0
+	_card.offset_bottom = -10.0
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(row)
+	_card_portrait = TextureRect.new()
+	_card_portrait.custom_minimum_size = Vector2(CARD_PORTRAIT, CARD_PORTRAIT)
+	_card_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_card_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_card_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_card_portrait)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(column)
+	_card_name = Label.new()
+	_card_name.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
+	_card_name.add_theme_font_size_override("font_size", 16)
+	_card_name.add_theme_color_override("font_color", UiArt.GOLD)
+	column.add_child(_card_name)
+	_card_health = ProgressBar.new()
+	_card_health.custom_minimum_size = Vector2(230, 10)
+	_card_health.show_percentage = false
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(0.25, 0.75, 0.2)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.1, 0.05, 0.03)
+	back.border_color = UiArt.PANEL_EDGE
+	back.set_border_width_all(1)
+	_card_health.add_theme_stylebox_override("fill", fill)
+	_card_health.add_theme_stylebox_override("background", back)
+	column.add_child(_card_health)
+	_weapon = Label.new()
+	_weapon.add_theme_font_size_override("font_size", 13)
+	_weapon.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	column.add_child(_weapon)
+	_squad = Label.new()
+	_squad.add_theme_font_size_override("font_size", 12)
+	_squad.add_theme_color_override("font_color", UiArt.GOLD_DIM)
+	column.add_child(_squad)
+
+
+func _update_torch_hint(rts: bool) -> void:
+	if _torch_hint == null:
+		_torch_hint = _framed(14, Control.PRESET_CENTER, Vector2(0, 46))
+	var panel := _torch_hint.get_parent() as Control
+	if session.vessel:
+		panel.visible = true
+		var cooldown := session.vessel.combat.broadside_cooldown
+		var broadside := "" if session.vessel.combat.broadside == null else ("  -  %s broadside" % _key("broadside") if cooldown <= 0.0 else "  -  broadside in %d s" % ceili(cooldown))
+		_torch_hint.text = "%s  %d / %d  -  guns: %s%s  -  %s ashore" % [session.vessel.display_name(), ceili(session.vessel.hp), ceili(session.vessel.max_hp),
+			session.helm.side_hint() if session.helm else "", broadside, _key("board")]
+		return
+	if not rts and session.hero.is_alive() and session.nearest_ship():
+		panel.visible = true
+		_torch_hint.text = "%s to board the %s" % [_key("board"), session.nearest_ship().display_name()]
+		return
+	var target: Building = null if rts else session.direct.torch_target()
+	panel.visible = target != null and session.hero.is_alive()
+	if panel.visible:
+		_torch_hint.text = "Hold %s to throw torches at the %s" % [_key("torch"), target.display_name]
+
+
+func _key(action: String) -> String:
+	var keys: Array = Settings.bindings(action)
+	return OS.get_keycode_string(int(keys[0])) if not keys.is_empty() else action
+
+
+func _update_hero_card(rts: bool) -> void:
+	var hero := session.hero
+	_card.visible = not rts
+	if rts:
+		return
+	if _card_portrait.texture == null and hero.visual:
+		_card_portrait.texture = hero.visual.portrait()
+	_card_name.text = hero.display_name()
+	_card_health.value = hero.hp / maxf(hero.max_hp, 1.0) * 100.0
+	(_card_health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.25, 0.75, 0.2).lerp(Color(0.85, 0.15, 0.1), 1.0 - hero.hp / maxf(hero.max_hp, 1.0))
 
 
 func _label(size: int, preset: int) -> Label:
@@ -354,14 +461,14 @@ func _process(delta: float) -> void:
 	_crosshair.text = "×" if _hit_timer > 0.0 else "+"
 	_crosshair.add_theme_color_override("font_color", HIT_COLOR if _hit_timer > 0.0 else Color.WHITE)
 	_weapon.text = _weapon_text()
-	_squad.visible = not rts
 	_squad.text = session.squad.status_text() if not rts else ""
+	_update_hero_card(rts)
 	_radial.visible = session.squad.menu_open and not rts
 	_update_economy_panels(rts)
 	if _radial.visible:
 		_radial.queue_redraw()
 	_crosshair.visible = not rts and not session.squad.menu_open
-	_selection_root.visible = rts and not session.rts.selected.is_empty()
+	_update_torch_hint(rts)
 	var view := "RTS view" if rts else ("1st person" if rig.mode == CameraRig.Mode.FIRST_PERSON else "3rd person")
 	var extra := ""
 	match rig.mode:
@@ -371,4 +478,7 @@ func _process(delta: float) -> void:
 			extra = "  distance %.1f m" % rig.distance
 		CameraRig.Mode.RTS:
 			extra = "  height %d m" % rig.rts_height
-	_info.text = "%s%s  |  %d fps  |  hero %.1f m/s\n%s" % [view, extra, Engine.get_frames_per_second(), session.hero.horizontal_speed(), HELP_RTS if rts else HELP_DIRECT]
+	var show_fps := bool(Settings.get_value("show_fps"))
+	_info.get_parent().visible = show_fps
+	if show_fps:
+		_info.text = "%s%s  |  %d fps" % [view, extra, Engine.get_frames_per_second()]

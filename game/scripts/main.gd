@@ -22,6 +22,8 @@ const FOREST_SIZE := Vector2(18.0, 36.0)
 const TREE_COUNT := 70
 const TREE_SPACING := 2.4
 const WORLD_SEED := 3
+const SPAWN_LIFT := 0.1
+const TREE_MAX_STEP := 0.8
 const ENEMY_TOWN_CENTER_AT := Vector3(40.0, 0.0, -96.0)
 const ENEMY_TOWN_YAW := PI - 0.5
 const ENEMY_MANOR_AT := Vector3(55.0, 0.0, -106.0)
@@ -31,6 +33,19 @@ const ENEMY_FOREST_CENTER := Vector3(80.0, 0.0, -98.0)
 const ENEMY_WORLD_SEED := 11
 const OUTCOME_INTERVAL := 2.0
 const ATTACK_NOTICE_COOLDOWN := 15.0
+const HERO_OFFSET := Vector3(6.0, 0.0, 6.0)
+const SQUAD_OFFSET := Vector3(10.0, 0.0, 2.0)
+const START_CLEARANCE := 14.0
+const START_RING := 0.36
+const START_STEPS := 48
+const START_FLATNESS := 1.5
+const START_PROBE := 8.0
+const NEARBY_RESOURCE := 35.0
+const MIN_NEARBY_TREES := 12
+const PROP_COLLIDER_RADIUS := 0.8
+const OPEN_GROUND_SLOPE := 0.6
+const SNOWY_SHARE := 0.3
+const FOG_SCENARIOS := ["sky", "fog", "fog_compare"]
 
 var hero: Unit = null
 var rig: CameraRig = null
@@ -41,9 +56,16 @@ var field: Field = null
 var town_center: Building = null
 var enemy_town_center: Building = null
 var enemy_ai: EnemyAI = null
+var bots: Array[EnemyAI] = []
+var starts := {}
+var practice := false
+var map_load_ms := 0
 var outcome := ""
 var _outcome_timer := OUTCOME_INTERVAL
-var _attack_notice := 0.0
+var _attack_notice := {}
+var sky: SkyCycle = null
+var fog: FogOfWar = null
+var _autotest_dir := ""
 
 
 func _ready() -> void:
@@ -52,32 +74,107 @@ func _ready() -> void:
 		return
 	var autotest_dir := _argument(AUTOTEST_ARGUMENT)
 	GameConfig.ignore_player_input = autotest_dir != ""
+	var map_argument := _argument("--map=")
+	if map_argument != "":
+		MatchSetup.map_id = map_argument
+	if autotest_dir != "" and not _argument("--scenario=") in FOG_SCENARIOS:
+		MatchSetup.fog_of_war = false
+	MatchSetup.apply()
+	Net.world = self
+	_autotest_dir = autotest_dir
+	var started := Time.get_ticks_msec()
+	WorldMap.use(MapData.load_map(MatchSetup.map_id) if MatchSetup.map_id != MatchSetup.HANDMADE_MAP else null)
+	practice = not Net.online() and WorldMap.data == null and MatchSetup.players() == [GameConfig.LOCAL_PLAYER, GameConfig.ENEMY_PLAYER]
 	_build_environment()
+	starts = _choose_starts()
 	field = Field.new()
 	field.name = "Field"
+	field.navigation_enabled = Net.simulates()
 	add_child(field)
-	field.build(_grass_texture())
-	hero = spawn("Explorer", Vector3.ZERO, {})
+	field.build(starts.values())
+	if WorldMap.data:
+		_place_map_objects(not Net.simulates())
+	WaterGrid.build_for_map()
+	Economy.age_started.connect(_on_age_started)
+	Economy.age_reached.connect(_on_age_reached)
+	if Net.is_client():
+		map_load_ms = Time.get_ticks_msec() - started
+		Net.hero_ready.connect(_setup_player, CONNECT_ONE_SHOT)
+		Net.client_loaded()
+		_finish_ready()
+		return
+	var local := GameConfig.local_player
+	var home: Vector3 = starts.get(local, Vector3.ZERO)
+	var squad_at := Vector3(MUSKETEER_SIDE_OFFSET, 0.0, -MUSKETEER_DISTANCE)
+	if practice:
+		hero = spawn("Explorer", Vector3.ZERO, _civ(local), local)
+	else:
+		var outward := _outward(home)
+		hero = spawn("Explorer", home + outward * HERO_OFFSET.z + outward.cross(Vector3.UP) * HERO_OFFSET.x, _civ(local), local)
+		squad_at = home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z
+	hero.is_hero = true
 	_build_town()
-	for index in MUSKETEER_COUNT:
-		var x := (index - (MUSKETEER_COUNT - 1) * 0.5) * MUSKETEER_SPACING + MUSKETEER_SIDE_OFFSET
-		var musketeer := spawn("Musketeer", Vector3(x, 0.0, -MUSKETEER_DISTANCE), {})
-		var ai := AIController.new()
-		musketeer.set_controller(ai)
-		ai.command(Command.hold())
-	for index in DUMMY_COUNT:
-		var x := (index - (DUMMY_COUNT - 1) * 0.5) * DUMMY_SPACING
-		spawn_dummy(Vector3(x, 0.0, -DUMMY_DISTANCE))
-	for index in ENEMY_COUNT:
-		var x := (index - (ENEMY_COUNT - 1) * 0.5) * ENEMY_SPACING
-		var enemy := spawn("Musketeer", Vector3(x, 0.0, -ENEMY_DISTANCE), {}, GameConfig.ENEMY_PLAYER)
-		enemy.name = "Enemy"
-		enemy.set_controller(AIController.new())
+	_spawn_squad(local, squad_at)
+	if Net.is_host():
+		for player in MatchSetup.players():
+			if player != local and not MatchSetup.is_bot(player):
+				_spawn_remote_human(player)
+	if practice:
+		for index in DUMMY_COUNT:
+			var x := (index - (DUMMY_COUNT - 1) * 0.5) * DUMMY_SPACING
+			spawn_dummy(Vector3(x, 0.0, -DUMMY_DISTANCE))
+		for index in ENEMY_COUNT:
+			var x := (index - (ENEMY_COUNT - 1) * 0.5) * ENEMY_SPACING
+			var enemy := spawn("Musketeer", Vector3(x, 0.0, -ENEMY_DISTANCE), _civ(GameConfig.ENEMY_PLAYER), GameConfig.ENEMY_PLAYER)
+			enemy.name = "Enemy"
+			enemy.set_controller(AIController.new())
+	map_load_ms = Time.get_ticks_msec() - started
+	_setup_player(hero)
+	for player in MatchSetup.players():
+		if not MatchSetup.is_bot(player):
+			continue
+		var bot := EnemyAI.new()
+		bot.name = "EnemyAI%d" % player
+		add_child(bot)
+		bot.setup(self, player)
+		bot.wave_launched.connect(func(target: Node3D, size: int) -> void:
+			if target == null:
+				return
+			var text := "%s is attacking with %d soldiers!" % [str(MatchSetup.slot_of(player).get("name", "The enemy")), size]
+			for human in MatchSetup.players():
+				if not MatchSetup.is_bot(human) and GameConfig.is_enemy(player, human):
+					_tell(human, text))
+		bots.append(bot)
+		if enemy_ai == null and GameConfig.is_enemy(GameConfig.local_player, player):
+			enemy_ai = bot
+	if Net.is_host():
+		Net.host_waiting()
+	_finish_ready()
+
+
+func _finish_ready() -> void:
+	if _autotest_dir == "":
+		Music.play_category("gameplay")
+		var battle_music := BattleMusic.new()
+		battle_music.name = "BattleMusic"
+		add_child(battle_music)
+	else:
+		var test := AutoTest.new()
+		test.name = "AutoTest"
+		test.main = self
+		test.out_dir = _autotest_dir
+		test.scenario = _argument("--scenario=")
+		add_child(test)
+
+
+func _setup_player(hero_unit: Unit) -> void:
+	hero = hero_unit
 	rig = CameraRig.new()
 	rig.name = "CameraRig"
 	add_child(rig)
 	rts = RtsControls.new()
 	rts.name = "RtsControls"
+	rts.player = GameConfig.local_player
 	add_child(rts)
 	session = PlayerSession.new()
 	session.name = "PlayerSession"
@@ -88,21 +185,117 @@ func _ready() -> void:
 	hud.name = "Hud"
 	add_child(hud)
 	hud.track(session)
-	enemy_ai = EnemyAI.new()
-	enemy_ai.name = "EnemyAI"
-	add_child(enemy_ai)
-	enemy_ai.setup(self, GameConfig.ENEMY_PLAYER)
-	enemy_ai.wave_launched.connect(func(_target: Node3D, size: int) -> void:
-		session.notice.emit("The enemy is attacking with %d soldiers!" % size))
-	if autotest_dir == "":
-		Music.play_category("gameplay")
+	Net.notice_received.connect(func(text: String) -> void: session.notice.emit(text))
+	if sky:
+		sky.follow = rig.camera
+	fog = FogOfWar.new()
+	fog.name = "FogOfWar"
+	add_child(fog)
+	fog.setup(session, field)
+
+
+func _spawn_squad(player: int, at: Vector3) -> void:
+	for index in MUSKETEER_COUNT:
+		var x := (index - (MUSKETEER_COUNT - 1) * 0.5) * MUSKETEER_SPACING
+		var musketeer := spawn("Musketeer", at + Vector3(x, 0.0, 0.0), _civ(player), player)
+		var ai := AIController.new()
+		musketeer.set_controller(ai)
+		ai.command(Command.hold())
+
+
+func _spawn_remote_human(player: int) -> void:
+	var home: Vector3 = starts[player]
+	var outward := _outward(home)
+	var remote_hero := spawn("Explorer", home + outward * HERO_OFFSET.z + outward.cross(Vector3.UP) * HERO_OFFSET.x, _civ(player), player)
+	remote_hero.is_hero = true
+	var direct := DirectController.new()
+	direct.remote = true
+	remote_hero.set_controller(direct)
+	Net.remote_heroes[player] = {"hero": remote_hero, "direct": direct, "ai": AIController.new()}
+	_spawn_squad(player, home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z)
+
+
+func _tell(player: int, text: String) -> void:
+	if player == GameConfig.local_player:
+		if session:
+			session.notice.emit(text)
 	else:
-		var test := AutoTest.new()
-		test.name = "AutoTest"
-		test.main = self
-		test.out_dir = autotest_dir
-		test.scenario = _argument("--scenario=")
-		add_child(test)
+		Net.notify(player, text)
+
+
+func cheat_victory(player: int) -> void:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and GameConfig.is_enemy(player, building.player) and building.is_targetable():
+			building.take_damage(building.hp + 1.0, "Siege", null)
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and GameConfig.is_enemy(player, unit.player) and unit.is_targetable():
+			unit.is_hero = false
+			unit.take_damage(unit.hp + 1.0, "Siege", null)
+
+
+func chat(text: String) -> void:
+	if Cheats.is_cheat(text):
+		if not MatchSetup.cheats:
+			session.notice.emit("Cheats are off in this match.")
+			return
+		if Net.is_client():
+			Net.request_cheat(text)
+			if text.strip_edges().to_lower() == Cheats.REVEAL and fog:
+				fog.reveal()
+			return
+		session.notice.emit("Cheat: %s" % Cheats.apply(text, GameConfig.local_player, self))
+		return
+	if Net.online():
+		Lan.send_chat(text)
+	else:
+		session.notice.emit("%s: %s" % [MatchSetup.player_name, text])
+
+
+func player_left(player: int) -> void:
+	Net.remote_heroes.erase(player)
+	if session:
+		session.notice.emit("%s left the game." % str(MatchSetup.slot_of(player).get("name", "A player")))
+
+
+func spawn_record(record: Array) -> Node3D:
+	match str(record[0]):
+		"u":
+			var unit := Unit.new()
+			unit.name = str(record[2])
+			unit.unit_name = str(record[2])
+			unit.player = int(record[3])
+			unit.selectors = record[7]
+			unit.is_hero = bool(record[6])
+			unit.is_dummy = bool(record[9])
+			unit.puppet = true
+			unit.position = record[4]
+			unit.rotation.y = float(record[5])
+			add_child(unit, true)
+			unit.hp = float(record[8])
+			if unit.player == GameConfig.local_player and not unit.is_hero:
+				unit.set_controller(RemoteController.new())
+			return unit
+		"b":
+			var building := Building.new()
+			building.name = str(record[2])
+			building.position = record[4]
+			building.rotation.y = float(record[5])
+			building.puppet = true
+			add_child(building, true)
+			if not building.setup(str(record[2]), int(record[3]), false):
+				building.queue_free()
+				return null
+			building.apply_state(float(record[7]), float(record[6]), 0.0, [])
+			return building
+		"r":
+			var site := place_resource(str(record[2]), record[3], float(record[4]))
+			if site:
+				site.position = record[3]
+				site.amount = float(record[5])
+			return site
+	return null
 
 
 func spawn(unit_name: String, at: Vector3, selectors: Dictionary, owner_player := GameConfig.LOCAL_PLAYER) -> Unit:
@@ -111,13 +304,14 @@ func spawn(unit_name: String, at: Vector3, selectors: Dictionary, owner_player :
 	unit.unit_name = unit_name
 	unit.selectors = selectors
 	unit.player = owner_player
-	unit.position = at
+	unit.position = Vector3(at.x, WorldMap.height(at.x, at.z) + SPAWN_LIFT, at.z)
 	add_child(unit, true)
+	Net.register(unit)
 	return unit
 
 
 func spawn_settler(at: Vector3, owner_player := GameConfig.LOCAL_PLAYER) -> Unit:
-	var settler := spawn("Settler", at, {}, owner_player)
+	var settler := spawn(Economy.villager_for(owner_player), at, _civ(owner_player), owner_player)
 	settler.set_controller(AIController.new())
 	return settler
 
@@ -125,7 +319,7 @@ func spawn_settler(at: Vector3, owner_player := GameConfig.LOCAL_PLAYER) -> Unit
 func place_building(unit_name: String, at: Vector3, owner_player: int, complete: bool, yaw := 0.0) -> Building:
 	var building := Building.new()
 	building.name = unit_name
-	building.position = Vector3(at.x, 0.0, at.z)
+	building.position = Vector3(at.x, WorldMap.height(at.x, at.z), at.z)
 	building.rotation.y = yaw
 	add_child(building, true)
 	if not building.setup(unit_name, owner_player, complete):
@@ -133,31 +327,62 @@ func place_building(unit_name: String, at: Vector3, owner_player: int, complete:
 		return null
 	building.trained.connect(_on_trained)
 	building.destroyed.connect(func(_building: Building) -> void: field.request_rebake())
-	if owner_player == GameConfig.LOCAL_PLAYER:
+	if not MatchSetup.is_bot(owner_player):
 		building.damaged.connect(_on_building_damaged)
 	field.request_rebake()
+	Net.register(building)
 	return building
 
 
 func place_resource(unit_name: String, at: Vector3, yaw := 0.0) -> ResourceSite:
 	var site := ResourceSite.new()
 	site.name = unit_name
-	site.position = Vector3(at.x, 0.0, at.z)
+	site.position = Vector3(at.x, WorldMap.height(at.x, at.z), at.z)
 	site.rotation.y = yaw
 	add_child(site, true)
 	if not site.setup(unit_name):
 		site.queue_free()
 		return null
 	site.depleted.connect(func(_site: ResourceSite) -> void: field.request_rebake())
+	Net.register(site)
 	return site
 
 
 func _build_town() -> void:
-	Economy.reset(GameConfig.LOCAL_PLAYER, GameConfig.STARTING_RESOURCES)
-	Economy.reset(GameConfig.ENEMY_PLAYER, GameConfig.STARTING_RESOURCES)
-	town_center = _build_town_for(GameConfig.LOCAL_PLAYER, TOWN_CENTER_AT, TOWN_CENTER_YAW, MANOR_AT, BERRY_BUSHES, GOLD_MINE_AT, FOREST_CENTER, WORLD_SEED)
-	enemy_town_center = _build_town_for(GameConfig.ENEMY_PLAYER, ENEMY_TOWN_CENTER_AT, ENEMY_TOWN_YAW, ENEMY_MANOR_AT, ENEMY_BERRY_BUSHES, ENEMY_GOLD_MINE_AT, ENEMY_FOREST_CENTER, ENEMY_WORLD_SEED)
+	for player in MatchSetup.players():
+		Economy.reset(player, GameConfig.STARTING_RESOURCES)
+	var handmade := WorldMap.data == null
+	for player in MatchSetup.players():
+		var center: Vector3 = starts[player]
+		var built: Building = null
+		if handmade and center.is_equal_approx(TOWN_CENTER_AT):
+			built = _build_town_for(player, center, TOWN_CENTER_YAW, MANOR_AT, BERRY_BUSHES, GOLD_MINE_AT, FOREST_CENTER, WORLD_SEED)
+		elif handmade and center.is_equal_approx(ENEMY_TOWN_CENTER_AT):
+			built = _build_town_for(player, center, ENEMY_TOWN_YAW, ENEMY_MANOR_AT, ENEMY_BERRY_BUSHES, ENEMY_GOLD_MINE_AT, ENEMY_FOREST_CENTER, ENEMY_WORLD_SEED)
+		else:
+			built = _build_generated_town(player, center)
+		if player == GameConfig.local_player:
+			town_center = built
+		elif enemy_town_center == null and GameConfig.is_enemy(GameConfig.local_player, player):
+			enemy_town_center = built
 	field.bake_now()
+
+
+func _build_generated_town(owner_player: int, center: Vector3) -> Building:
+	var random := RandomNumberGenerator.new()
+	random.seed = MatchSetup.game_seed + owner_player * 101
+	var outward := _outward(center)
+	var yaw := atan2(-outward.x, -outward.z)
+	var side := outward.cross(Vector3.UP)
+	var manor_at := center + outward * 12.0 - side * 10.0
+	var berries: Array = []
+	if _count_nearby(center, "BerryBush") == 0:
+		var berry_center := _open_ground(center - outward * 4.0 + side * 13.0, center, 4.0)
+		for index in 5:
+			berries.append(berry_center + Vector3(cos(index * 1.3) * 2.6, 0.0, sin(index * 1.3) * 2.6))
+	var mine_at := _open_ground(center + side * -2.0 - outward * 16.0, center, 2.5) if _count_nearby(center, "AbstractMine") == 0 else Vector3.INF
+	var forest_at := _open_ground(center + outward * -2.0 - side * 24.0, center, 6.0) if _count_nearby(center, "Tree") < MIN_NEARBY_TREES else Vector3.INF
+	return _build_town_for(owner_player, center, yaw, manor_at, berries, mine_at, forest_at, random.seed)
 
 
 func _build_town_for(owner_player: int, center: Vector3, yaw: float, manor_at: Vector3, berries: Array, mine_at: Vector3, forest_center: Vector3, world_seed: int) -> Building:
@@ -167,10 +392,17 @@ func _build_town_for(owner_player: int, center: Vector3, yaw: float, manor_at: V
 	if home:
 		for index in SETTLER_COUNT:
 			spawn_settler(home.spawn_point(index), owner_player)
-	place_building("Manor", manor_at, owner_player, true, yaw)
+	var house := Economy.house_for(owner_player)
+	var house_at: Variant = Placement.find_spot(self, house, manor_at, yaw, owner_player, 0.0, 12.0, random) if WorldMap.data else manor_at
+	if house_at != null:
+		place_building(house, house_at, owner_player, true, yaw)
 	for at: Vector3 in berries:
-		place_resource("BerryBush", at, random.randf() * TAU)
-	place_resource("MineGold", mine_at, random.randf() * TAU)
+		if not WorldMap.is_water(at.x, at.z) and Placement.slope(at, 1.0) <= TREE_MAX_STEP:
+			place_resource("BerryBush", at, random.randf() * TAU)
+	if mine_at != Vector3.INF:
+		place_resource("MineGold", mine_at, random.randf() * TAU)
+	if forest_center == Vector3.INF:
+		return home
 	var placed: Array[Vector3] = []
 	var attempts := 0
 	while placed.size() < TREE_COUNT and attempts < TREE_COUNT * 20:
@@ -178,22 +410,29 @@ func _build_town_for(owner_player: int, center: Vector3, yaw: float, manor_at: V
 		var at := forest_center + Vector3(random.randf_range(-0.5, 0.5) * FOREST_SIZE.x, 0.0, random.randf_range(-0.5, 0.5) * FOREST_SIZE.y)
 		if placed.any(func(other: Vector3) -> bool: return other.distance_to(at) < TREE_SPACING):
 			continue
+		if WorldMap.is_water(at.x, at.z) or Placement.slope(at, 1.0) > TREE_MAX_STEP:
+			continue
 		placed.append(at)
-		place_resource("TreeNewEngland", at, random.randf() * TAU)
+		place_resource(_tree_kind(), at, random.randf() * TAU)
 	return home
 
 
 func _process(delta: float) -> void:
-	_attack_notice = maxf(0.0, _attack_notice - delta)
+	for player: int in _attack_notice.keys():
+		_attack_notice[player] = maxf(0.0, float(_attack_notice[player]) - delta)
 	_outcome_timer -= delta
 	if outcome != "" or _outcome_timer > 0.0 or session == null:
 		return
 	_outcome_timer = OUTCOME_INTERVAL
-	if not _still_standing(GameConfig.ENEMY_PLAYER):
+	var enemies_left := MatchSetup.players().any(func(player: int) -> bool:
+		return GameConfig.is_enemy(GameConfig.local_player, player) and _still_standing(player))
+	if not enemies_left:
 		outcome = "victory"
 		session.notice.emit("Victory! The enemy town has fallen.")
-		enemy_ai.set_physics_process(false)
-	elif not _still_standing(GameConfig.LOCAL_PLAYER):
+		for bot in bots:
+			if GameConfig.is_enemy(GameConfig.local_player, bot.player):
+				bot.set_physics_process(false)
+	elif not _still_standing(GameConfig.local_player):
 		outcome = "defeat"
 		session.notice.emit("Defeat. Your town has fallen.")
 
@@ -211,10 +450,10 @@ func _still_standing(owner_player: int) -> bool:
 
 
 func _on_building_damaged(building: Building, _amount: float, source: Node) -> void:
-	if _attack_notice > 0.0 or not source is Unit:
+	if float(_attack_notice.get(building.player, 0.0)) > 0.0 or not source is Unit:
 		return
-	_attack_notice = ATTACK_NOTICE_COOLDOWN
-	session.notice.emit("Your %s is under attack!" % building.display_name)
+	_attack_notice[building.player] = ATTACK_NOTICE_COOLDOWN
+	_tell(building.player, "Your %s is under attack!" % building.display_name)
 
 
 func _on_trained(building: Building, unit_name: String) -> void:
@@ -223,13 +462,202 @@ func _on_trained(building: Building, unit_name: String) -> void:
 		if (node as Node3D).global_position.distance_to(building.spawn_point()) < GameConfig.FORMATION_SPACING * 3.0:
 			index += 1
 	var unit: Unit = null
-	if unit_name == "Settler":
-		unit = spawn_settler(building.spawn_point(index), building.player)
+	var at := building.spawn_point(index)
+	if Placement.is_water_building(building.unit_name) and WaterGrid.current:
+		var water: Variant = WaterGrid.current.nearest_water(building.global_position, 20)
+		if water != null:
+			at = (water as Vector3) + Vector3(index % 3 * 3.0, 0.0, 0.0)
+	if unit_name == Economy.villager_for(building.player):
+		unit = spawn_settler(at, building.player)
 	else:
-		unit = spawn(unit_name, building.spawn_point(index), {}, building.player)
+		unit = spawn(unit_name, at, _civ(building.player), building.player)
 		unit.set_controller(AIController.new())
-	if unit and unit.visual and building.player == GameConfig.LOCAL_PLAYER:
+	if unit and unit.visual and building.player == GameConfig.local_player:
 		unit.visual.sounds.voice("Select")
+
+
+func _on_age_started(player: int, age: int) -> void:
+	if session and player == GameConfig.local_player:
+		session.notice.emit("Advancing to the %s..." % Economy.AGE_NAMES[age])
+
+
+func _on_age_reached(player: int, age: int) -> void:
+	if session == null:
+		return
+	if player == GameConfig.local_player:
+		session.notice.emit("You have reached the %s!" % Economy.AGE_NAMES[age])
+	else:
+		session.notice.emit("%s has reached the %s." % [str(MatchSetup.slot_of(player).get("name", "Player %d" % player)), Economy.AGE_NAMES[age]])
+
+
+func _tree_kind() -> String:
+	if WorldMap.data == null:
+		return "TreeNewEngland"
+	var counts := {}
+	for obj: Dictionary in WorldMap.data.objects:
+		var proto := str(obj.get("proto", ""))
+		if (proto.begins_with("Tree") or proto.begins_with("ypTree")) and not AssetCache.unit(proto).is_empty():
+			counts[proto] = int(counts.get(proto, 0)) + 1
+	var best := "TreeNewEngland"
+	for proto: String in counts:
+		if int(counts[proto]) > int(counts.get(best, 0)):
+			best = proto
+	return best
+
+
+func _civ(player: int) -> Dictionary:
+	return {"Civ": MatchSetup.civ_selector(player)}
+
+
+func _outward(center: Vector3) -> Vector3:
+	var flat := Vector3(center.x, 0.0, center.z)
+	return flat.normalized() if flat.length() > 1.0 else Vector3.BACK
+
+
+func _open_ground(wanted: Vector3, town: Vector3, radius: float) -> Vector3:
+	var best := wanted
+	var best_score := INF
+	for ring in 7:
+		for step in (1 if ring == 0 else 12):
+			var angle := TAU * step / 12.0
+			var spot := wanted + Vector3(cos(angle), 0.0, sin(angle)) * ring * 3.0
+			if spot.distance_to(town) < START_CLEARANCE * 0.7 or WorldMap.near_water(spot.x, spot.z, 0.5):
+				continue
+			var half := WorldMap.half_extents() - Vector2.ONE * 6.0
+			if absf(spot.x) > half.x or absf(spot.z) > half.y:
+				continue
+			var score := Placement.slope(spot, radius) + ring * 0.15
+			if score < best_score:
+				best_score = score
+				best = spot
+		if best_score < OPEN_GROUND_SLOPE:
+			break
+	return best
+
+
+func _count_nearby(center: Vector3, unit_type: String) -> int:
+	var count := 0
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.types.has(unit_type) and site.global_position.distance_to(center) < NEARBY_RESOURCE:
+			count += 1
+	return count
+
+
+func _start_ok(spot: Vector3) -> bool:
+	var half := WorldMap.half_extents() - Vector2.ONE * 24.0
+	if absf(spot.x) > half.x or absf(spot.z) > half.y:
+		return false
+	if WorldMap.is_water(spot.x, spot.z) or WorldMap.near_water(spot.x, spot.z, 0.5):
+		return false
+	return Placement.slope(spot, START_PROBE) < START_FLATNESS
+
+
+func _flat_near(seed_spot: Vector3, taken: Array) -> Variant:
+	for radius: float in [0.0, 6.0, 12.0, 18.0, 26.0, 34.0]:
+		for step in (1 if radius == 0.0 else 16):
+			var angle := TAU * step / 16.0
+			var spot := seed_spot + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			if _start_ok(spot) and taken.all(func(other: Vector3) -> bool: return other.distance_to(spot) > START_CLEARANCE * 4.5):
+				return Vector3(spot.x, 0.0, spot.z)
+	return null
+
+
+func _choose_starts() -> Dictionary:
+	var result := {}
+	var taken: Array = []
+	var seeds := WorldMap.start_spots()
+	var players := MatchSetup.players()
+	var random := RandomNumberGenerator.new()
+	random.seed = MatchSetup.game_seed
+	var pending: Array[int] = []
+	for index in players.size():
+		var spot: Variant = null
+		if index < seeds.size():
+			spot = seeds[index] if WorldMap.data == null else _flat_near(seeds[index], taken)
+		if spot == null:
+			pending.append(players[index])
+			continue
+		result[players[index]] = spot
+		taken.append(spot)
+	var extent := WorldMap.half_extents()
+	var offset := random.randf() * TAU
+	for player in pending:
+		var best: Variant = null
+		var best_distance := -1.0
+		for step in START_STEPS:
+			var angle := offset + TAU * step / START_STEPS
+			var spot := Vector3(cos(angle) * extent.x * START_RING * 2.0, 0.0, sin(angle) * extent.y * START_RING * 2.0)
+			if not _start_ok(spot):
+				continue
+			var nearest := INF
+			for other: Vector3 in taken:
+				nearest = minf(nearest, other.distance_to(spot))
+			if nearest > best_distance:
+				best_distance = nearest
+				best = spot
+		if best == null:
+			best = Vector3(cos(offset + taken.size()) * 20.0, 0.0, sin(offset + taken.size()) * 20.0)
+		result[player] = best
+		taken.append(best)
+	return result
+
+
+func _place_map_objects(props_only := false) -> void:
+	var map := WorldMap.data
+	var placed := 0
+	for obj: Dictionary in map.objects:
+		if int(obj.get("player", 0)) != 0:
+			continue
+		var unit_name := str(obj.get("proto", ""))
+		var manifest := AssetCache.unit(unit_name)
+		if manifest.is_empty():
+			continue
+		var at := map.to_world(obj["at"])
+		if starts.values().any(func(spot: Vector3) -> bool: return Vector2(spot.x - at.x, spot.z - at.z).length() < START_CLEARANCE):
+			continue
+		var yaw := map.yaw_of(obj.get("facing", [0.0, 1.0]))
+		var resource: Variant = manifest.get("proto", {}).get("initialresource", null)
+		if resource != null and props_only:
+			continue
+		if resource != null:
+			var site := place_resource(unit_name, at, yaw)
+			if site:
+				site.position = at
+				placed += 1
+		else:
+			_place_prop(unit_name, manifest, at, yaw)
+			placed += 1
+	print("map %s: %d objects placed" % [map.id, placed])
+
+
+func _place_prop(unit_name: String, manifest: Dictionary, at: Vector3, yaw: float) -> void:
+	var radius := float(manifest.get("proto", {}).get("obstructionradiusx", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+	var holder: Node3D = null
+	if radius >= PROP_COLLIDER_RADIUS:
+		var body := StaticBody3D.new()
+		body.collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+		body.collision_mask = 0
+		var shape := CylinderShape3D.new()
+		shape.radius = radius * GameConfig.RESOURCE_COLLIDER_FACTOR
+		shape.height = 2.0
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		collider.position.y = 1.0
+		body.add_child(collider)
+		body.add_to_group(GameConfig.NAVIGATION_GROUP)
+		holder = body
+	else:
+		holder = Node3D.new()
+	holder.name = unit_name
+	holder.position = at
+	holder.rotation.y = yaw
+	holder.add_to_group("props")
+	add_child(holder, true)
+	var visual := ObjectVisual.new()
+	visual.name = "Visual"
+	holder.add_child(visual)
+	visual.build(unit_name, 0)
 
 
 func spawn_dummy(at: Vector3) -> Unit:
@@ -253,26 +681,16 @@ func _argument(prefix: String) -> String:
 	return ""
 
 
-func _grass_texture() -> String:
-	var textures: Array = AssetCache.manifest.get("textures", [])
-	var files: Dictionary = AssetCache.manifest.get("files", {})
-	for relative: String in textures:
-		var meta: Dictionary = files.get(relative, {}).get("meta", {})
-		if relative.contains("grass") and meta.get("alpha", "none") == "none":
-			return relative
-	return textures[0] if not textures.is_empty() else ""
-
-
 func _build_environment() -> void:
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.35, 0.52, 0.78)
 	sky_material.sky_horizon_color = Color(0.72, 0.78, 0.82)
 	sky_material.ground_horizon_color = Color(0.6, 0.62, 0.58)
-	var sky := Sky.new()
-	sky.sky_material = sky_material
+	var sky_resource := Sky.new()
+	sky_resource.sky_material = sky_material
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_SKY
-	environment.sky = sky
+	environment.sky = sky_resource
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.8
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -289,6 +707,26 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
+	sky = SkyCycle.new()
+	sky.name = "SkyCycle"
+	add_child(sky)
+	sky.setup(environment, sun, MatchSetup.game_seed, _snowy_map())
+
+
+func _snowy_map() -> bool:
+	if WorldMap.data == null:
+		return false
+	var cold := 0
+	var counted := 0
+	for index in range(0, WorldMap.data.tile_texture.size(), 7):
+		var texture := WorldMap.data.tile_texture[index]
+		if texture >= WorldMap.data.textures.size() or WorldMap.data.textures[texture] == null:
+			continue
+		counted += 1
+		var name := str(WorldMap.data.textures[texture]).to_lower()
+		if name.contains("snow") or name.contains("ice") or name.contains("glacier"):
+			cold += 1
+	return counted > 0 and float(cold) / counted > SNOWY_SHARE
 
 
 func _show_missing_cache() -> void:

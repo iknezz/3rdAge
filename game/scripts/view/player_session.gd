@@ -2,6 +2,7 @@ class_name PlayerSession
 extends Node
 
 signal notice(text: String)
+signal build_menu_requested
 
 var hero: Unit = null
 var direct: DirectController = null
@@ -12,6 +13,11 @@ var squad: SquadOrders = null
 var placer: BuildPlacer = null
 var world: Node = null
 var forced_rts := false
+var vessel: Unit = null
+var helm: ShipHelm = null
+const BOARD_REACH := 10.0
+const ASHORE_REACH := 18.0
+const SHIP_CAMERA_DISTANCE := 16.0
 
 
 func setup(hero_unit: Unit, camera_rig: CameraRig, rts_controls: RtsControls) -> void:
@@ -19,7 +25,7 @@ func setup(hero_unit: Unit, camera_rig: CameraRig, rts_controls: RtsControls) ->
 	rig = camera_rig
 	rts = rts_controls
 	direct = DirectController.new()
-	hero_ai = AIController.new()
+	hero_ai = Net.make_ai()
 	hero.is_hero = true
 	hero.set_controller(direct)
 	rig.follow(hero, direct)
@@ -27,6 +33,11 @@ func setup(hero_unit: Unit, camera_rig: CameraRig, rts_controls: RtsControls) ->
 	rts.active = false
 	hero.knocked_out.connect(_on_hero_knocked_out)
 	hero.revived.connect(_on_hero_revived)
+	rig.mode_changed.connect(func(mode: CameraRig.Mode) -> void:
+		if is_instance_valid(hero) and hero.visual:
+			hero.visual.set_ring_hidden(mode != CameraRig.Mode.RTS))
+	if hero.visual:
+		hero.visual.set_ring_hidden(rig.mode != CameraRig.Mode.RTS)
 	squad = SquadOrders.new()
 	squad.name = "SquadOrders"
 	add_child(squad)
@@ -47,6 +58,9 @@ func in_rts() -> bool:
 
 
 func toggle_rts() -> void:
+	if vessel:
+		notice.emit("Go ashore first (G).")
+		return
 	if in_rts():
 		if not hero.is_alive():
 			notice.emit("The hero is down. Wait for him to recover.")
@@ -58,6 +72,7 @@ func toggle_rts() -> void:
 		placer.cancel()
 		rts.active = false
 		rig.leave_rts()
+		Net.send_hero_mode(false)
 	else:
 		squad.close_menu(false)
 		placer.cancel()
@@ -65,6 +80,7 @@ func toggle_rts() -> void:
 		hero.set_controller(hero_ai)
 		rig.enter_rts()
 		rts.active = true
+		Net.send_hero_mode(true)
 	_update_mouse()
 
 
@@ -87,12 +103,20 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_rts"):
 		toggle_rts()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("build_menu") and not in_rts() and hero.is_alive():
-		cycle_building()
+	elif event.is_action_pressed("board") and not in_rts():
+		if vessel:
+			go_ashore()
+		else:
+			board(nearest_ship())
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("build_menu") and vessel == null and (in_rts() or hero.is_alive()):
+		placer.cancel()
+		build_menu_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif placer.active() and not in_rts() and event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var button := event as InputEventMouseButton
 		if button.button_index == MOUSE_BUTTON_LEFT:
+			direct.hold_fire_until_release = true
 			placer.confirm(rts.builders(), button.shift_pressed)
 		elif button.button_index == MOUSE_BUTTON_RIGHT:
 			placer.cancel()
@@ -106,6 +130,82 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and not in_rts() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+func nearest_ship() -> Unit:
+	var best: Unit = null
+	var best_distance := BOARD_REACH
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.naval and unit.player == hero.player and unit.is_alive():
+			var distance := unit.global_position.distance_to(hero.global_position)
+			if distance < best_distance:
+				best_distance = distance
+				best = unit
+	return best
+
+
+func board(ship: Unit) -> void:
+	if ship == null or not hero.is_alive():
+		notice.emit("No ship of yours close enough to board (G).")
+		return
+	vessel = ship
+	helm = ShipHelm.new()
+	helm.aim_yaw = direct.aim_yaw
+	helm.aim_pitch = direct.aim_pitch
+	vessel.set_controller(helm)
+	hero.set_controller(null)
+	hero.visible = false
+	hero.collision_layer = 0
+	hero.set_physics_process(false)
+	if rig.mode == CameraRig.Mode.FIRST_PERSON:
+		rig.set_mode(CameraRig.Mode.THIRD_PERSON)
+	rig.follow(vessel, helm)
+	rig.distance = SHIP_CAMERA_DISTANCE
+	vessel.died.connect(_on_vessel_lost, CONNECT_ONE_SHOT)
+	notice.emit("Aboard the %s: W/S sails, A/D turns, left mouse fires the guns facing your view, R broadside, G to go ashore." % vessel.display_name())
+
+
+func go_ashore(forced := false) -> void:
+	if vessel == null:
+		return
+	var landing: Variant = _landing_point()
+	if landing == null and not forced:
+		notice.emit("No shore close enough. Sail nearer to land.")
+		return
+	var ship := vessel
+	if is_instance_valid(ship):
+		var ai := AIController.new()
+		ship.set_controller(ai)
+		ai.command(Command.hold())
+		if ship.died.is_connected(_on_vessel_lost):
+			ship.died.disconnect(_on_vessel_lost)
+	vessel = null
+	helm = null
+	var at: Vector3 = landing if landing != null else ship.global_position
+	hero.global_position = Vector3(at.x, WorldMap.height(at.x, at.z) + 0.3, at.z)
+	hero.visible = true
+	hero.collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+	hero.set_physics_process(true)
+	hero.set_controller(direct)
+	rig.follow(hero, direct)
+	rig.distance = GameConfig.THIRD_PERSON_DISTANCE
+
+
+func _landing_point() -> Variant:
+	var origin := vessel.global_position
+	for radius: float in [4.0, 7.0, 10.0, 13.0, ASHORE_REACH]:
+		for step in 16:
+			var angle := TAU * step / 16.0
+			var point := origin + Vector3(cos(angle), 0.0, sin(angle)) * radius
+			if not WorldMap.is_water(point.x, point.z) and Placement.slope(point, 1.0) < 1.2:
+				return point
+	return null
+
+
+func _on_vessel_lost(_ship: Unit) -> void:
+	notice.emit("Your ship went down!")
+	go_ashore(true)
 
 
 func cycle_building() -> void:
@@ -124,6 +224,7 @@ func direct_build_point() -> Vector3:
 	var flat := target - Vector3(origin.x, 0.0, origin.z)
 	if flat.length() > GameConfig.BUILD_RANGE:
 		target = Vector3(origin.x, 0.0, origin.z) + flat.normalized() * GameConfig.BUILD_RANGE
+	target.y = WorldMap.height(target.x, target.z)
 	return target
 
 

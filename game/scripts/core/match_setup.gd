@@ -1,0 +1,174 @@
+extends Node
+
+signal changed
+
+const MAX_PLAYERS := 8
+const HANDMADE_MAP := "handmade"
+const HANDMADE_TITLE := "Twin Fords"
+const MIN_MAP_TILES := 48
+const KIND_HUMAN := "human"
+const KIND_BOT := "bot"
+const KIND_OPEN := "open"
+const KIND_CLOSED := "closed"
+const CIVS := ["British", "French", "Spanish", "Dutch", "Portuguese", "Germans", "Russians", "Ottomans"]
+const COLOR_NAMES := ["Blue", "Red", "Yellow", "Purple", "Green", "Orange", "Teal", "Pink"]
+const COLORS := [Color(0.16, 0.36, 0.95), Color(0.86, 0.12, 0.09), Color(0.95, 0.85, 0.15), Color(0.55, 0.2, 0.75),
+	Color(0.2, 0.7, 0.25), Color(0.95, 0.5, 0.1), Color(0.15, 0.75, 0.75), Color(0.95, 0.45, 0.7)]
+const TEAM_NAMES := ["-", "1", "2", "3", "4"]
+const BOT_NAMES := ["Admiral Jacques", "Duke of Wellesley", "Elisabet Ramsey", "Captain Morgan", "Lady Isabella",
+	"Baron Lindqvist", "General Obreg", "Pasha Selim"]
+
+var map_id := HANDMADE_MAP
+var lan := false
+var fog_of_war := true
+var cheats := true
+var player_name := "Explorer"
+var slots: Array[Dictionary] = []
+var game_seed := 0
+
+
+func _ready() -> void:
+	reset()
+
+
+func reset() -> void:
+	slots.clear()
+	for index in MAX_PLAYERS:
+		slots.append({"kind": KIND_OPEN if index < 2 else KIND_CLOSED, "name": "", "civ": CIVS[index % CIVS.size()],
+			"color": index, "team": 0, "peer": 0})
+	slots[0] = {"kind": KIND_HUMAN, "name": player_name, "civ": "British", "color": 0, "team": 1, "peer": 1}
+	slots[1] = {"kind": KIND_BOT, "name": BOT_NAMES[1], "civ": "French", "color": 1, "team": 2, "peer": 0}
+	map_id = HANDMADE_MAP
+	fog_of_war = true
+	cheats = true
+	changed.emit()
+
+
+func set_slot(index: int, values: Dictionary) -> void:
+	if index < 0 or index >= slots.size():
+		return
+	var slot := slots[index]
+	for key: String in values:
+		slot[key] = values[key]
+	if slot["kind"] == KIND_BOT and str(slot["name"]) == "":
+		slot["name"] = BOT_NAMES[index % BOT_NAMES.size()]
+	if slot["kind"] in [KIND_OPEN, KIND_CLOSED]:
+		slot["name"] = ""
+		slot["peer"] = 0
+	changed.emit()
+
+
+func active() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for slot in slots:
+		if slot["kind"] in [KIND_HUMAN, KIND_BOT]:
+			result.append(slot)
+	return result
+
+
+func player_of(index: int) -> int:
+	return index + 1
+
+
+func players() -> Array[int]:
+	var result: Array[int] = []
+	for index in slots.size():
+		if slots[index]["kind"] in [KIND_HUMAN, KIND_BOT]:
+			result.append(player_of(index))
+	return result
+
+
+func slot_of(player: int) -> Dictionary:
+	var index := player - 1
+	return slots[index] if index >= 0 and index < slots.size() else {}
+
+
+func is_bot(player: int) -> bool:
+	return str(slot_of(player).get("kind", "")) == KIND_BOT
+
+
+func civ_selector(player: int) -> String:
+	return str(slot_of(player).get("civ", "British")).to_lower()
+
+
+func remote_humans() -> int:
+	var count := 0
+	for slot in slots:
+		if slot["kind"] == KIND_HUMAN and int(slot.get("peer", 1)) != 1:
+			count += 1
+	return count
+
+
+func problem() -> String:
+	var playing := active()
+	if playing.size() < 2:
+		return "At least two players are needed."
+	var teams := {}
+	for slot in playing:
+		teams[int(slot["team"]) if int(slot["team"]) > 0 else -playing.find(slot) - 1] = true
+	if teams.size() < 2:
+		return "Everyone is on the same team."
+	var map_size := 2 if map_id == HANDMADE_MAP else 0
+	if map_size > 0 and playing.size() > MAX_PLAYERS:
+		return "Too many players for this map."
+	return ""
+
+
+func apply() -> void:
+	GameConfig.player_teams.clear()
+	GameConfig.player_colors.clear()
+	GameConfig.local_player = player_of(Lan.local_slot()) if Net.online() else GameConfig.LOCAL_PLAYER
+	for index in slots.size():
+		var slot := slots[index]
+		if not slot["kind"] in [KIND_HUMAN, KIND_BOT]:
+			continue
+		var player := player_of(index)
+		GameConfig.player_teams[player] = int(slot["team"])
+		GameConfig.player_colors[player] = COLORS[int(slot["color"]) % COLORS.size()]
+	if game_seed == 0:
+		game_seed = randi()
+
+
+func to_dict() -> Dictionary:
+	return {"map": map_id, "slots": slots.duplicate(true), "lan": lan, "fog_of_war": fog_of_war, "cheats": cheats}
+
+
+func from_dict(data: Dictionary) -> void:
+	map_id = str(data.get("map", HANDMADE_MAP))
+	fog_of_war = bool(data.get("fog_of_war", true))
+	cheats = bool(data.get("cheats", true))
+	var incoming: Array = data.get("slots", [])
+	for index in mini(incoming.size(), slots.size()):
+		slots[index] = (incoming[index] as Dictionary).duplicate(true)
+	changed.emit()
+
+
+func maps() -> Array[Dictionary]:
+	var result: Array[Dictionary] = [{"id": HANDMADE_MAP, "title": HANDMADE_TITLE, "group": "3rdAge", "size": [150, 150], "players": 2}]
+	var converted: Dictionary = AssetCache.manifest.get("maps", {})
+	var keys := converted.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool:
+		var ga := str(converted[a].get("group", ""))
+		var gb := str(converted[b].get("group", ""))
+		return a < b if ga == gb else ga < gb)
+	for key: String in keys:
+		var entry: Dictionary = converted[key]
+		var size: Array = entry.get("size", [0, 0])
+		if key.contains("cine") or int(size[0]) < MIN_MAP_TILES or int(size[1]) < MIN_MAP_TILES:
+			continue
+		var title := str(entry.get("title", key))
+		if title == key:
+			var parent := key.rstrip("abcdefghij")
+			if parent != key and converted.has(parent) and str(converted[parent].get("title", parent)) != parent:
+				title = "%s (part %s)" % [str(converted[parent].get("title", parent)), key.substr(parent.length()).to_upper()]
+		result.append({"id": key, "title": title, "group": str(entry.get("group", "")), "size": size, "players": int(entry.get("players", 0))})
+	for custom in MapData.custom_maps():
+		result.append(custom)
+	return result
+
+
+func map_title(id: String) -> String:
+	for entry in maps():
+		if entry["id"] == id:
+			return str(entry["title"])
+	return id

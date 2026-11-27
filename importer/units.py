@@ -320,11 +320,27 @@ def plan_scope(scope, lod):
     used |= {a["attachment"] for anim in scope["anims"].values() for v in anim["variants"] for a in v["attach"]}
     attachments = {key: att for key, att in scope["attachments"].items() if key in used}
     return {"body_component": component_name, "body": body, "decal": component.get("decal"),
-            "attachments": attachments, "anims": scope["anims"], "warnings": scope["warnings"]}
+            "attachments": attachments, "anims": scope["anims"], "anim_models": death_models(scope, component_name, lod),
+            "warnings": scope["warnings"]}
+
+
+def death_models(scope, component_name, lod):
+    result = {}
+    for anim_name, anim in scope["anims"].items():
+        if not anim_name.lower().startswith("death"):
+            continue
+        for name in anim["components"]:
+            if name == component_name or name not in scope["components"]:
+                continue
+            variants = body_models(scope["components"][name], lod)
+            if variants:
+                result.setdefault(anim_name, []).extend(variants)
+    return result
 
 
 def scope_jobs(planned):
-    return ({f for v in planned["body"] for f in v["models"]},
+    return ({f for v in planned["body"] for f in v["models"]}
+            | {f for variants in planned.get("anim_models", {}).values() for v in variants for f in v["models"]},
             {f for att in planned["attachments"].values() for f in attachment_models(att)},
             set(anim_files(planned["anims"])))
 
@@ -358,7 +374,7 @@ def plan_unit(catalog, name, lod="normal", filters=None):
                 body.append({"when": variant["when"], "submodel": ref, "models": [], "attach": variant["attach"]})
         if not body:
             raise UnitError(f"{document['source']}: no submodel of {component_name!r} passes the filters {filters}")
-        top_planned = {"body": [], "attachments": {}, "anims": {}, "decal": None}
+        top_planned = {"body": [], "attachments": {}, "anims": {}, "anim_models": {}, "decal": None}
         decal = next((submodels[v["submodel"]]["decal"] for v in reversed(body)
                       if submodels.get(v["submodel"]) and submodels[v["submodel"]].get("decal")), None)
     else:
@@ -397,6 +413,7 @@ def plan_unit(catalog, name, lod="normal", filters=None):
         "decal": decal,
         "attachments": top_planned["attachments"],
         "anims": top_planned["anims"],
+        "anim_models": top_planned.get("anim_models", {}),
         "submodels": submodels,
         "filters": filters,
         "proto": element_to_json(unit),

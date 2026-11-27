@@ -10,6 +10,7 @@ signal revived(unit: Unit)
 
 const ACCELERATION := 30.0
 const TURN_RATE := 10.0
+const DEEP_WATER_LOOKAHEAD := 0.8
 const CAPSULE_RADIUS := 0.35
 const CAPSULE_HEIGHT := 1.8
 const FALLBACK_SPEED := 4.5
@@ -24,6 +25,16 @@ const BUSY_SPEED_FACTOR := 0.25
 const RELOAD_SPEED_FACTOR := 0.6
 const REVIVE_CHECK_INTERVAL := 0.5
 const CHEST_HEIGHT := 1.2
+const PUPPET_FOLLOW := 14.0
+const PUPPET_SNAP := 6.0
+const NAVAL_ACCELERATION := 2.5
+const HULL_PUSH_SPEED := 3.0
+const HULL_TOLERANCE := 0.001
+const DETOUR_COOLDOWN := 1.0
+const DEPLOY_FALLBACK := 1.5
+const MAKE_WAY_MARGIN := 3.0
+const HULL_WIDTH_SHARE := 0.42
+const HULL_MIN_HALF_WIDTH := 0.8
 
 var unit_name := "Explorer"
 var selectors: Dictionary = {}
@@ -52,6 +63,26 @@ var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var _safe_velocity := Vector3.ZERO
 var _has_safe_velocity := false
 var _revive_check := 0.0
+var puppet := false
+var naval := false
+var ship_visual: ShipVisual = null
+var naval_turn_rate := 0.45
+var _ship_speed := 0.0
+var hull_half_length := 0.0
+var hull_half_width := 0.0
+var hull_offset := 0.0
+var _detour_cooldown := 0.0
+var artillery := false
+var deployed := false
+var _deploy_left := 0.0
+var _deploy_goal := false
+var _capsule: CapsuleShape3D = null
+var _net_position := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_speed := 0.0
+var _net_work := ""
+var _net_aim := Vector3.ZERO
+var _net_ready := false
 
 
 func _ready() -> void:
@@ -59,6 +90,7 @@ func _ready() -> void:
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
 	collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
 	var shape := CapsuleShape3D.new()
+	_capsule = shape
 	shape.radius = CAPSULE_RADIUS
 	shape.height = CAPSULE_HEIGHT
 	var collider := CollisionShape3D.new()
@@ -77,13 +109,40 @@ func _ready() -> void:
 	agent.target_desired_distance = 0.3
 	add_child(agent)
 	agent.velocity_computed.connect(_on_velocity_computed)
+	if puppet:
+		agent.avoidance_enabled = false
+		_net_position = position
+		_net_yaw = rotation.y
+	var manifest := AssetCache.unit(unit_name)
 	visual = UnitVisual.new()
 	add_child(visual)
-	if visual.build(unit_name, selectors, player):
-		_read_proto(visual.manifest)
-		combat.setup(self, visual.manifest)
+	var built := false if manifest.has("stub") else visual.build(unit_name, selectors, player)
+	if not manifest.is_empty():
+		_read_proto(manifest)
+		combat.setup(self, manifest)
+		if naval and (combat.ranged != null or combat.long_range != null or combat.mortar != null):
+			aggressive = true
+	if built:
 		visual.prepare_combat(combat)
+		if artillery:
+			visual.prepare_artillery()
 		visual.finish(walk_speed, run_speed)
+	else:
+		visual.queue_free()
+		visual = null
+		if naval:
+			ship_visual = ShipVisual.new()
+			ship_visual.name = "Ship"
+			add_child(ship_visual)
+			ship_visual.build(unit_name, player)
+	if naval:
+		agent.avoidance_enabled = false
+		var footprint := float(manifest.get("proto", {}).get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
+		_capsule.radius = clampf(footprint, 1.0, 4.0)
+		_capsule.height = maxf(_capsule.radius * 2.0 + 0.5, 3.0)
+		position.y = WorldMap.water_surface(position.x, position.z)
+		_measure_hull()
+		add_to_group("ships")
 	agent.max_speed = run_speed * 1.2
 
 
@@ -107,6 +166,10 @@ func _read_proto(manifest: Dictionary) -> void:
 				build_rate = float(rate.get("#text", 0.0))
 	if not gather_rates.is_empty():
 		aggressive = false
+	naval = unit_types.has("Ship")
+	artillery = unit_types.has("AbstractArtillery") and not naval
+	if naval:
+		naval_turn_rate = clampf(float(proto.get("turnrate", 1.0)) * 0.45, 0.2, 2.0)
 	var walk := float(proto.get("maxvelocity", FALLBACK_SPEED))
 	var run := float(proto.get("maxrunvelocity", walk))
 	walk_speed = walk * GameConfig.AOE3_UNIT_SCALE
@@ -132,16 +195,22 @@ func set_selected(value: bool) -> void:
 	selected = value and life != Life.DEAD
 	if visual:
 		visual.set_selected(selected, GameConfig.HERO_COLOR if is_hero else GameConfig.player_color(player))
+	if ship_visual:
+		ship_visual.set_selected(selected, GameConfig.player_color(player))
 
 
 func display_name() -> String:
 	if visual and visual.manifest.get("display_name"):
 		return visual.manifest["display_name"]
-	return unit_name
+	return str(AssetCache.unit(unit_name).get("display_name", unit_name))
 
 
 func is_alive() -> bool:
 	return life == Life.ALIVE
+
+
+func hit_radius() -> float:
+	return hull_half_width if naval else _capsule.radius
 
 
 func is_targetable() -> bool:
@@ -166,6 +235,9 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		if visual:
 			visual.play_hit()
 			visual.sounds.damaged()
+			if naval:
+				visual.set_health(hp / maxf(max_hp, 1.0))
+		Net.unit_event(self, "hit")
 		return
 	if is_hero:
 		_knock_out()
@@ -179,10 +251,13 @@ func revive() -> void:
 	life = Life.RECOVERING
 	hp = max_hp * GameConfig.REVIVE_HEALTH
 	life_timer = visual.play_recover() if visual else 1.0
+	Net.unit_event(self, "recover")
 	revived.emit(self)
 
 
 func steer_towards(point: Vector3) -> Vector3:
+	if naval:
+		return WaterGrid.current.direction(global_position, point, get_instance_id()) if WaterGrid.current else Vector3.ZERO
 	var flat := Vector3(point.x, global_position.y, point.z)
 	if agent.target_position.distance_squared_to(flat) > 0.01:
 		agent.target_position = flat
@@ -203,6 +278,9 @@ func _die(damage_type: String) -> void:
 	life_timer = GameConfig.CORPSE_SECONDS
 	if visual:
 		visual.play_death(damage_type)
+	if ship_visual:
+		ship_visual.sink()
+	Net.unit_event(self, "death", [damage_type])
 	died.emit(self)
 
 
@@ -213,6 +291,7 @@ func _knock_out() -> void:
 	_revive_check = REVIVE_CHECK_INTERVAL
 	if visual:
 		visual.play_knockout()
+	Net.unit_event(self, "knockout")
 	knocked_out.emit(self)
 
 
@@ -230,12 +309,108 @@ func _on_velocity_computed(safe: Vector3) -> void:
 	_has_safe_velocity = true
 
 
+func apply_state(at: Vector3, yaw: float, speed: float, health: float, state: Life, work: String, ranged: bool, aim_yaw: float, aim_pitch: float,
+		ready: bool, order_kind: int) -> void:
+	_net_position = at
+	_net_yaw = yaw
+	_net_speed = speed
+	if naval and visual and not is_equal_approx(health, hp) and health > 0.0:
+		visual.set_health(health / maxf(max_hp, 1.0))
+	hp = health
+	_net_work = work
+	combat.use_ranged = ranged and combat.ranged != null
+	_net_aim = Vector3(aim_pitch, aim_yaw, 0.0)
+	_net_ready = ready
+	var remote := controller as RemoteController
+	if remote:
+		remote.host_state(order_kind)
+	if state == life:
+		return
+	var before := life
+	life = state
+	if state == Life.DEAD:
+		collision_layer = 0
+		set_selected(false)
+	elif state == Life.KNOCKED_OUT:
+		knocked_out.emit(self)
+	elif before == Life.KNOCKED_OUT:
+		revived.emit(self)
+
+
+func apply_event(kind: String, args: Array) -> void:
+	if kind == "naval_volley":
+		Naval.volley(self, args[0], args[1])
+		return
+	if kind == "death" and ship_visual:
+		life = Life.DEAD
+		ship_visual.sink()
+		return
+	if visual == null:
+		return
+	match kind:
+		"action":
+			visual.play_action(args[0], args[1], args[2], args[3])
+		"shot":
+			visual.show_shot(args[0], args[1], args[2])
+		"cannon":
+			var scene := get_tree().current_scene
+			Effects.muzzle(scene, args[0], ((args[1] as Vector3) - (args[0] as Vector3)).normalized())
+			Effects.cannonball(scene, args[0], args[1], args[2], args[3], args[4])
+			var impact: String = args[5] if args.size() > 5 else "cannon"
+			var surface: String = args[6] if args.size() > 6 else "terraingrass"
+			get_tree().create_timer(float(args[2]), false).timeout.connect(func() -> void:
+				if not AoeParticles.play_impact(scene, impact, args[1], surface):
+					Effects.blast(scene, args[1], 2.0))
+		"deployed":
+			deployed = bool(args[0])
+			visual.set_deployed(deployed)
+		"strike":
+			visual.show_strike(args[0])
+		"hit":
+			visual.play_hit()
+			visual.sounds.damaged()
+		"death":
+			life = Life.DEAD
+			collision_layer = 0
+			set_selected(false)
+			visual.play_death(args[0])
+			died.emit(self)
+		"knockout":
+			visual.play_knockout()
+		"recover":
+			visual.play_recover()
+		"alive":
+			visual.play_alive()
+		"cancel_upper":
+			visual.cancel_upper_action()
+		"naval_volley":
+			Naval.volley(self, args[0], args[1])
+
+
+func _puppet_process(delta: float) -> void:
+	var direct := controller as DirectController
+	if direct and life == Life.ALIVE:
+		direct.intent(delta)
+	if position.distance_to(_net_position) > PUPPET_SNAP:
+		position = _net_position
+	else:
+		position = position.lerp(_net_position, 1.0 - exp(-PUPPET_FOLLOW * delta))
+	rotation.y = lerp_angle(rotation.y, _net_yaw, 1.0 - exp(-PUPPET_FOLLOW * delta))
+	if visual:
+		visual.set_locomotion_speed(_net_speed if life == Life.ALIVE else 0.0)
+		visual.set_work(_net_work)
+
+
 func _physics_process(delta: float) -> void:
+	if puppet:
+		_puppet_process(delta)
+		return
 	combat.tick(delta)
 	match life:
 		Life.DEAD:
 			life_timer -= delta
-			_settle(delta)
+			if not naval:
+				_settle(delta)
 			if life_timer <= 0.0:
 				queue_free()
 			return
@@ -256,9 +431,20 @@ func _physics_process(delta: float) -> void:
 				life = Life.ALIVE
 				if visual:
 					visual.play_alive()
+				Net.unit_event(self, "alive")
 			_settle(delta)
 			return
 	var intent := controller.intent(delta) if controller else UnitIntent.new()
+	if naval:
+		if intent.attack == UnitIntent.AttackKind.RANGED and combat.naval_choice:
+			combat.start(combat.naval_choice, intent.aim_point, intent.target, 0.0, intent.target_building)
+		_naval_move(intent, delta)
+		if intent.work_target and is_instance_valid(intent.work_target):
+			_do_work(intent.work_target, delta)
+		return
+	if artillery and _deploy_step(intent, delta):
+		intent.attack = UnitIntent.AttackKind.NONE
+		intent.move = Vector3.ZERO
 	if intent.attack == UnitIntent.AttackKind.SIEGE:
 		combat.start(combat.siege, intent.aim_point, null, 0.0, intent.target_building)
 	elif intent.attack != UnitIntent.AttackKind.NONE:
@@ -276,6 +462,10 @@ func _physics_process(delta: float) -> void:
 	agent.velocity = horizontal
 	if _has_safe_velocity and not (controller is DirectController):
 		horizontal = _safe_velocity.limit_length(top_speed if wants_to_move else walk_speed * IDLE_NUDGE_FACTOR)
+	if controller is DirectController and horizontal.length() > 0.01:
+		var ahead := global_position + horizontal.normalized() * DEEP_WATER_LOOKAHEAD
+		if WorldMap.is_deep_water(ahead.x, ahead.z):
+			horizontal = Vector3.ZERO
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
@@ -292,6 +482,169 @@ func _physics_process(delta: float) -> void:
 		visual.set_work(intent.work_anim if intent.work_target else "")
 	if intent.work_target and is_instance_valid(intent.work_target):
 		_do_work(intent.work_target, delta)
+
+
+func _naval_move(intent: UnitIntent, delta: float) -> void:
+	var desired := Vector3(intent.move.x, 0.0, intent.move.z)
+	var forward := -global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var heading := intent.steer if intent.steer != Vector3.ZERO else (desired if desired.length() > 0.05 else intent.face)
+	if heading != Vector3.ZERO:
+		rotation.y = rotate_toward(rotation.y, atan2(-heading.x, -heading.z), naval_turn_rate * delta)
+	var wanted := 0.0
+	if desired.length() > 0.05:
+		wanted = walk_speed * clampf(desired.length(), 0.0, 1.0) * clampf(forward.dot(desired.normalized()), -0.3, 1.0)
+	_ship_speed = move_toward(_ship_speed, wanted, NAVAL_ACCELERATION * delta)
+	var next := global_position + forward * _ship_speed * delta
+	if WaterGrid.current and not WaterGrid.current.navigable(next + forward * signf(_ship_speed) * _capsule.radius):
+		_ship_speed = 0.0
+		next = global_position
+	_detour_cooldown = maxf(_detour_cooldown - delta, 0.0)
+	next = _resolve_hulls(next)
+	global_position = Vector3(next.x, WorldMap.water_surface(next.x, next.z), next.z)
+	velocity = forward * _ship_speed
+	if visual:
+		visual.set_locomotion_speed(absf(_ship_speed))
+		visual.set_work(intent.work_anim if intent.work_target else "")
+
+
+func _measure_hull() -> void:
+	var box := AABB()
+	var found := false
+	for mesh: MeshInstance3D in find_children("*", "MeshInstance3D", true, false):
+		if not mesh.visible:
+			continue
+		var relative := Transform3D.IDENTITY
+		var current: Node = mesh
+		while current != self and current is Node3D:
+			relative = (current as Node3D).transform * relative
+			current = current.get_parent()
+		var part := relative * mesh.get_aabb()
+		box = box.merge(part) if found else part
+		found = true
+	hull_half_width = _capsule.radius
+	hull_half_length = _capsule.radius
+	hull_offset = 0.0
+	if found and box.size.z > box.size.x * 0.5:
+		hull_half_length = maxf(box.size.z * 0.5, _capsule.radius)
+		hull_half_width = clampf(box.size.x * 0.5 * HULL_WIDTH_SHARE * 2.0, HULL_MIN_HALF_WIDTH, hull_half_length * 0.5)
+		hull_offset = -(box.position.z + box.size.z * 0.5)
+
+
+func hull_segment(at: Vector3, yaw: float) -> PackedVector2Array:
+	var forward := Vector2(-sin(yaw), -cos(yaw))
+	var center := Vector2(at.x, at.z) + forward * hull_offset
+	var half := maxf(hull_half_length - hull_half_width, 0.0)
+	return PackedVector2Array([center - forward * half, center + forward * half])
+
+
+func _hull_contact(at: Vector3, yaw: float) -> Dictionary:
+	var mine := hull_segment(at, yaw)
+	var depth := 0.0
+	var push := Vector2.ZERO
+	var blocker: Unit = null
+	for node in get_tree().get_nodes_in_group("ships"):
+		var other := node as Unit
+		if other == null or other == self or not other.is_alive():
+			continue
+		var reach := hull_half_length + other.hull_half_length + absf(hull_offset) + absf(other.hull_offset)
+		if Vector2(other.global_position.x - at.x, other.global_position.z - at.z).length() > reach:
+			continue
+		var theirs := other.hull_segment(other.global_position, other.rotation.y)
+		var points := Geometry2D.get_closest_points_between_segments(mine[0], mine[1], theirs[0], theirs[1])
+		var gap := points[0].distance_to(points[1])
+		var overlap := hull_half_width + other.hull_half_width - gap
+		if overlap <= 0.0:
+			continue
+		var away := points[0] - points[1]
+		if away.length() < 0.001:
+			away = Vector2(at.x - other.global_position.x, at.z - other.global_position.z)
+		if away.length() < 0.001:
+			away = Vector2(1, 0).rotated(float(get_instance_id() % 628) / 100.0)
+		push += away.normalized() * overlap
+		if overlap > depth:
+			depth = overlap
+			blocker = other
+	return {"depth": depth, "push": push, "blocker": blocker}
+
+
+func _resolve_hulls(next: Vector3) -> Vector3:
+	var now := _hull_contact(global_position, rotation.y)
+	var delta := get_physics_process_delta_time()
+	var limit := float(now["depth"]) + HULL_TOLERANCE
+	if next != global_position:
+		var ahead := _hull_contact(next, rotation.y)
+		if float(ahead["depth"]) > limit:
+			var normal := (ahead["push"] as Vector2).normalized()
+			var motion := Vector2(next.x - global_position.x, next.z - global_position.z)
+			var slid := motion - normal * minf(motion.dot(normal), 0.0)
+			var candidate := global_position + Vector3(slid.x, 0.0, slid.y)
+			if slid.length() > 0.001 and float(_hull_contact(candidate, rotation.y)["depth"]) <= limit:
+				_ship_speed *= slid.length() / motion.length()
+				next = candidate
+			else:
+				_ship_speed = 0.0
+				next = global_position
+			_plan_detour(ahead["blocker"])
+	if float(now["depth"]) > 0.0:
+		var push: Vector2 = now["push"]
+		var step := push.normalized() * minf(push.length(), HULL_PUSH_SPEED * delta)
+		var moved := next + Vector3(step.x, 0.0, step.y)
+		if WaterGrid.current == null or WaterGrid.current.navigable(moved):
+			next = moved
+	return next
+
+
+func _plan_detour(blocker: Unit) -> void:
+	if blocker == null or _detour_cooldown > 0.0 or controller is DirectController or WaterGrid.current == null:
+		return
+	_detour_cooldown = DETOUR_COOLDOWN
+	if WaterGrid.current.detour(self, [blocker]):
+		return
+	var helper := blocker.controller as AIController
+	if blocker.player != player or helper == null or not helper.is_idle():
+		return
+	var forward := -global_basis.z
+	forward.y = 0.0
+	var right := forward.normalized().cross(Vector3.UP)
+	var side := signf(right.dot(blocker.global_position - global_position))
+	var aside := blocker.global_position + right * (side if side != 0.0 else 1.0) * (hull_half_width + blocker.hull_half_length + MAKE_WAY_MARGIN)
+	var water: Variant = WaterGrid.current.nearest_water(aside, 8)
+	if water != null:
+		helper.command(Command.move_to(water))
+
+
+func _deploy_step(intent: UnitIntent, delta: float) -> bool:
+	if _deploy_left > 0.0:
+		_deploy_left -= delta
+		if _deploy_left <= 0.0:
+			deployed = _deploy_goal
+			if visual:
+				visual.set_deployed(deployed)
+			Net.unit_event(self, "deployed", [deployed])
+		return true
+	var wants_fire := intent.attack != UnitIntent.AttackKind.NONE
+	var wants_move := intent.move.length() > 0.05
+	if wants_move and deployed:
+		_begin_deploy(false)
+		return true
+	if wants_fire and not wants_move and not deployed:
+		_begin_deploy(true)
+		return true
+	return false
+
+
+func _begin_deploy(goal: bool) -> void:
+	_deploy_goal = goal
+	var anim_name := "Unlimber" if goal else "Limber"
+	var has_clip := visual != null and visual.has_action(anim_name)
+	_deploy_left = visual.action_length(anim_name) if has_clip else DEPLOY_FALLBACK
+	if has_clip:
+		if not goal:
+			visual.set_deployed(false)
+		visual.play_action(anim_name, false, _deploy_left)
+		Net.unit_event(self, "action", [anim_name, false, _deploy_left, 0.0])
 
 
 func can_gather() -> bool:
@@ -326,15 +679,19 @@ func _process(_delta: float) -> void:
 		return
 	var direct := controller as DirectController
 	var attack := combat.current()
-	if direct == null or attack == null or life != Life.ALIVE:
+	var remote_aim := puppet and direct == null and is_hero
+	if (direct == null and not remote_aim) or attack == null or life != Life.ALIVE:
 		visual.set_aim(0.0, Quaternion.IDENTITY, true)
 		return
-	var amount := 1.0 if direct.holding_ready() else 0.0
+	var raised := direct.weapon_raised() if direct else _net_ready
+	var aim_yaw := direct.aim_yaw if direct else _net_aim.y
+	var aim_pitch := direct.aim_pitch if direct else _net_aim.x
+	var amount := 1.0 if raised else 0.0
 	var facing := get_global_transform_interpolated().basis.orthonormalized()
 	var body_yaw := facing.get_euler().y
 	var limit := deg_to_rad(GameConfig.AIM_MAX_TWIST)
-	var twist := clampf(angle_difference(body_yaw, direct.aim_yaw), -limit, limit)
-	var aim := Basis.from_euler(Vector3(direct.aim_pitch, body_yaw + twist, 0.0))
+	var twist := clampf(angle_difference(body_yaw, aim_yaw), -limit, limit)
+	var aim := Basis.from_euler(Vector3(aim_pitch, body_yaw + twist, 0.0))
 	visual.set_aim(amount, (aim * facing.inverse()).get_rotation_quaternion(), attack.ranged)
 
 

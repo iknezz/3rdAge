@@ -65,6 +65,10 @@ typedef void (__stdcall *SampleModelAnimations_t)(void *, int, int, void *);
 typedef Transform *(__stdcall *GetLocalPoseTransform_t)(const void *, int);
 typedef int (__stdcall *FindTrackGroupForModel_t)(const void *, const char *, int *);
 typedef void (__stdcall *FreeControl_t)(void *);
+typedef int (__stdcall *GetMeshVertexCount_t)(const void *);
+typedef void (__stdcall *CopyMeshVertices_t)(const void *, const TypeDef *, void *);
+typedef int (__stdcall *GetMeshIndexCount_t)(const void *);
+typedef void (__stdcall *CopyMeshIndices_t)(const void *, int, void *);
 
 static GetVersionString_t GrannyGetVersionString;
 static ReadEntireFileFromMemory_t GrannyReadEntireFileFromMemory;
@@ -84,6 +88,11 @@ static SampleModelAnimations_t GrannySampleModelAnimations;
 static GetLocalPoseTransform_t GrannyGetLocalPoseTransform;
 static FindTrackGroupForModel_t GrannyFindTrackGroupForModel;
 static FreeControl_t GrannyFreeControl;
+static GetMeshVertexCount_t GrannyGetMeshVertexCount;
+static CopyMeshVertices_t GrannyCopyMeshVertices;
+static GetMeshIndexCount_t GrannyGetMeshIndexCount;
+static CopyMeshIndices_t GrannyCopyMeshIndices;
+static const TypeDef *StandardVertexType;
 
 static TypeDef *FileInfoType;
 static TypeDef *ModelType;
@@ -138,6 +147,11 @@ static void load_granny(const char *path)
     GrannySetTrackGroupTarget = (SetTrackGroupTarget_t)need(dll, "_GrannySetTrackGroupTarget@12");
     GrannyEndControlledAnimation = (EndControlledAnimation_t)need(dll, "_GrannyEndControlledAnimation@4");
     GrannySetModelClock = (SetModelClock_t)need(dll, "_GrannySetModelClock@8");
+    GrannyGetMeshVertexCount = (GetMeshVertexCount_t)need(dll, "_GrannyGetMeshVertexCount@4");
+    GrannyCopyMeshVertices = (CopyMeshVertices_t)need(dll, "_GrannyCopyMeshVertices@12");
+    GrannyGetMeshIndexCount = (GetMeshIndexCount_t)need(dll, "_GrannyGetMeshIndexCount@4");
+    GrannyCopyMeshIndices = (CopyMeshIndices_t)need(dll, "_GrannyCopyMeshIndices@12");
+    StandardVertexType = need_type(dll, "GrannyPWNT3432VertexType");
     GrannyNewLocalPose = (NewLocalPose_t)need(dll, "_GrannyNewLocalPose@4");
     GrannyFreeLocalPose = (FreeLocalPose_t)need(dll, "_GrannyFreeLocalPose@4");
     GrannySampleModelAnimations = (SampleModelAnimations_t)need(dll, "_GrannySampleModelAnimations@16");
@@ -731,6 +745,68 @@ static int command_sample(const char *model_path, const char *anim_path, int mod
     return 0;
 }
 
+static int command_vertices(const char *input, const char *output)
+{
+    void *file;
+    const unsigned char *info = (const unsigned char *)open_granny(input, &file);
+    int mesh_count = 0;
+    int index;
+    int stride = struct_size(StandardVertexType);
+    int position = member_offset(StandardVertexType, "Position");
+    int weights = member_offset(StandardVertexType, "BoneWeights");
+    int bones = member_offset(StandardVertexType, "BoneIndices");
+    int normal = member_offset(StandardVertexType, "Normal");
+    int uv = member_offset(StandardVertexType, "TextureCoordinates0");
+    FILE *out = open_output(output);
+    array_item(info, FileInfoType, "Meshes", 0, &mesh_count);
+    fputs("{\"meshes\":[", out);
+    for (index = 0; index < mesh_count; index++) {
+        int count = 0;
+        const unsigned char *mesh = array_item(info, FileInfoType, "Meshes", index, &count);
+        int vertex_count;
+        int index_count;
+        unsigned char *buffer;
+        unsigned int *indices;
+        int row;
+        if (index) fputc(',', out);
+        if (!mesh) {
+            fputs("null", out);
+            continue;
+        }
+        vertex_count = GrannyGetMeshVertexCount(mesh);
+        index_count = GrannyGetMeshIndexCount(mesh);
+        buffer = (unsigned char *)calloc(vertex_count > 0 ? vertex_count : 1, stride);
+        indices = (unsigned int *)calloc(index_count > 0 ? index_count : 1, 4);
+        if (!buffer || !indices) fail("out of memory", input);
+        if (vertex_count > 0) GrannyCopyMeshVertices(mesh, StandardVertexType, buffer);
+        if (index_count > 0) GrannyCopyMeshIndices(mesh, 4, indices);
+        fputs("{\"name\":", out);
+        write_string(out, *(const char **)mesh);
+        fputs(",\"rows\":[", out);
+        for (row = 0; row < vertex_count; row++) {
+            const unsigned char *v = buffer + row * stride;
+            const float *p = (const float *)(v + position);
+            const float *n = (const float *)(v + normal);
+            const float *t = (const float *)(v + uv);
+            if (row) fputc(',', out);
+            fprintf(out, "[%g,%g,%g,%u,%u,%u,%u,%u,%u,%u,%u,%g,%g,%g,%g,%g]", p[0], p[1], p[2],
+                v[weights], v[weights + 1], v[weights + 2], v[weights + 3], v[bones], v[bones + 1], v[bones + 2], v[bones + 3],
+                n[0], n[1], n[2], t[0], t[1]);
+        }
+        fputs("],\"indices\":[", out);
+        for (row = 0; row < index_count; row++) {
+            if (row) fputc(',', out);
+            fprintf(out, "%u", indices[row]);
+        }
+        fputs("]}", out);
+        free(buffer);
+        free(indices);
+    }
+    fputs("]}\n", out);
+    fclose(out);
+    return 0;
+}
+
 static void print_type(const char *label, const TypeDef *type)
 {
     const TypeDef *member;
@@ -757,11 +833,15 @@ static int run(int argc, char **argv)
         print_type("Skeleton", SkeletonType);
         print_type("Bone", BoneType);
         print_type("Animation", AnimationType);
+        print_type("PWNT3432", StandardVertexType);
         return 0;
     }
     check_size_convention();
     if (strcmp(argv[2], "dump") == 0 && argc == 5) {
         return command_dump(argv[3], argv[4]);
+    }
+    if (strcmp(argv[2], "vertices") == 0 && argc == 5) {
+        return command_vertices(argv[3], argv[4]);
     }
     if (strcmp(argv[2], "tracks") == 0 && argc == 6) {
         return command_tracks(argv[3], atoi(argv[4]), argv[5]);

@@ -21,6 +21,11 @@ const CHASE_LIMIT := 60.0
 const BUILD_MIN_GAP := 7.0
 const BUILD_MAX_DISTANCE := 45.0
 const QUEUE_DEPTH := 2
+const AGE_UP_SETTLERS := 12
+const MILL_FOOD_THRESHOLD := 1200.0
+const MILL_WOOD := 450.0
+const STABLE_WOOD := 400.0
+const SAVING_FOOD_SHARE := 0.8
 
 var player := GameConfig.ENEMY_PLAYER
 var world: Node3D = null
@@ -33,6 +38,8 @@ var log_lines: Array[String] = []
 var _think := 0.0
 var _wave_timer := 0.0
 var _random := RandomNumberGenerator.new()
+var _mix := 0
+var navy := NavalAI.new()
 
 
 func setup(owner_world: Node3D, owner_player: int) -> void:
@@ -40,6 +47,7 @@ func setup(owner_world: Node3D, owner_player: int) -> void:
 	player = owner_player
 	_wave_timer = first_wave
 	_random.seed = 7
+	navy.setup(self)
 
 
 func _physics_process(delta: float) -> void:
@@ -53,9 +61,11 @@ func _physics_process(delta: float) -> void:
 		return
 	var settlers := settlers()
 	var army := army()
+	_advance(settlers)
 	_assign_gatherers(settlers, home)
 	_construct(settlers, home)
 	_train(settlers, home)
+	navy.tick(home, THINK_INTERVAL)
 	_command_army(army, home)
 
 
@@ -72,12 +82,12 @@ func home_building() -> Building:
 
 
 func settlers() -> Array:
-	return _own_units().filter(func(unit: Unit) -> bool: return unit.can_gather())
+	return _own_units().filter(func(unit: Unit) -> bool: return unit.can_gather() and not unit.naval)
 
 
 func army() -> Array:
 	return _own_units().filter(func(unit: Unit) -> bool:
-		return not unit.can_gather() and not unit.is_hero and (unit.combat.ranged != null or unit.combat.melee != null))
+		return not unit.can_gather() and not unit.is_hero and not unit.naval and (unit.combat.ranged != null or unit.combat.melee != null))
 
 
 func buildings(unit_name := "") -> Array:
@@ -98,7 +108,7 @@ func _own_units() -> Array:
 	return result
 
 
-func _note(text: String) -> void:
+func note(text: String) -> void:
 	log_lines.append(text)
 	decided.emit(text)
 
@@ -112,10 +122,32 @@ func _assign_gatherers(workers: Array, home: Building) -> void:
 			idle.append(unit)
 		elif order.kind == Command.Kind.GATHER and counts.has(order.resource_kind):
 			counts[order.resource_kind] += 1
+	var shares := GATHER_SHARE.duplicate()
+	if _saving_for_age(workers):
+		shares = {"Food": SAVING_FOOD_SHARE, "Wood": (1.0 - SAVING_FOOD_SHARE) * 0.6, "Gold": (1.0 - SAVING_FOOD_SHARE) * 0.4}
+	if idle.is_empty():
+		var surplus := ""
+		var deficit := ""
+		for kind: String in shares:
+			var gap: float = counts[kind] - shares[kind] * workers.size()
+			if gap >= 1.5 and (surplus == "" or gap > counts[surplus] - shares[surplus] * workers.size()):
+				surplus = kind
+			if gap <= -1.5 and (deficit == "" or gap < counts[deficit] - shares[deficit] * workers.size()):
+				deficit = kind
+		if surplus != "" and deficit != "":
+			for unit: Unit in workers:
+				var order := (unit.controller as AIController).current()
+				if order and order.kind == Command.Kind.GATHER and order.resource_kind == surplus:
+					var site := _nearest_site(deficit, home.global_position)
+					if site:
+						(unit.controller as AIController).command(Command.gather(site))
+						counts[surplus] -= 1
+						counts[deficit] += 1
+					break
 	for unit: Unit in idle:
-		var kinds := GATHER_SHARE.keys()
+		var kinds := shares.keys()
 		kinds.sort_custom(func(a: String, b: String) -> bool:
-			return GATHER_SHARE[a] * workers.size() - counts[a] > GATHER_SHARE[b] * workers.size() - counts[b])
+			return shares[a] * workers.size() - counts[a] > shares[b] * workers.size() - counts[b])
 		for kind: String in kinds:
 			var site := _nearest_site(kind, home.global_position)
 			if site:
@@ -138,6 +170,24 @@ func _nearest_site(kind: String, to: Vector3) -> ResourceSite:
 	return best
 
 
+func _food_running_low(home: Building) -> bool:
+	var left := 0.0
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.kind == "Food" and site.is_available() and site.global_position.distance_to(home.global_position) < RESOURCE_RANGE:
+			left += minf(site.amount, MILL_FOOD_THRESHOLD)
+	return left < MILL_FOOD_THRESHOLD
+
+
+func _saving_for_age(workers: Array) -> bool:
+	return Economy.age(player) == 0 and Economy.age_progress(player) < 0.0 and workers.size() >= AGE_UP_SETTLERS
+
+
+func _advance(workers: Array) -> void:
+	if _saving_for_age(workers) and Economy.start_age_up(player) == "":
+		note("advance to the %s" % Economy.AGE_NAMES[Economy.age(player) + 1])
+
+
 func _construct(workers: Array, home: Building) -> void:
 	var pending := buildings().filter(func(building: Building) -> bool: return not building.is_complete())
 	for building: Building in pending:
@@ -155,12 +205,23 @@ func _construct(workers: Array, home: Building) -> void:
 	var population := Economy.population(player)
 	var cap := Economy.population_cap(player)
 	var barracks := buildings("Barracks").size()
+	var barracks_allowed := Economy.age_problem(player, "Barracks") == ""
 	if cap - population <= HOUSE_MARGIN and cap < Economy.POPULATION_LIMIT:
-		wanted = "Manor"
-	elif barracks == 0 and workers.size() >= BARRACKS_SETTLERS:
+		wanted = Economy.house_for(player)
+	elif buildings("Mill").is_empty() and (Economy.amount(player, "Wood") >= MILL_WOOD or _food_running_low(home)):
+		wanted = "Mill"
+	elif navy.wants_dock(workers.size()) and navy.place_dock(home):
+		return
+	elif barracks_allowed and barracks == 0 and workers.size() >= BARRACKS_SETTLERS:
 		wanted = "Barracks"
-	elif barracks == 1 and workers.size() >= SECOND_BARRACKS_SETTLERS and Economy.amount(player, "Wood") >= SECOND_BARRACKS_WOOD:
+	elif barracks_allowed and barracks == 1 and workers.size() >= SECOND_BARRACKS_SETTLERS and Economy.amount(player, "Wood") >= SECOND_BARRACKS_WOOD:
 		wanted = "Barracks"
+	elif barracks >= 1 and buildings("Stable").is_empty() and Economy.age_problem(player, "Stable") == "" and Economy.buildings_for(player).has("Stable") \
+			and Economy.amount(player, "Wood") >= STABLE_WOOD:
+		wanted = "Stable"
+	elif barracks >= 1 and buildings("ArtilleryDepot").is_empty() and Economy.age_problem(player, "ArtilleryDepot") == "" \
+			and Economy.buildings_for(player).has("ArtilleryDepot") and Economy.amount(player, "Wood") >= STABLE_WOOD:
+		wanted = "ArtilleryDepot"
 	if wanted == "":
 		return
 	var price := Economy.cost_of(AssetCache.unit(wanted).get("proto", {}))
@@ -175,22 +236,41 @@ func _construct(workers: Array, home: Building) -> void:
 		return
 	var building: Building = world.place_building(wanted, spot, player, false, yaw)
 	if building:
-		_note("build %s at %s" % [wanted, str((spot as Vector3).snapped(Vector3.ONE))])
+		note("build %s at %s" % [wanted, str((spot as Vector3).snapped(Vector3.ONE))])
 	else:
 		Economy.refund(player, price)
 
 
 func _train(workers: Array, home: Building) -> void:
 	var queued := 0
+	var villager := Economy.villager_for(player)
 	for building: Building in buildings():
-		queued += building.queue.count("Settler")
-	if home.trains.has("Settler") and home.queue.size() < QUEUE_DEPTH and workers.size() + queued < SETTLER_TARGET:
-		if home.train("Settler") == "":
-			_note("train Settler")
-	for barracks: Building in buildings("Barracks"):
-		if barracks.is_complete() and barracks.queue.size() < QUEUE_DEPTH and workers.size() >= MUSKETEER_SETTLERS:
-			if barracks.train("Musketeer") == "":
-				_note("train Musketeer")
+		queued += building.queue.count(villager)
+	var saving := _saving_for_age(workers) and Economy.amount(player, "Food") < 900.0
+	if not saving and home.trains.has(villager) and home.queue.size() < QUEUE_DEPTH and workers.size() + queued < SETTLER_TARGET:
+		if home.train(villager) == "":
+			note("train %s" % villager)
+	if workers.size() < MUSKETEER_SETTLERS:
+		return
+	for building: Building in buildings():
+		if building == home or not building.is_complete() or building.queue.size() >= QUEUE_DEPTH or Placement.is_water_building(building.unit_name):
+			continue
+		var choice := _military_choice(building)
+		if choice != "" and building.train(choice) == "":
+			note("train %s" % choice)
+
+
+func _military_choice(building: Building) -> String:
+	var options: Array[String] = []
+	for name: String in building.trains:
+		if name == Economy.villager_for(player) or Economy.age_problem(player, name) != "":
+			continue
+		if Economy.can_afford(player, building.train_cost(name)):
+			options.append(name)
+	if options.is_empty():
+		return ""
+	_mix += 1
+	return options[_mix % options.size()]
 
 
 func _command_army(soldiers: Array, home: Building) -> void:
@@ -200,7 +280,7 @@ func _command_army(soldiers: Array, home: Building) -> void:
 			var ai := unit.controller as AIController
 			var order := ai.current()
 			if order == null or order.kind != Command.Kind.ATTACK or order.target is Building:
-				ai.command(Command.attack(_nearest(intruders, unit.global_position), true))
+				ai.command(Command.attack(nearest(intruders, unit.global_position), true))
 		return
 	if _wave_timer <= 0.0 and soldiers.size() >= wave_size:
 		var target := _enemy_target(home.global_position)
@@ -210,7 +290,7 @@ func _command_army(soldiers: Array, home: Building) -> void:
 			_wave_timer = wave_interval
 			waves += 1
 			attacking = true
-			_note("wave %d: %d soldiers attack %s" % [waves, soldiers.size(), target.name])
+			note("wave %d: %d soldiers attack %s" % [waves, soldiers.size(), target.name])
 			wave_launched.emit(target, soldiers.size())
 		return
 	var rally := _rally_point(home)
@@ -234,7 +314,7 @@ func _intruders(home: Building) -> Array:
 	var ours := buildings()
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit == null or unit.player == player or unit.is_dummy or not unit.is_targetable():
+		if unit == null or not GameConfig.is_enemy(player, unit.player) or unit.is_dummy or not unit.is_targetable():
 			continue
 		for building: Building in ours:
 			if unit.global_position.distance_to(building.global_position) <= DEFEND_RADIUS:
@@ -243,7 +323,7 @@ func _intruders(home: Building) -> Array:
 	return result
 
 
-func _nearest(candidates: Array, to: Vector3) -> Node3D:
+func nearest(candidates: Array, to: Vector3) -> Node3D:
 	var best: Node3D = null
 	for candidate: Node3D in candidates:
 		if best == null or candidate.global_position.distance_to(to) < best.global_position.distance_to(to):
@@ -255,16 +335,16 @@ func _enemy_target(from: Vector3) -> Node3D:
 	var structures: Array = []
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
-		if building and building.player != player and building.player != 0 and building.is_targetable():
+		if building and GameConfig.is_enemy(player, building.player) and building.is_targetable():
 			structures.append(building)
 	if not structures.is_empty():
-		return _nearest(structures, from)
+		return nearest(structures, from)
 	var people: Array = []
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit and unit.player != player and unit.player != 0 and not unit.is_dummy and unit.is_targetable():
+		if unit and GameConfig.is_enemy(player, unit.player) and not unit.is_dummy and unit.is_targetable():
 			people.append(unit)
-	return _nearest(people, from)
+	return nearest(people, from)
 
 
 func _rally_point(home: Building) -> Vector3:

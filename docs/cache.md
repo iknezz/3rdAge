@@ -24,7 +24,8 @@ aoe3_cache/
 ├── anims/<art path>.gltf/.bin    one clip each: skeleton + skin, no mesh, one animation
 ├── textures/<art path>.png       decoded DDT, alpha kept
 ├── sounds/music/<category>/<name>.mp3   soundtrack, copied as is (gameplay, battle, interface)
-└── sounds/sfx/<file>.wav         sound effects and voice lines, copied as is (PCM WAV)
+├── sounds/sfx/<file>.wav         sound effects and voice lines, copied as is (PCM WAV)
+└── effects/effects.json          AoE3 particle effects the game uses (emitters, sets, impact effects)
 ```
 
 `<art path>` is the AoE3 archive path without the leading `art/`, lower-cased, extension replaced, e.g. `art/units/explorers/b_explorer.gr2` becomes `models/units/explorers/b_explorer.gltf`. Paths in all JSON files use `/` and are relative to the cache root. Model glTFs reference textures with relative URIs (`../../../textures/units/explorers/b_explorer.png`).
@@ -47,7 +48,11 @@ aoe3_cache/
 | `options` | lod, fps, units and texture globs used |
 | `units` | unit name → `units/<unit>.json` |
 | `cultures` | civ (lower-case) → culture, from `data/civs.xml` (`british` → `westerneurope`) |
-| `textures` | extra textures requested with `--textures` (terrain) |
+| `textures` | extra textures requested with `--textures`: terrain (New England grounds, forest floor, shorelines, cliffs, riverbed, underwater) and water frames |
+| `props` | decoration models requested with `--props`: art path → `models/…gltf` |
+| `maps` | converted campaign scenarios: id → `{json, title, group, size, players, objects, objects_converted}` |
+| `ui` | original UI textures (menus, console, icons) as `textures/ui/…png` |
+| `fonts` | the install's fonts copied to `fonts/` |
 | `music` | `{"gameplay": [...], "battle": [...], "interface": [...]}`: lists of `sounds/music/...mp3` paths. The track title is in that file's `meta.title`. |
 | `sounds` | `soundsets`: name → `{volume, maxnum, files: [{path: "sounds/sfx/...wav", volume}]}` for every soundset the units use; `impacts`: `{"gun": {"flesh": [...], "terraingrass": [...]}, "melee": {...}}` (the first soundset of a material is the hit itself); `footsteps` and `near_miss`: the generic soundset names; `found_in`: the soundset files read |
 | `missing` | archive paths referenced by a unit but not found |
@@ -90,3 +95,37 @@ Not converted yet: particle systems (`HealRays`), attachment animations for `syn
 - glTF image `name`s must not look like paths. `Art/units/…/x.ddt` crashed Godot when two primitives shared the material, so the importer writes the bare stem (importer 0.1.1).
 - A model scene is `root → Skeleton3D → MeshInstance3D`. An anim scene is `root → Skeleton3D + AnimationPlayer`, with tracks addressed as `Skeleton3D:<bone>`, so clips can be re-pointed at any unit's skeleton. Godot drops constant tracks on import.
 - Relative texture URIs with `../` resolve fine from `user://`.
+
+## Maps
+
+`maps/<id>.json` holds the title, campaign, size in tiles, tile size, the texture palette (cache paths,
+`null` when a texture is missing), water type names, the scenario's player numbers and every placed
+object (`proto`, `player`, `at` in AoE3 units, `facing` as the x/z of the object's forward axis).
+`maps/<id>.bin` holds, little-endian: vertex heights (float32, (w+1)·(h+1), x-major), water surface
+heights (same), water colour (RGBA8 per vertex), texture palette index (uint16 per tile, 65535 none)
+and water type (uint8 per tile, 255 dry).
+
+Random maps generated from the install's random-map scripts (`RM3/*.xs`, see `importer/randommap.py`)
+are written the same way as `maps/rm_<script>.json` + `.bin`, with `group` `Random Maps`, the map's
+`description` from its `.xml`, `players` 1..N and a `starts` list with one `[x, y, z]` (AoE3 units) per
+player, which `MapData.start_spots()` uses instead of guessing from player-owned objects. Their objects
+are only player-0 Mother Nature (trees, mines, berry bushes, animals, fish, nuggets, sockets); the towns
+are built by the game. The default run makes every RM3 map for 2 players with seed 1; `--random-maps`,
+`--no-random-maps`, `--random-players 2-8` and `--random-seed` change that. The generator keeps each
+result in `importer/out/randommaps/` (outside the cache) and reuses it while the script, player count,
+seed and generator version are unchanged.
+
+Maps made with the World Generator use the same two files, in
+`%APPDATA%/Godot/app_userdata/3rdAge/custom_maps/<id>/map.json` and `map.bin`, with their textures in
+`textures/` next to them and an extra `starts` list. They are outside `aoe3_cache`, so rebuilding the
+cache keeps them.
+
+## Effects
+
+`effects/effects.json` holds the converted AoE3 particle effects (importer/effects.py), and `manifest.json` points to it under `"effects": {"file": ..., "particles": n, "sets": n, "impacts": [...]}`.
+
+- `particles`: one entry per `.particle` emitter, keyed by its lower-case art path: emitter, shape, appearance, opacity/scale/speed/colour stages and forces, and `textures` (PNG paths in `textures/`).
+- `sets`: particle sets by lower-case name (from `particlesets*.xml`), each a list of `{particle, bone}`; single files used as attachments appear as `file:<path>`.
+- `impacts`: impact effects by name (`cannon`, `mortar`, `gun`, `arrow`, `melee`, `torch`...), each surface (`terraingrass`, `terrainwater`, `wood`, `flesh`...) a list of weighted `{sets, secondary, sounds}`.
+- `attachments`: particle files named by unit and building animation attachments, mapped to their set key.
+

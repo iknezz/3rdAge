@@ -1,57 +1,219 @@
-# 3rdAge
+<div align="center">
 
-A free, non-commercial game built in Godot. You play as the hero of a colony and can switch at any moment between first person, third person and a classic top-down RTS view of the same live match.
+# ⚔️ 3rdAge
 
-3rdAge ships **no game assets**. It reads the models, textures, animations and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
+### Command the colony. Lead from the front.
+
+*A free, non-commercial game in Godot: play the hero of a colony and switch at any moment between first person, third person and a classic top-down RTS view of the same live match.*
+
+[![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](#-requirements)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![No game files included](https://img.shields.io/badge/AoE3%20files%20included-none-critical)](#%EF%B8%8F-legal)
+
+**[⬇️ Download](https://github.com/iknezz/3rdAge/releases)** · **[🚀 Quick start](#-quick-start)** · **[🎮 Controls](#-controls)** · **[🗺️ World Generator](#%EF%B8%8F-world-generator)** · **[🧰 Importer](#-importer)**
+
+</div>
+
+---
+
+> [!IMPORTANT]
+> 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
+
+## ✨ Highlights
+
+| | |
+|---|---|
+| 🎥 **Three views, one battle** | Fight as the Explorer in first or third person, then press **Tab** for the RTS view of the same live match. |
+| 🏰 **Every European nation** | Units, buildings and the five ages straight from the game data, with real damage, bonuses and armor. |
+| 🌐 **Skirmish & LAN** | Up to 8 players with bots, nations, colours and teams; play over LAN, Radmin VPN or Hamachi. |
+| ⛵ **Naval warfare** | Docks, fishing boats and warships. Side guns only fire to the side, so turn for the broadside. Board a ship with your Explorer and sail it yourself. |
+| 💣 **Artillery** | Guns unlimber before they fire; shells hit everything around the impact and batter buildings down. |
+| 🔥 **AoE3's own visuals** | The original particle effects, impact sounds, burning and collapsing buildings, sinking wrecks, turning windmills and billowing sails. |
+| 🗺️ **Maps galore** | The campaign maps, AoE3's random maps generated from their own scripts, and your own maps from two images. |
+| 🌦️ **A living world** | Day and night with sun, moon and stars, random weather, fog of war, chat and the classic cheat codes. |
 
 See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
 
-## Requirements
+## 📋 Requirements
 
-- Age of Empires III: Complete Collection (legacy), installed
-- Python 3.10+ (64-bit) for the importer
-- Godot 4.x for the game
+- 🏛️ **Age of Empires III: Complete Collection** (legacy), installed
+- 🐍 **Python 3.10+** (64-bit) for the importer, with `pip install pillow numpy`
+- 🛠️ The free **Build Tools for Visual Studio** with the C++ workload (the importer builds its small 32-bit Granny helper with them on the first run)
+- 🎮 **Godot 4.7** (free, from [godotengine.org](https://godotengine.org)) for the game
 
-## Playing (M6: walkabout, RTS view, combat, squad orders, economy, enemy AI)
+## 🚀 Quick start
 
-1. Build the asset cache once with `python importer/main.py` (see below).
-2. Install Godot 4.7, then let it index the project once and run it:
+**1. Download** the latest version from the [Releases page](https://github.com/iknezz/3rdAge/releases): grab the source code (zip) and extract it anywhere. It contains only 3rdAge's own code.
 
-```
-godot --headless --path game --import
-godot --path game
-```
-
-(Or open `game/project.godot` in the Godot editor and press Play.)
-
-Controls in 1st/3rd person: **WASD** move, **Shift** run, **mouse** look, **left-click** attack, **right-click** (hold) aim, **1** musket, **2** sword, **V** 1st/3rd person, **C** swap shoulder, **mouse wheel** camera distance, **[ ]** first-person FOV, **Esc** free the mouse.
-
-Squad orders in 1st/3rd person: hold **Q** for the order wheel (move the mouse to pick, release Q), or **F1** follow me, **F2** hold here, **F3** attack my target (the enemy under the crosshair), **F4** charge, **F5** return to work. They go to the units you selected in RTS view; with nothing selected, to your units within 30 m, who then stay your squad until you send them back with F5.
-
-**Tab** switches to the RTS view and back. In RTS view: drag or click to select (**Shift** adds), **right-click** to move (on an enemy: attack; on one of your units: follow), **WASD** or screen edges to pan, **Q/E** or middle-drag to rotate, **wheel** to zoom, **Space** to jump to the hero.
-
-The red Musketeers 18 m ahead are training dummies that never fight back and respawn. The three red Musketeers further away attack anything that comes close. If the Explorer drops to 0 HP he is knocked out: the game switches to the RTS view, and a friendly unit next to him revives him (or he gets up after 30 s).
-
-Economy: your town (Town Center, a Manor, five Settlers) is to the left behind you, with berry bushes, a gold mine and a forest. In RTS view select Settlers and right-click a tree, bush or mine to gather (food, wood and coin show at the top), or use the build buttons under the selection to place a Manor (135 wood, +10 population) or a Town Center; right-click an unfinished building to help build it. Click the Town Center to train Settlers (100 food). In 1st/3rd person press **B** to put a building ghost at your crosshair (B again for the next one), left-click to place it: nearby Settlers come to build it.
-
-Enemy: a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no buildings and no Settlers left, and lose the same way.
-
-Music: **M** on/off, **N** next track.
-
-Sound: AoE3's own gunshots, sword swings, hits, grunts, death cries and footsteps, timed by the animations, and the units' voice lines when you select them or give orders (also squad orders). The Explorer calls out when he is knocked out and when he gets back up. Re-run the importer once after updating so the sounds are in your cache.
-
-## Importer
-
-To build the asset cache the game loads (the Explorer, the Musketeer and some terrain textures for now):
+**2. Build the asset cache** from your own Age of Empires III installation (a few minutes the first time; re-running only converts what changed):
 
 ```
 pip install pillow numpy
 python importer/main.py
 ```
 
-It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache` on Windows) and logs to `importer/out/import.log`. Re-running skips everything that hasn't changed. `--units` picks units by their AoE3 name, `--no-music` / `--no-sounds` leave out the soundtrack or the sound effects and voices, `--clean` starts over, and `-v` shows every step. The cache layout is described in [docs/cache.md](docs/cache.md).
+**3. Play.** Let Godot index the project once, then run it:
 
-The individual tools:
+```
+godot --headless --path game --import
+godot --path game
+```
+
+Or open `game/project.godot` in the Godot editor and press **Play**.
+
+## 🏁 Playing
+
+The game starts in the main menu.
+
+- **Single Player** opens the skirmish lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), the original campaign maps from your install, AoE3's random maps, or maps made with the World Generator.
+- **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town (on Radmin VPN or Hamachi as well; over the internet without a VPN is not supported).
+- **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
+- In a match, **F10** or the **Menu** button opens the game menu.
+
+The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (rain, snow on winter maps, fog), and days pass with sunrise, dusk and night.
+
+## 🎮 Controls
+
+All keys can be changed under **Options › Controls**.
+
+<table>
+<tr><th>🧍 Hero (1st / 3rd person)</th><th>🗺️ RTS view</th></tr>
+<tr valign="top"><td>
+
+| Key | Action |
+|---|---|
+| **WASD** / **Shift** | Move / run |
+| **Mouse** | Look |
+| **Left-click** | Attack |
+| **Right-click** (hold) | Aim |
+| **1** / **2** | Musket / sword |
+| **V** | 1st ↔ 3rd person |
+| **C** | Swap shoulder |
+| **Wheel** | Camera distance |
+| **[ ]** | First-person FOV |
+| **B** | Build menu |
+| **T** (hold) | Throw torches at a building |
+| **G** | Board a ship / go ashore |
+| **Esc** | Free the mouse |
+
+</td><td>
+
+| Key | Action |
+|---|---|
+| **Tab** | RTS view ↔ hero |
+| **Drag / click** | Select (**Shift** adds) |
+| **Right-click** | Move · attack an enemy · follow a friend |
+| **WASD** / screen edges | Pan |
+| **Q / E** or middle-drag | Rotate |
+| **Wheel** | Zoom |
+| **Space** | Jump to the hero |
+| **B** | Build menu |
+
+</td></tr>
+</table>
+
+| ⛵ Aboard a ship | 🗣️ Squad orders (1st / 3rd person) | 🎵 Other |
+|---|---|---|
+| **W / S** sail and slow down | **Q** (hold) order wheel | **Enter** chat |
+| **A / D** turn | **F1** follow me | **M** music on / off |
+| **Left-click** guns on the side you look at | **F2** hold here | **N** next track |
+| **R** broadside | **F3** attack my target | **F10** game menu |
+| **G** go ashore | **F4** charge · **F5** return to work | |
+
+Squad orders go to the units you selected in RTS view; with nothing selected, to your units within 30 m, who then stay your squad until you send them back with **F5**.
+
+<details>
+<summary><b>🏗️ Economy, ages and the build menu</b></summary>
+
+<br>
+
+**B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever.
+
+In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building.
+
+</details>
+
+<details>
+<summary><b>⛵ Ships and artillery</b></summary>
+
+<br>
+
+Build a Dock on the shore and train ships there. Walk your Explorer up to one of your ships and press **G** to board it, then **W/S** sail and slow down, **A/D** turn, **left-click** fires the guns on the side you look at (side guns only fire to the side, so turn the ship), **R** fires a broadside, **G** goes ashore. Bots on water maps build Docks, fish, and send warships after your ships and coastal buildings.
+
+Artillery unlimbers before it fires and its shells hurt everything around the impact. Smoke, explosions, muzzle flashes, fires and impact sounds are AoE3's own effects, converted by the importer.
+
+</details>
+
+<details>
+<summary><b>🧭 A first game on Twin Fords</b></summary>
+
+<br>
+
+The red Musketeers 18 m ahead are training dummies that never fight back and respawn. The three red Musketeers further away attack anything that comes close. If the Explorer drops to 0 HP he is knocked out: the game switches to the RTS view, and a friendly unit next to him revives him (or he gets up after 30 s).
+
+**Economy:** your town (Town Center, a Manor, five Settlers) is to the left behind you, with berry bushes, a gold mine and a forest. In RTS view select Settlers and right-click a tree, bush or mine to gather (food, wood and coin show at the top), or use the build buttons under the selection to place a Manor (135 wood, +10 population) or a Town Center; right-click an unfinished building to help build it. Click the Town Center to train Settlers (100 food). In 1st/3rd person press **B** to put a building ghost at your crosshair (B again for the next one), left-click to place it: nearby Settlers come to build it.
+
+**Enemy:** a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no buildings and no Settlers left, and lose the same way.
+
+</details>
+
+<details>
+<summary><b>🕹️ Cheats</b></summary>
+
+<br>
+
+Press **Enter** to chat; with "Allow cheats" ticked in the lobby the AoE3 cheats work: *medium rare please*, *nova & orion*, *&lt;insert cheesy line about wood&gt;*, *give me liberty or give me coin*, *speed always wins*, *x marks the spot*, *this is too hard*.
+
+</details>
+
+<details>
+<summary><b>🔊 Sound</b></summary>
+
+<br>
+
+AoE3's own gunshots, cannon fire and impacts, sword swings, hits, grunts, death cries and footsteps, timed by the animations, and the units' voice lines when you select them or give orders (also squad orders). The Explorer calls out when he is knocked out and when he gets back up. Re-run the importer once after updating so the sounds are in your cache.
+
+</details>
+
+## 🗺️ World Generator
+
+Make your own maps from two images: `layout.png` (each colour is a terrain texture; some colours also place forests, water, gold mines, berry bushes or player starts) and `heightmap.png` (black low, white high). See [World Generator/README.md](World%20Generator/README.md).
+
+```
+python "World Generator/world_generator.py"
+python "World Generator/world_generator.py" --example
+```
+
+## 🧰 Importer
+
+The importer builds the asset cache the game loads: units, buildings, trees and props, terrain textures, the campaign maps, the random maps, menu and HUD art, fonts, music, sounds and particle effects.
+
+```
+pip install pillow numpy
+python importer/main.py
+```
+
+SciPy (`pip install scipy`) is optional; with it the random maps generate much faster, especially large and 8-player ones.
+
+It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache` on Windows) and logs to `importer/out/import.log`. Re-running skips everything that hasn't changed.
+
+| Option | Effect |
+|---|---|
+| `--units` | Pick units by their AoE3 name |
+| `--maps` | Pick scenarios (default: all campaign scenarios) |
+| `--random-maps` | Pick random-map scripts (default: every RM3 map); `--no-random-maps` skips them, `--random-players 2-8` and `--random-seed` change the generated layout |
+| `--no-music` / `--no-sounds` | Leave out the soundtrack or the sound effects and voices |
+| `--clean` | Start over |
+| `-v` | Show every step |
+
+The cache layout is described in [docs/cache.md](docs/cache.md).
+
+<details>
+<summary><b>🔧 The individual tools</b></summary>
+
+<br>
 
 ```
 python importer/locate.py
@@ -96,7 +258,9 @@ python importer/gr2.py gltf --model units/explorers/b_explorer --name explorer_b
 
 Extracted and converted files go to `extracted/`, which git ignores. Never commit them.
 
-## Legal
+</details>
+
+## ⚖️ Legal
 
 The full notice is in [legaldisclaimer.txt](legaldisclaimer.txt).
 
@@ -105,3 +269,11 @@ The full notice is in [legaldisclaimer.txt](legaldisclaimer.txt).
 Rules: https://www.xbox.com/en-US/developers/rules
 
 3rdAge is free. It is not sold, has no ads, and accepts no donations.
+
+---
+
+<div align="center">
+
+Made with ❤️ and [Godot](https://godotengine.org) · [MIT License](LICENSE)
+
+</div>

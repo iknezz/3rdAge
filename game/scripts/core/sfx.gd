@@ -7,6 +7,7 @@ const VOICE_GAP := 0.25
 const MAX_DISTANCE := 90.0
 const UNIT_SIZE := 6.0
 const MIN_GAIN := 0.0001
+const NO_FILTER_HZ := 20500.0
 
 var played: Dictionary = {}
 var _active: Dictionary = {}
@@ -38,6 +39,8 @@ func play_at(set_name: String, position: Vector3, gain := 1.0) -> bool:
 	player.volume_db = linear_to_db(maxf(choice["gain"] * gain, MIN_GAIN))
 	player.unit_size = UNIT_SIZE
 	player.max_distance = MAX_DISTANCE
+	player.attenuation_filter_cutoff_hz = NO_FILTER_HZ
+	player.attenuation_filter_db = 0.0
 	player.pitch_scale = 1.0 + _random.randf_range(-PITCH_JITTER, PITCH_JITTER)
 	player.finished.connect(player.queue_free)
 	add_child(player)

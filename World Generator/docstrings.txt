@@ -1,0 +1,34 @@
+world_generator.py
+
+generate(layout, heightmap, title, ...)
+    Map size: the layout image's width in tiles unless --tiles is given (48 to 320), depth from the
+    image's aspect ratio. Image top is north. The heightmap is resampled to (w + 1) x (h + 1) vertices
+    and scaled to AoE3 units (metres / 0.85) above a base height of 4. Every layout pixel is snapped to
+    the nearest palette colour per tile. Water tiles: the water level is the given one or the median
+    height of the water vertices plus 0.3 m; vertices surrounded by water are carved to the level minus
+    the water depth, shore vertices to 0.4 m below it. Land tiles touching water get the shoreline
+    texture. Forest tiles get a tree with the palette's density at a random spot inside the tile;
+    object and start colours are grouped into connected patches and placed at the patch centre (berry
+    bushes in a ring of five). The result uses the same map.json / map.bin layout as converted
+    scenarios (see importer/docstrings.txt, scenario.binary) plus "starts".
+
+convert_textures()
+    Uses the importer's archive reader and DDT decoder on the user's install, so every map folder
+    carries its own textures (they stay on the user's machine, like the cache).
+
+make_example()
+    Draws our own example layout and heightmap (hills, a river, forests, two starts with mines and
+    berries) into examples/.
+
+run_gui()
+    A tkinter window with the same inputs, the colour legend and buttons for the example and the
+    output folder.
+
+palette.json
+    entries: name, color (RGB), texture (AoE3 terrain name without art/ and .ddt), optional water,
+    trees + density, object + cluster, start. shore_texture: used next to water.
+
+make_templates(folder, size)
+    Blank painting templates: layout.png filled with the first palette colour (Grass), heightmap.png at
+    grey 64 (a quarter of the height range, so there is room to paint down for water and valleys and up
+    for hills) and colors.png, a swatch sheet of the palette with names, RGB and hex values.

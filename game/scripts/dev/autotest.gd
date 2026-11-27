@@ -235,6 +235,306 @@ const SCENARIOS := {
 		[0.0, "measure", 3.0],
 		[0.0, "quit", null],
 	],
+	"m7": [
+		[1.0, "terrain_report", "start"],
+		[0.0, "camera_shot", ["m7_01_overview", Vector3(0, 190, 150), Vector3(0, 0, -15), 60.0]],
+		[0.0, "camera_shot", ["m7_02_ford", Vector3(-22, 26, -18), Vector3(-22, -1, -40), 55.0]],
+		[0.0, "camera_shot", ["m7_03_plateau", Vector3(30, 22, 85), Vector3(80, 4, 45), 55.0]],
+		[0.0, "camera_shot", ["m7_04_player_town", Vector3(-10, 28, 40), Vector3(-40, 0, 12), 55.0]],
+		[0.0, "hero_to", Vector3(-22, 0, -30)],
+		[0.5, "move", Vector2(0, 1)],
+		[0.0, "hero_face", 180.0],
+		[3.0, "terrain_report", "crossing the ford"],
+		[0.0, "shot", "m7_05_third_ford"],
+		[2.0, "move", Vector2.ZERO],
+		[0.5, "terrain_report", "after the ford"],
+		[0.0, "measure", 3.0],
+		[0.0, "quit", null],
+	],
+	"map": [
+		[2.0, "map_report", null],
+		[0.0, "map_shots", null],
+		[0.0, "shot", "map_05_hero_third"],
+		[0.0, "tab", null],
+		[1.5, "shot", "map_06_rts_home"],
+		[0.0, "measure", 3.0],
+		[0.0, "quit", null],
+	],
+	"ages": [
+		[1.0, "age_report", "start"],
+		[0.0, "build_menu", null],
+		[0.6, "shot", "ages_01_build_menu_age1"],
+		[0.0, "build_menu", null],
+		[0.0, "give", {"Food": 3000, "Gold": 2000, "Wood": 2000}],
+		[0.0, "age_up", null],
+		[0.0, "speed", 10.0],
+		[0.5, "age_report", "advancing"],
+		[91.0, "speed", 1.0],
+		[0.5, "age_report", "after"],
+		[0.0, "build_menu", null],
+		[0.6, "shot", "ages_02_build_menu_age2"],
+		[0.0, "build_menu", null],
+		[0.0, "tab", null],
+		[0.0, "rts_town", null],
+		[0.0, "select_town_center", null],
+		[1.0, "shot", "ages_03_rts_town_center"],
+		[0.0, "tab", null],
+		[0.8, "view", null],
+		[1.0, "shot", "ages_04_first_person_rest"],
+		[0.0, "aim", true],
+		[0.8, "shot", "ages_05_first_person_aim"],
+		[0.0, "aim", false],
+		[0.0, "quit", null],
+	],
+	"sky": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.5, "shot", "sky_01_noon"],
+		[0.0, "sky_hour", 18.7],
+		[1.0, "shot", "sky_02_dusk"],
+		[0.0, "sky_hour", 23.0],
+		[1.0, "shot", "sky_03_night"],
+		[0.0, "sky_hour", 12.0],
+		[0.0, "sky_weather", 2],
+		[8.0, "shot", "sky_04_rain"],
+		[0.0, "sky_weather", 3],
+		[8.0, "shot", "sky_05_fog"],
+		[0.0, "sky_weather", 0],
+		[6.0, "tab", null],
+		[2.0, "shot", "sky_06_rts_fog_of_war"],
+		[0.0, "quit", null],
+	],
+	"stars": [
+		[0.5, "sky_hour", 23.5],
+		[0.0, "sky_weather", 0],
+		[0.0, "look_up", 0.75],
+		[1.5, "shot", "stars_01_night_sky"],
+		[0.0, "quit", null],
+	],
+	"fog": [
+		[1.0, "chat", "medium rare please"],
+		[0.3, "chat", "speed always wins"],
+		[0.5, "shot", "fog_01_third_person"],
+		[0.0, "economy_line", null],
+		[0.0, "tab", null],
+		[1.5, "shot", "fog_02_rts"],
+		[0.0, "chat", "x marks the spot"],
+		[1.0, "shot", "fog_03_revealed"],
+		[0.0, "quit", null],
+	],
+	"units": [
+		[1.0, "spawn_row", null],
+		[2.5, "camera_shot", ["units_01_lineup_front", Vector3(0, 6, -9), Vector3(0, 1, -22), 70.0]],
+		[0.0, "camera_shot", ["units_02_lineup_side", Vector3(-18, 4, -16), Vector3(4, 1, -22), 70.0]],
+		[0.0, "duel", ["Pikeman", 4, "Cuirassier", 2]],
+		[12.0, "duel_report", null],
+		[0.0, "camera_shot", ["units_03_duel", Vector3(30, 7, -2), Vector3(30, 0, -14), 60.0]],
+		[0.0, "quit", null],
+	],
+	"fog_compare": [
+		[1.5, "tab", null],
+		[0.0, "rts_view", [0.0, 60.0]],
+		[3.0, "shot", "fogc_01_fog_on"],
+		[0.0, "chat", "x marks the spot"],
+		[1.5, "shot", "fogc_02_revealed"],
+		[0.0, "quit", null],
+	],
+	"naval": [
+		[1.0, "naval_setup", null],
+		[2.0, "naval_shot", "naval_01_fleet"],
+		[0.0, "naval_attack", null],
+		[14.0, "naval_report", "battle"],
+		[0.0, "naval_shot", "naval_02_battle"],
+		[0.0, "naval_board", null],
+		[0.5, "naval_sail", Vector2(0, -1)],
+		[6.0, "shot", "naval_03_aboard"],
+		[0.0, "naval_sail", Vector2.ZERO],
+		[0.5, "naval_report", "after sailing"],
+		[0.0, "naval_ashore", null],
+		[1.0, "naval_report", "ashore"],
+		[0.0, "naval_dock", null],
+		[0.0, "speed", 8.0],
+		[25.0, "naval_fish", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[1.5, "naval_trace", null],
+		[30.0, "speed", 1.0],
+		[0.5, "naval_dock_report", null],
+		[0.0, "naval_shot", "naval_04_dock"],
+		[0.0, "quit", null],
+	],
+	"naval_collide": [
+		[1.0, "naval_setup", "sea"],
+		[0.5, "naval_hulls", null],
+		[0.0, "naval_ram", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[0.0, "naval_shot", "naval_05_collide"],
+		[0.0, "quit", null],
+	],
+	"naval_make_way": [
+		[1.0, "naval_setup", null],
+		[0.5, "naval_ram", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[2.0, "naval_overlap", null],
+		[0.0, "quit", null],
+	],
+	"ai_navy": [
+		[1.0, "ai_navy_setup", null],
+		[0.0, "speed", 10.0],
+		[90.0, "ai_navy_report", "at 90 s"],
+		[90.0, "ai_navy_report", "at 180 s"],
+		[90.0, "ai_navy_report", "at 270 s"],
+		[0.0, "ai_navy_bait", null],
+		[10.0, "ai_navy_report", "10 s after the bait"],
+		[10.0, "ai_navy_report", "20 s after the bait"],
+		[20.0, "ai_navy_report", "40 s after the bait"],
+		[0.0, "ai_navy_offense", null],
+		[25.0, "ai_navy_targets", "hunting"],
+		[30.0, "ai_navy_targets", "hunting later"],
+		[0.0, "ai_navy_coast", null],
+		[30.0, "ai_navy_targets", "coast"],
+		[30.0, "ai_navy_targets", "coast later"],
+		[0.0, "speed", 1.0],
+		[0.0, "ai_navy_shot", "ai_navy_01_fleet"],
+		[0.0, "quit", null],
+	],
+	"anims": [
+		[1.0, "anim_buildings", null],
+		[0.5, "anim_sample", null],
+		[1.0, "anim_compare", "buildings"],
+		[0.0, "anim_shot", "anims_01_buildings"],
+		[0.0, "naval_setup", null],
+		[0.0, "anim_ships", null],
+		[3.0, "anim_sample", null],
+		[1.0, "anim_compare", "ships"],
+		[0.0, "naval_shot", "anims_02_ships"],
+		[0.0, "quit", null],
+	],
+	"artillery": [
+		[1.0, "art_setup", null],
+		[1.0, "art_shot", "artillery_01_lineup"],
+		[0.0, "art_attack", null],
+		[2.6, "art_close", "fx_01"],
+		[0.35, "art_close", "fx_02"],
+		[0.35, "art_close", "fx_03"],
+		[0.35, "art_close", "fx_04"],
+		[0.35, "art_close", "fx_05"],
+		[0.0, "art_report", "after 4 s"],
+		[13.0, "art_report", "after 17 s of fire"],
+		[0.6, "art_close", "fx_06_collapse"],
+		[3.0, "art_report", "after 21 s of fire"],
+		[0.0, "art_move", null],
+		[1.5, "anim_sample", null],
+		[0.5, "anim_compare", "artillery moving"],
+		[0.0, "art_shot", "artillery_03_moving"],
+		[0.0, "quit", null],
+	],
+	"collapse": [
+		[1.0, "collapse_setup", null],
+		[0.5, "collapse_damage", 0.8],
+		[1.5, "collapse_shot", "collapse_01_hp80"],
+		[0.0, "collapse_damage", 0.5],
+		[1.5, "collapse_shot", "collapse_02_hp50"],
+		[0.0, "collapse_damage", 0.15],
+		[2.0, "collapse_shot", "collapse_03_hp15"],
+		[0.0, "collapse_damage", 0.0],
+		[0.4, "collapse_shot", "collapse_04_falling"],
+		[0.8, "collapse_shot", "collapse_05_falling"],
+		[1.2, "collapse_shot", "collapse_06_rubble"],
+		[0.0, "collapse_ship", null],
+		[0.6, "collapse_ship_shot", "collapse_07_ship"],
+		[1.5, "collapse_ship_shot", "collapse_08_ship"],
+		[0.0, "quit", null],
+	],
+	"unit_fire": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "collapse_setup", null],
+		[0.0, "fire_torcher", null],
+		[3.0, "fire_torch_debug", null],
+		[3.0, "fire_torch_shot", "unit_fire_01_torch"],
+		[0.0, "fire_ship", 0.5],
+		[1.5, "collapse_ship_shot", "unit_fire_02_ship50"],
+		[0.0, "fire_ship", 0.15],
+		[2.0, "collapse_ship_shot", "unit_fire_03_ship15"],
+		[0.0, "quit", null],
+	],
+	"alpha_check": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "alpha_setup", null],
+		[1.5, "alpha_shot", "alpha_01_foundations"],
+		[0.0, "alpha_ships", null],
+		[1.5, "collapse_ship_shot", "alpha_02_ships"],
+		[0.0, "quit", null],
+	],
+	"impact_sounds": [
+		[1.0, "impact_sound_check", null],
+		[0.0, "quit", null],
+	],
+	"organ_fx": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "collapse_setup", null],
+		[0.0, "organ_spawn", null],
+		[3.4, "organ_shot", "organ_01"],
+		[0.25, "organ_shot", "organ_02"],
+		[0.25, "organ_shot", "organ_03"],
+		[0.25, "organ_shot", "organ_04"],
+		[0.0, "quit", null],
+	],
+	"music_check": [
+		[0.5, "music_setup", null],
+		[1.2, "music_report", "calm"],
+		[0.0, "music_hurt_town", null],
+		[3.0, "music_report", "town center hit"],
+		[0.0, "quit", null],
+	],
+	"menu_button": [
+		[1.0, "tab", null],
+		[1.0, "shot", "menu_button_01_rts"],
+		[0.0, "click_menu_button", null],
+		[0.6, "shot", "menu_button_02_open"],
+		[0.0, "menu_report", null],
+		[0.0, "quit", null],
+	],
+	"basket": [
+		[1.0, "gather_setup", null],
+		[9.0, "close_settler", ["basket_01_berries", 0]],
+		[0.0, "close_settler", ["basket_02_wood", 1]],
+		[0.0, "close_settler", ["basket_03_gold", 2]],
+		[0.0, "quit", null],
+	],
 	"m6": [
 		[0.5, "ai_report", "start"],
 		[0.0, "speed", 8.0],
@@ -316,8 +616,9 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if scenario != "m6" and main.enemy_ai:
-		main.enemy_ai.set_physics_process(false)
+	if not scenario in ["m6", "ai_navy"]:
+		for bot: EnemyAI in main.bots:
+			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_run()
 
@@ -433,6 +734,643 @@ func _run() -> void:
 				await _close_shot(step[2])
 			"gather_setup":
 				_gather_setup()
+			"chat":
+				main.chat(step[2])
+				print("AUTOTEST chat '%s'" % step[2])
+			"economy_line":
+				print("AUTOTEST stock food %d wood %d gold %d, speed x%d, fog active %s" % [Economy.amount(GameConfig.LOCAL_PLAYER, "Food"), Economy.amount(GameConfig.LOCAL_PLAYER, "Wood"),
+					Economy.amount(GameConfig.LOCAL_PLAYER, "Gold"), Economy.speed_factor(GameConfig.LOCAL_PLAYER), main.fog.active])
+			"spawn_row":
+				var names: Array[String] = []
+				for civ: String in AssetCache.manifest.get("civs", {}):
+					for entry: Dictionary in AssetCache.manifest["civs"][civ].get("units", []):
+						var name := str(entry["name"])
+						if not names.has(name) and not AssetCache.unit(name).is_empty() and name != "Explorer":
+							names.append(name)
+				for index in names.size():
+					var at := Vector3((index - (names.size() - 1) * 0.5) * 2.6, 0, -22)
+					var unit: Unit = main.spawn(names[index], at, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					unit.rotation.y = 0.0
+					var ai := AIController.new()
+					unit.set_controller(ai)
+					ai.command(Command.hold(Vector3(0, 0, 1)))
+				print("AUTOTEST units lined up: %s" % ", ".join(names))
+			"duel":
+				_duel_hits.clear()
+				for index in int(step[2][1]):
+					var a: Unit = main.spawn(step[2][0], Vector3(26 + index * 1.5, 0, -10), {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					a.set_controller(AIController.new())
+					a.combat.hit_landed.connect(func(target: Unit, amount: float) -> void: _duel_hits.append("%s->%s %.1f" % [step[2][0], target.unit_name if target else "building", amount]))
+				for index in int(step[2][3]):
+					var b: Unit = main.spawn(step[2][2], Vector3(27 + index * 2.0, 0, -18), {"Civ": "french"}, GameConfig.ENEMY_PLAYER)
+					b.set_controller(AIController.new())
+					b.combat.hit_landed.connect(func(target: Unit, amount: float) -> void: _duel_hits.append("%s->%s %.1f" % [step[2][2], target.unit_name if target else "building", amount]))
+			"duel_report":
+				print("AUTOTEST duel hits: %s" % ", ".join(_duel_hits.slice(0, 12)))
+			"naval_setup":
+				var hero: Unit = main.hero
+				var grid := WaterGrid.current
+				var water: Variant = grid.nearest_water(hero.global_position, 60) if grid else null
+				if step[2] == "sea":
+					var biggest := {}
+					for label in grid._region:
+						if label >= 0:
+							biggest[label] = biggest.get(label, 0) + 1
+					var sea: int = biggest.keys().reduce(func(best: int, label: int) -> int: return label if biggest[label] > biggest.get(best, 0) else best, -1)
+					var best_distance := INF
+					for row in grid.rows:
+						for column in grid.columns:
+							var cell := Vector2i(column, row)
+							if grid._region[row * grid.columns + column] == sea:
+								var center := grid.cell_center(cell)
+								var clear := true
+								for offset: Vector2i in [Vector2i(-12, -12), Vector2i(12, 12), Vector2i(-12, 12), Vector2i(12, -12), Vector2i(20, 0), Vector2i(-6, 0)]:
+									var probe := cell + offset
+									if probe.x < 0 or probe.y < 0 or probe.x >= grid.columns or probe.y >= grid.rows or grid._region[probe.y * grid.columns + probe.x] != sea:
+										clear = false
+								if clear and center.distance_to(hero.global_position) < best_distance:
+									best_distance = center.distance_to(hero.global_position)
+									water = center
+				print("AUTOTEST naval water cells %d, nearest water %s" % [grid.open_cells if grid else 0, str(water)])
+				if water == null:
+					return
+				_naval_home = water
+				var names := ["Caravel", "Frigate", "Monitor"]
+				for index in names.size():
+					var at: Variant = grid.nearest_water((water as Vector3) + Vector3(index * 9.0, 0, 0), 10)
+					var ship: Unit = main.spawn(names[index], at if at != null else water, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					ship.set_controller(AIController.new())
+					_naval_ships.append(ship)
+					ship.combat.hit_landed.connect(func(_target: Unit, amount: float) -> void:
+						var enemy: Unit = _naval_enemy
+						var angle := rad_to_deg((-ship.global_basis.z).angle_to(enemy.global_position - ship.global_position)) if is_instance_valid(enemy) else -1.0
+						_naval_hits.append("%s %.0f at %.0f deg" % [ship.unit_name, amount, angle]))
+				var far: Variant = grid.nearest_water((water as Vector3) + Vector3(0, 0, -26), 15)
+				_naval_enemy = main.spawn("Caravel", far if far != null else (water as Vector3) + Vector3(0, 0, -26), {"Civ": "french"}, GameConfig.ENEMY_PLAYER)
+				_naval_enemy.set_controller(AIController.new())
+				print("AUTOTEST naval fleet at %s, enemy at %s" % [str((water as Vector3).snapped(Vector3.ONE)), str(_naval_enemy.global_position.snapped(Vector3.ONE))])
+			"naval_shot":
+				if _naval_home != Vector3.INF:
+					await _camera_shot(step[2], _naval_home + Vector3(-24, 20, 30), _naval_home + Vector3(4, 0, -12), 60.0)
+			"naval_attack":
+				for ship: Unit in _naval_ships:
+					if is_instance_valid(ship) and ship.controller is AIController:
+						(ship.controller as AIController).command(Command.attack(_naval_enemy))
+			"naval_report":
+				var parts: Array[String] = []
+				for item: Variant in _naval_ships + [_naval_enemy]:
+					if is_instance_valid(item):
+						var ship := item as Unit
+						parts.append("%s(p%d) %d hp at %s" % [ship.unit_name, ship.player, ceili(ship.hp), str(ship.global_position.snapped(Vector3.ONE))])
+				print("AUTOTEST naval %s: %s; hits: %s" % [step[2], ", ".join(parts), ", ".join(_naval_hits.slice(0, 10))])
+				print("AUTOTEST naval hero at %s visible %s, aboard %s" % [str(main.hero.global_position.snapped(Vector3.ONE)), main.hero.visible, main.session.vessel.unit_name if main.session.vessel else "no"])
+			"naval_board":
+				var ship: Unit = _naval_ships[0] if not _naval_ships.is_empty() else null
+				if ship and is_instance_valid(ship):
+					var shore: Variant = null
+					for radius: float in [6.0, 9.0, 12.0, 16.0, 20.0]:
+						for step_index in 16:
+							var point: Vector3 = ship.global_position + Vector3(cos(TAU * step_index / 16.0), 0, sin(TAU * step_index / 16.0)) * radius
+							if shore == null and not WorldMap.is_water(point.x, point.z):
+								shore = point
+					if shore != null:
+						_place(main.hero, Vector3(shore.x, WorldMap.height(shore.x, shore.z) + 0.2, shore.z))
+					main.session.board(ship)
+					var best_yaw := ship.rotation.y
+					var best_run := -1.0
+					for turn in 16:
+						var yaw := TAU * turn / 16.0
+						var heading := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+						var run := 0.0
+						while run < 40.0 and WaterGrid.current.navigable(ship.global_position + heading * (run + 4.0)):
+							run += 2.0
+						if run > best_run:
+							best_run = run
+							best_yaw = yaw
+					ship.rotation.y = best_yaw
+					print("AUTOTEST naval aboard, open water ahead for %d m" % int(best_run))
+			"naval_sail":
+				if main.session.helm:
+					main.session.helm.scripted_move = step[2]
+			"naval_hulls":
+				for ship: Unit in _naval_ships + [_naval_enemy]:
+					print("AUTOTEST naval hull %s half length %.1f half width %.1f offset %.1f" % [ship.unit_name, ship.hull_half_length, ship.hull_half_width, ship.hull_offset])
+			"naval_ram":
+				_naval_enemy.queue_free()
+				var runner: Unit = _naval_ships[0]
+				var last: Unit = _naval_ships[_naval_ships.size() - 1]
+				var goal := last.global_position + (last.global_position - runner.global_position).normalized() * 25.0
+				runner.global_rotation.y = atan2(-(goal - runner.global_position).x, -(goal - runner.global_position).z)
+				(runner.controller as AIController).command(Command.move_to(goal))
+				print("AUTOTEST naval ram from %s to %s" % [str(runner.global_position.snapped(Vector3.ONE)), str(goal.snapped(Vector3.ONE))])
+			"naval_overlap":
+				var worst := 0.0
+				for ship: Unit in _naval_ships:
+					if is_instance_valid(ship):
+						worst = maxf(worst, float(ship._hull_contact(ship.global_position, ship.rotation.y)["depth"]))
+				var parts: Array[String] = []
+				for ship: Unit in _naval_ships:
+					parts.append("%s %s" % [ship.unit_name, str(ship.global_position.snapped(Vector3.ONE))])
+				print("AUTOTEST naval overlap %.2f m; %s" % [worst, ", ".join(parts)])
+				var runner: Unit = _naval_ships[0]
+				var fwd := -runner.global_basis.z
+				var probe := runner.global_position + fwd * runner._capsule.radius
+				var intent := (runner.controller as AIController).intent(0.0)
+				print("AUTOTEST naval runner yaw %.0f speed %.2f; bow water %s; move %s; path %d" % [rad_to_deg(runner.rotation.y), runner._ship_speed, WaterGrid.current.navigable(probe), str(intent.move.snapped(Vector3.ONE * 0.01)), (WaterGrid.current._path.get(runner.get_instance_id(), {}).get("points", []) as Array).size()])
+			"look_up":
+				main.session.direct.aim_pitch = step[2]
+			"ai_navy_setup":
+				var bot: int = GameConfig.ENEMY_PLAYER
+				for kind: String in ["Wood", "Food", "Gold"]:
+					Economy.add(bot, kind, 4000.0)
+				Economy.set_age_state(bot, 1, -1.0, 1)
+				print("AUTOTEST ai navy: water cells %d, regions %d" % [WaterGrid.current.open_cells, WaterGrid.current._region_sizes.size()])
+			"ai_navy_report":
+				var navy: NavalAI = main.enemy_ai.navy
+				var docks: Array = main.enemy_ai.buildings("Dock")
+				var dock_text := "none" if docks.is_empty() else "%s %s" % [str((docks[0] as Building).global_position.snapped(Vector3.ONE)), "complete" if (docks[0] as Building).is_complete() else "building %d%%" % floori((docks[0] as Building).percent())]
+				var boat_text: Array[String] = []
+				for boat: Unit in navy.boats():
+					var order: Command = (boat.controller as AIController).current()
+					boat_text.append("%s %s" % [str(boat.global_position.snapped(Vector3.ONE)), Command.Kind.keys()[order.kind] if order else "idle"])
+				var fleet_text: Array[String] = []
+				for ship: Unit in navy.fleet():
+					var order: Command = (ship.controller as AIController).current()
+					fleet_text.append("%s %d hp %s" % [ship.unit_name, ceili(ship.hp), Command.Kind.keys()[order.kind] if order else "idle"])
+				print("AUTOTEST ai navy %s: dock %s; boats %s; fleet %s" % [step[2], dock_text, ", ".join(boat_text), ", ".join(fleet_text)])
+				var home: Building = main.enemy_ai.home_building()
+				var grid := WaterGrid.current
+				var near: Variant = grid.nearest_water(home.global_position, 60) if home else null
+				print("AUTOTEST ai navy why: settlers %d, civ has dock %s, age problem '%s', wants %s, retry %.0f, home %s, nearest water %s region %d size %d, site %s" % [main.enemy_ai.settlers().size(), Economy.buildings_for(GameConfig.ENEMY_PLAYER).has("Dock"), Economy.age_problem(GameConfig.ENEMY_PLAYER, "Dock"), navy.wants_dock(main.enemy_ai.settlers().size()), navy._retry, str(home.global_position.snapped(Vector3.ONE)) if home else "-", str(near), grid.region_of(near) if near != null else -1, grid.region_size(grid.region_of(near)) if near != null else 0, str(navy._find_dock_site(home)) if home else "-"])
+				print("AUTOTEST ai navy recent: %s" % ", ".join(main.enemy_ai.log_lines.slice(-8)))
+				print("AUTOTEST ai navy log: %s" % ", ".join(main.enemy_ai.log_lines.filter(func(line: String) -> bool: return "Dock" in line or "Boat" in line or "Caravel" in line or "Galleon" in line or "Frigate" in line).slice(0, 12)))
+				if _bait_sunk_at >= 0.0:
+					print("AUTOTEST ai navy bait sunk %.0f s after it arrived" % _bait_sunk_at)
+				elif is_instance_valid(_naval_enemy):
+					print("AUTOTEST ai navy bait %s %d hp" % [_naval_enemy.unit_name, ceili(_naval_enemy.hp)])
+			"ai_navy_bait":
+				var docks: Array = main.enemy_ai.buildings("Dock")
+				if not docks.is_empty():
+					var water: Variant = WaterGrid.current.nearest_water((docks[0] as Building).global_position, 12)
+					var spot: Variant = WaterGrid.current.nearest_water((water as Vector3) + ((water as Vector3) - (docks[0] as Building).global_position).normalized() * 25.0, 10) if water != null else null
+					if spot != null:
+						_naval_enemy = main.spawn("Caravel", spot, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+						_naval_enemy.set_controller(AIController.new())
+						_naval_enemy.aggressive = false
+						var arrived := Time.get_ticks_msec()
+						_naval_enemy.died.connect(func(_unit: Unit) -> void: _bait_sunk_at = (Time.get_ticks_msec() - arrived) / 1000.0 * Engine.time_scale)
+						(_naval_enemy.controller as AIController).command(Command.hold())
+						_naval_home = spot
+						print("AUTOTEST ai navy bait at %s" % str((spot as Vector3).snapped(Vector3.ONE)))
+			"ai_navy_offense":
+				var grid := WaterGrid.current
+				var dock: Building = main.enemy_ai.buildings("Dock")[0]
+				var region := grid.region_of(dock.global_position)
+				var far: Variant = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.unit_name.begins_with("Fish") and grid.region_of(site.global_position) == region and site.global_position.distance_to(dock.global_position) > 90.0:
+						if far == null or site.global_position.distance_to(dock.global_position) < (far as Vector3).distance_to(dock.global_position):
+							far = site.global_position
+				var extra: Variant = grid.nearest_water(dock.global_position, 12)
+				var reinforcement: Unit = main.spawn("Caravel", extra, {"Civ": "french"}, GameConfig.ENEMY_PLAYER)
+				reinforcement.set_controller(AIController.new())
+				if far != null:
+					_naval_enemy = main.spawn("FishingBoat", grid.nearest_water(far, 6), {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					_naval_enemy.set_controller(AIController.new())
+					(_naval_enemy.controller as AIController).command(Command.hold())
+					_bait_sunk_at = -1.0
+					var arrived := Time.get_ticks_msec()
+					_naval_enemy.died.connect(func(_unit: Unit) -> void: _bait_sunk_at = (Time.get_ticks_msec() - arrived) / 1000.0 * Engine.time_scale)
+					_naval_home = _naval_enemy.global_position
+				print("AUTOTEST ai navy offense: fleet %d, our fishing boat at %s (%.0f m from their dock)" % [main.enemy_ai.navy.fleet().size(), str(_naval_home.snapped(Vector3.ONE)), _naval_home.distance_to(dock.global_position)])
+			"ai_navy_coast":
+				var grid := WaterGrid.current
+				var dock: Building = main.enemy_ai.buildings("Dock")[0]
+				var region := grid.region_of(dock.global_position)
+				var spot: Variant = null
+				var anchors: Array = get_tree().get_nodes_in_group("resources").filter(func(node: Node) -> bool:
+					return node is ResourceSite and (node as ResourceSite).unit_name.begins_with("Fish") and grid.region_of((node as Node3D).global_position) == region and (node as Node3D).global_position.distance_to(dock.global_position) > 70.0)
+				anchors.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(dock.global_position) < b.global_position.distance_to(dock.global_position))
+				for anchor: Node3D in anchors.slice(0, 8):
+					for radius: float in [8.0, 12.0, 16.0, 20.0, 25.0, 30.0, 36.0]:
+						for step_index in 24:
+							var point: Vector3 = anchor.global_position + Vector3(cos(TAU * step_index / 24.0), 0, sin(TAU * step_index / 24.0)) * radius
+							point.y = WorldMap.height(point.x, point.z)
+							if spot == null and Placement.problem(main, "Dock", point, 0.0, GameConfig.LOCAL_PLAYER, false) == "" and grid.connected(point, dock.global_position):
+								spot = point
+				if spot != null:
+					_coast_target = main.place_building("Dock", spot, GameConfig.LOCAL_PLAYER, true, 0.0)
+					_naval_home = spot
+				main.enemy_ai.attacking = true
+				print("AUTOTEST ai navy coast: our dock at %s, coastal target picked %s" % [str(spot), str(main.enemy_ai.navy._coastal_target(main.enemy_ai.navy.fleet(), region))])
+			"ai_navy_targets":
+				var parts: Array[String] = []
+				for ship: Unit in main.enemy_ai.navy.fleet():
+					var order: Command = (ship.controller as AIController).current()
+					var target: Node3D = order.target if order and is_instance_valid(order.target) else null
+					parts.append("%s at %s %s %s" % [ship.unit_name, str(ship.global_position.snapped(Vector3.ONE)), Command.Kind.keys()[order.kind] if order else "idle", target.name if target else ""])
+				var boat_state := "sunk %.0f s after it arrived" % _bait_sunk_at if _bait_sunk_at >= 0.0 else ("%d hp" % ceili(_naval_enemy.hp) if is_instance_valid(_naval_enemy) else "-")
+				var coast_state := "%d / %d hp" % [ceili(_coast_target.hp), ceili(_coast_target.max_hp)] if is_instance_valid(_coast_target) else ("destroyed" if _coast_target != null else "-")
+				print("AUTOTEST ai navy %s: %s; our boat %s; our dock %s" % [step[2], ", ".join(parts), boat_state, coast_state])
+			"ai_navy_shot":
+				if _naval_home != Vector3.INF:
+					await _camera_shot(step[2], _naval_home + Vector3(-30, 26, 36), _naval_home, 60.0)
+			"anim_buildings":
+				var player: int = GameConfig.LOCAL_PLAYER
+				var centre: Vector3 = main.hero.global_position
+				var random := RandomNumberGenerator.new()
+				random.seed = 3
+				_anim_targets.clear()
+				for name: String in Economy.buildings_for(player):
+					if Placement.is_water_building(name):
+						continue
+					var spot: Variant = Placement.find_spot(main, name, centre, 0.0, player, 14.0, 90.0, random)
+					if spot == null:
+						continue
+					var building: Building = main.place_building(name, spot, player, true, 0.0)
+					if building:
+						_anim_targets.append(building)
+				print("AUTOTEST anims placed %d buildings" % _anim_targets.size())
+			"anim_sample":
+				_anim_poses.clear()
+				for target: Node3D in _anim_targets:
+					if is_instance_valid(target):
+						_anim_poses[target] = _pose_of(target)
+			"anim_compare":
+				var moving: Array[String] = []
+				var still: Array[String] = []
+				for target: Node3D in _anim_targets:
+					if not is_instance_valid(target) or not _anim_poses.has(target):
+						continue
+					var label := str(target.get("unit_name"))
+					if target is Unit:
+						label += " blend %.2f work '%s'" % [(target as Unit).visual.locomotion_blend(), (target as Unit).visual._work_anim]
+					if _pose_of(target) != _anim_poses[target]:
+						moving.append(label)
+					else:
+						still.append(label)
+				print("AUTOTEST anims %s moving: %s" % [step[2], ", ".join(moving)])
+				print("AUTOTEST anims %s still: %s" % [step[2], ", ".join(still)])
+			"anim_shot":
+				var mill: Node3D = null
+				for target: Node3D in _anim_targets:
+					if is_instance_valid(target) and str(target.get("unit_name")) == "Mill":
+						mill = target
+				if mill:
+					await _camera_shot(step[2], mill.global_position + Vector3(-14, 10, 16), mill.global_position + Vector3(0, 4, 0), 60.0)
+			"anim_ships":
+				_anim_targets.clear()
+				var sailing: Unit = _naval_ships[0]
+				var away: Variant = WaterGrid.current.nearest_water(sailing.global_position + (-sailing.global_basis.z) * 40.0, 10)
+				(sailing.controller as AIController).command(Command.move_to(away if away != null else sailing.global_position))
+				_anim_targets.append(sailing)
+				_anim_targets.append(_naval_ships[1])
+				var boat: Unit = main.spawn("FishingBoat", WaterGrid.current.nearest_water(_naval_home + Vector3(0, 0, 12), 10), {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+				boat.set_controller(AIController.new())
+				var fish: ResourceSite = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.unit_name.begins_with("Fish") and WaterGrid.current.connected(boat.global_position, site.global_position) and (fish == null or site.global_position.distance_to(boat.global_position) < fish.global_position.distance_to(boat.global_position)):
+						fish = site
+				if fish:
+					boat.global_position = WaterGrid.current.nearest_water(fish.global_position + Vector3(3, 0, 0), 6)
+					(boat.controller as AIController).command(Command.gather(fish))
+				_anim_targets.append(boat)
+			"art_setup":
+				var hero: Unit = main.hero
+				var forward := -hero.global_basis.z
+				forward.y = 0.0
+				forward = forward.normalized()
+				var side := forward.cross(Vector3.UP)
+				_anim_targets.clear()
+				_art_hits.clear()
+				var names := ["Falconet", "Culverin", "Mortar", "OrganGun", "xpHorseArtillery"]
+				for index in names.size():
+					var at: Vector3 = hero.global_position + forward * 8.0 + side * (index - 2) * 6.0
+					at.y = WorldMap.height(at.x, at.z)
+					var gun: Unit = main.spawn(names[index], at, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					gun.set_controller(AIController.new())
+					gun.global_rotation.y = hero.global_rotation.y
+					_anim_targets.append(gun)
+					var label: String = names[index]
+					_art_hits[label] = [0, 0.0]
+					gun.combat.hit_landed.connect(func(_target: Node3D, amount: float) -> void:
+						_art_hits[label][0] += 1
+						_art_hits[label][1] += amount)
+					var attack: Attack = gun.combat.ranged
+					print("AUTOTEST artillery %s: model %s, ranged %s, siege %s, melee %s, anims %s, locomotion %s" % [label, gun.visual != null and gun.visual.model != null,
+						"%s anim '%s' reach %.0f dmg %.0f %s" % [attack.name, attack.anim, attack.reach, attack.damage, attack.damage_type] if attack else "none",
+						gun.combat.siege.name if gun.combat.siege else "none", gun.combat.melee.name if gun.combat.melee else "none",
+						str(gun.visual._variants.keys()) if gun.visual else "-", str(gun.visual.locomotion_names) if gun.visual else "-"])
+				_art_centre = hero.global_position + forward * 8.0
+			"art_shot":
+				var hero: Unit = main.hero
+				var forward := -hero.global_basis.z
+				forward.y = 0.0
+				await _camera_shot(step[2], _art_centre - forward.normalized() * 14.0 + Vector3(-6, 7, 0), _art_centre + forward.normalized() * 8.0, 60.0)
+			"art_close":
+				var target_at: Vector3 = _coast_target.global_position if is_instance_valid(_coast_target) else _art_centre
+				var view_from: Vector3 = _art_centre.lerp(target_at, 0.45) + Vector3(-16, 9, 10)
+				await _camera_shot(step[2], view_from, target_at + Vector3(0, 2, 0), 55.0)
+			"art_attack":
+				var hero: Unit = main.hero
+				var forward := -hero.global_basis.z
+				forward.y = 0.0
+				forward = forward.normalized()
+				var spot: Vector3 = _art_centre + forward * 24.0
+				spot.y = WorldMap.height(spot.x, spot.z)
+				for node in get_tree().get_nodes_in_group("units"):
+					var other := node as Unit
+					if other and GameConfig.is_enemy(GameConfig.LOCAL_PLAYER, other.player):
+						other.queue_free()
+				_coast_target = main.place_building("Barracks", spot, GameConfig.ENEMY_PLAYER, true, 0.0)
+				for gun: Node3D in _anim_targets:
+					((gun as Unit).controller as AIController).command(Command.attack(_coast_target))
+				print("AUTOTEST artillery target Barracks %d hp at %.0f m" % [ceili(_coast_target.hp), spot.distance_to(_art_centre)])
+			"art_report":
+				var parts: Array[String] = []
+				for label: String in _art_hits:
+					parts.append("%s %d hits %.0f dmg" % [label, _art_hits[label][0], _art_hits[label][1]])
+				var states: Array[String] = []
+				for gun: Node3D in _anim_targets:
+					states.append("%s %s" % [(gun as Unit).unit_name, "deployed" if (gun as Unit).deployed else "limbered"])
+				print("AUTOTEST artillery states: %s" % ", ".join(states))
+				print("AUTOTEST artillery %s: %s; Barracks %s" % [step[2], ", ".join(parts), "%d / %d hp" % [ceili(_coast_target.hp), ceili(_coast_target.max_hp)] if is_instance_valid(_coast_target) else "destroyed"])
+			"art_move":
+				var hero: Unit = main.hero
+				var side := (-hero.global_basis.z).cross(Vector3.UP).normalized()
+				for gun: Node3D in _anim_targets:
+					((gun as Unit).controller as AIController).command(Command.move_to((gun as Node3D).global_position + side * 15.0))
+			"fire_torcher":
+				var spot: Vector3 = _art_centre + Vector3(6, 0, 6)
+				spot.y = WorldMap.height(spot.x, spot.z)
+				var torcher: Unit = main.spawn("Musketeer", spot, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+				torcher.set_controller(AIController.new())
+				(torcher.controller as AIController).command(Command.attack(_coast_target))
+				_anim_targets = [torcher]
+				print("AUTOTEST unit fire torcher siege %s" % (torcher.combat.siege.name if torcher.combat.siege else "none"))
+			"fire_torch_debug":
+				var torcher: Unit = _anim_targets[0]
+				var order: Command = (torcher.controller as AIController).current()
+				var offset := _coast_target.global_position - torcher.global_position
+				offset.y = 0.0
+				print("AUTOTEST unit fire debug order %s target %s, distance %.1f radius %.1f, in raze reach %s, siege reach %.1f anim '%s' registered %s, cooldown %.1f busy %.1f" % [
+					Command.Kind.keys()[order.kind] if order else "none", order.target.name if order and is_instance_valid(order.target) else "-", offset.length(), _coast_target.radius,
+					torcher.combat.in_raze_reach(_coast_target), torcher.combat.siege.reach, torcher.combat.siege.anim, torcher.visual.has_action(torcher.combat.siege.anim), torcher.combat.cooldown, torcher.combat.busy])
+				print("AUTOTEST unit fire attachments %s; raze keys %s; emitters %d" % [str(torcher.visual._attachments.keys()), str(torcher.visual._anim_attach.get("Raze_Attack", "none")), torcher.find_children("*", "GPUParticles3D", true, false).size()])
+				var raze_def: Dictionary = torcher.visual.manifest.get("anims", {}).get("Raze_Attack", {})
+				print("AUTOTEST unit fire raze attach %s / %s" % [str(raze_def.get("attach", [])), str((raze_def.get("variants", [{}])[0] as Dictionary).get("attach", []))])
+				var intent: UnitIntent = (torcher.controller as AIController).intent(0.0)
+				print("AUTOTEST unit fire intent attack %s face %s move %s facing dot %.2f pending %.2f melee cd %.2f, building hp %d, alive %s" % [intent.attack, str(intent.face.snapped(Vector3.ONE * 0.01)), str(intent.move.snapped(Vector3.ONE * 0.01)), (-torcher.global_basis.z).dot(offset.normalized()), torcher.combat._pending, torcher.combat.melee_cooldown, ceili(_coast_target.hp), torcher.is_alive()])
+			"fire_torch_shot":
+				var torcher: Unit = _anim_targets[0] if not _anim_targets.is_empty() else null
+				if torcher and is_instance_valid(torcher):
+					var flames := 0
+					for attempt in 60:
+						flames = 0
+						for emitter: GPUParticles3D in torcher.find_children("*", "GPUParticles3D", true, false):
+							if emitter.is_visible_in_tree():
+								flames += 1
+						if flames > 0:
+							break
+						await get_tree().create_timer(0.1).timeout
+					print("AUTOTEST unit fire torch emitters visible %d, attachments %s" % [flames, str(torcher.visual.visible_attachments())])
+					for emitter: GPUParticles3D in torcher.find_children("*", "GPUParticles3D", true, false):
+						var holder: Node3D = emitter.get_parent()
+						print("AUTOTEST unit fire emitter at %s parent %s (%s) height above unit %.2f" % [str(emitter.global_position.snapped(Vector3.ONE * 0.01)), holder.name, holder.get_class(), emitter.global_position.y - torcher.global_position.y])
+					for holder: Node in torcher.find_children("Attach_torch*", "", true, false):
+						for inner: Skeleton3D in holder.find_children("*", "Skeleton3D", true, false):
+							print("AUTOTEST unit fire torch bones %s fire bone %d" % [str(range(inner.get_bone_count()).map(func(b: int) -> String: return inner.get_bone_name(b))), UnitVisual.find_bone(inner, "bone_fire")])
+					await _camera_shot(step[2], torcher.global_position + Vector3(-3.5, 2.2, 3.5), torcher.global_position + Vector3(0, 1.3, 0), 50.0)
+			"fire_ship":
+				if not is_instance_valid(_naval_enemy):
+					var grid := WaterGrid.current
+					var water: Variant = grid.nearest_water(main.hero.global_position, 80) if grid else null
+					if water != null:
+						_naval_enemy = main.spawn("Caravel", water, {"Civ": "french"}, GameConfig.ENEMY_PLAYER)
+						_naval_home = water
+				if is_instance_valid(_naval_enemy):
+					_naval_enemy.take_damage(_naval_enemy.hp - _naval_enemy.max_hp * float(step[2]), "Siege", null)
+					print("AUTOTEST unit fire ship hp %d / %d, fires %d, impact points %d" % [ceili(_naval_enemy.hp), ceili(_naval_enemy.max_hp), _naval_enemy.visual._fires.size(), _naval_enemy.visual._impact_points().size()])
+			"alpha_setup":
+				var hero: Unit = main.hero
+				var forward := -hero.global_basis.z
+				forward.y = 0.0
+				forward = forward.normalized()
+				var side := forward.cross(Vector3.UP)
+				_art_centre = hero.global_position + forward * 18.0
+				var index := 0
+				for name: String in ["Barracks", "Manor", "TownCenter"]:
+					var spot: Vector3 = _art_centre + side * (index - 1) * 14.0
+					spot.y = WorldMap.height(spot.x, spot.z)
+					var building: Building = main.place_building(name, spot, GameConfig.LOCAL_PLAYER, false, 0.0)
+					if building:
+						building.add_build(building.build_points * [0.15, 0.45, 0.75][index])
+					index += 1
+			"alpha_shot":
+				await _camera_shot(step[2], _art_centre + Vector3(-12, 9, 16), _art_centre + Vector3(0, 2, 0), 60.0)
+			"alpha_ships":
+				var grid := WaterGrid.current
+				var water: Variant = grid.nearest_water(main.hero.global_position, 80) if grid else null
+				if water != null:
+					_naval_home = water
+					var offset := 0
+					for name: String in ["Caravel", "Frigate", "Galleon"]:
+						var at: Variant = grid.nearest_water((water as Vector3) + Vector3(offset * 9.0, 0, 0), 12)
+						main.spawn(name, at if at != null else water, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+						offset += 1
+			"impact_sound_check":
+				var at: Vector3 = main.hero.global_position + Vector3(0, 0, -6)
+				var results: Array[String] = []
+				for name: String in ["CannonImpactDirt", "CannonImpactWood", "CannonImpactWater", "Explosion"]:
+					results.append("%s %s" % [name, Sfx.play_at(name, at)])
+				var played := AoeParticles.play_impact(get_tree().current_scene, "cannon", at, "terraingrass")
+				print("AUTOTEST impact sounds: %s; cannon impact effect played %s" % [", ".join(results), played])
+			"organ_spawn":
+				var spot: Vector3 = _art_centre + Vector3(14, 0, 8)
+				spot.y = WorldMap.height(spot.x, spot.z)
+				var gun: Unit = main.spawn("OrganGun", spot, {"Civ": "portuguese"}, GameConfig.LOCAL_PLAYER)
+				gun.set_controller(AIController.new())
+				(gun.controller as AIController).command(Command.attack(_coast_target))
+				_anim_targets = [gun]
+			"organ_shot":
+				var gun: Unit = _anim_targets[0]
+				var emitters := get_tree().current_scene.find_children("*", "GPUParticles3D", true, false).size()
+				print("AUTOTEST organ %s deployed %s emitters in scene %d" % [step[2], gun.deployed, emitters])
+				var toward: Vector3 = (_coast_target.global_position - gun.global_position).normalized()
+				await _camera_shot(step[2], gun.global_position - toward * 2.0 + toward.cross(Vector3.UP) * 6.0 + Vector3(0, 3.0, 0), gun.global_position + toward * 4.0 + Vector3(0, 1.0, 0), 55.0)
+			"music_setup":
+				Music.play_category("gameplay")
+				_music_monitor = BattleMusic.new()
+				main.add_child(_music_monitor)
+			"music_hurt_town":
+				if is_instance_valid(main.town_center):
+					main.town_center.take_damage(50.0, "Siege", null)
+			"music_report":
+				print("AUTOTEST music %s: category %s, in battle %s, track %s" % [step[2], Music.category, _music_monitor.in_battle, Music.current_title])
+			"collapse_setup":
+				var hero: Unit = main.hero
+				var forward := -hero.global_basis.z
+				forward.y = 0.0
+				for node in get_tree().get_nodes_in_group("units"):
+					var other := node as Unit
+					if other and GameConfig.is_enemy(GameConfig.LOCAL_PLAYER, other.player):
+						other.queue_free()
+				var spot: Vector3 = hero.global_position + forward.normalized() * 22.0
+				spot.y = WorldMap.height(spot.x, spot.z)
+				_coast_target = main.place_building("Barracks", spot, GameConfig.ENEMY_PLAYER, true, 0.0)
+				_art_centre = spot
+			"collapse_damage":
+				if is_instance_valid(_coast_target):
+					var goal: float = _coast_target.max_hp * float(step[2])
+					_coast_target.take_damage(_coast_target.hp - goal + (1.0 if step[2] == 0.0 else 0.0), "Siege", null)
+					var fires := 0
+					if is_instance_valid(_coast_target):
+						fires = (_coast_target.visual as ObjectVisual)._fires.size()
+						print("AUTOTEST collapse hp %d / %d, model %s, fires %d" % [ceili(_coast_target.hp), ceili(_coast_target.max_hp), (_coast_target.visual as ObjectVisual).model_file.get_file(), fires])
+					else:
+						print("AUTOTEST collapse destroyed")
+			"collapse_shot":
+				await _camera_shot(step[2], _art_centre + Vector3(-13, 8, 13), _art_centre + Vector3(0, 2.5, 0), 55.0)
+			"collapse_ship":
+				var grid := WaterGrid.current
+				var water: Variant = grid.nearest_water(main.hero.global_position, 80) if grid else null
+				if water != null:
+					_naval_enemy = main.spawn("Caravel", water, {"Civ": "french"}, GameConfig.ENEMY_PLAYER)
+					_naval_home = water
+					_naval_enemy.take_damage(_naval_enemy.hp + 10.0, "Siege", null)
+					print("AUTOTEST collapse ship wreck %s" % str(_naval_enemy.visual.find_child("Wreck", false, false) != null if is_instance_valid(_naval_enemy) and _naval_enemy.visual else "-"))
+			"collapse_ship_shot":
+				if _naval_home != Vector3.INF:
+					await _camera_shot(step[2], _naval_home + Vector3(-14, 8, 14), _naval_home + Vector3(0, 1, 0), 55.0)
+			"click_menu_button":
+				var button: TextureButton = main.hud.menu_button
+				var center := button.get_global_rect().get_center()
+				print("AUTOTEST menu button rect %s, hovered control %s" % [str(button.get_global_rect()), str(get_viewport().gui_get_hovered_control())])
+				for pressed: bool in [true, false]:
+					var click := InputEventMouseButton.new()
+					click.button_index = MOUSE_BUTTON_LEFT
+					click.pressed = pressed
+					click.position = center
+					click.global_position = center
+					Input.parse_input_event(click)
+					await get_tree().process_frame
+			"menu_report":
+				print("AUTOTEST menu open %s" % str(main.hud.menu_open()))
+			"naval_dock":
+				var player: int = GameConfig.LOCAL_PLAYER
+				Economy.add(player, "Wood", 3000.0)
+				Economy.add(player, "Food", 3000.0)
+				Economy.add(player, "Gold", 3000.0)
+				Economy.set_age_state(player, 1, -1.0, 1)
+				var spot: Variant = null
+				var fishes := get_tree().get_nodes_in_group("resources").filter(func(node: Node) -> bool: return node is ResourceSite and (node as ResourceSite).unit_name.begins_with("Fish"))
+				fishes.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(main.hero.global_position) < b.global_position.distance_to(main.hero.global_position))
+				for fish: ResourceSite in fishes.slice(0, 6):
+					for radius: float in [10.0, 14.0, 18.0, 24.0, 30.0, 38.0]:
+						for step_index in 32:
+							var point: Vector3 = fish.global_position + Vector3(cos(TAU * step_index / 32.0), 0, sin(TAU * step_index / 32.0)) * radius
+							point.y = WorldMap.height(point.x, point.z)
+							if spot == null and Placement.problem(main, "Dock", point, 0.0, player, false) == "" and WaterGrid.current.connected(point, fish.global_position):
+								spot = point
+				if spot != null:
+					_naval_home = WaterGrid.current.nearest_water(spot, 10)
+				print("AUTOTEST naval dock spot %s" % str(spot))
+				if spot != null:
+					_naval_dock = main.place_building("Dock", spot, player, true, 0.0)
+					print("AUTOTEST naval dock trains %s; fishing boat: '%s', caravel: '%s'" % [str(_naval_dock.trains), _naval_dock.train("FishingBoat"), _naval_dock.train("Caravel")])
+			"naval_fish":
+				var boat: Unit = null
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.unit_name == "FishingBoat" and unit.player == GameConfig.LOCAL_PLAYER:
+						boat = unit
+				var fish: ResourceSite = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and boat and site.unit_name.begins_with("Fish") and WaterGrid.current.connected(boat.global_position, site.global_position) and (fish == null or site.global_position.distance_to(boat.global_position) < fish.global_position.distance_to(boat.global_position)):
+						fish = site
+				_naval_food = Economy.amount(GameConfig.LOCAL_PLAYER, "Food")
+				var sizes := {}
+				for label in WaterGrid.current._region:
+					if label >= 0:
+						sizes[label] = sizes.get(label, 0) + 1
+				var fish_regions := {}
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.unit_name.begins_with("Fish"):
+						var label := WaterGrid.current.region_of(site.global_position)
+						fish_regions[label] = fish_regions.get(label, 0) + 1
+				print("AUTOTEST naval regions %s, fish per region %s, boat region %d" % [str(sizes), str(fish_regions), WaterGrid.current.region_of(boat.global_position) if boat else -2])
+				print("AUTOTEST naval fishing boat %s, fish %s" % [str(boat.global_position.snapped(Vector3.ONE)) if boat else "none", "%s at %s" % [fish.unit_name, str(fish.global_position.snapped(Vector3.ONE))] if fish else "none"])
+				if boat and fish:
+					(boat.controller as AIController).command(Command.gather(fish))
+					_naval_boat = boat
+					_naval_fish_site = fish
+					print("AUTOTEST naval boat rate %.2f types %s, fish navigable %s, nearest water to fish %s, direction %s" % [boat.gather_rate_for(fish), str(fish.types), WaterGrid.current.navigable(fish.global_position), str(WaterGrid.current.nearest_water(fish.global_position, 10)), str(boat.steer_towards(fish.global_position))])
+			"naval_trace":
+				if is_instance_valid(_naval_boat):
+					var cached: Dictionary = WaterGrid.current._path.get(_naval_boat.get_instance_id(), {})
+					print("AUTOTEST naval trace %s yaw %.0f speed %.2f points %d next %s" % [str(_naval_boat.global_position.snapped(Vector3.ONE * 0.1)), rad_to_deg(_naval_boat.rotation.y), _naval_boat._ship_speed, (cached.get("points", []) as Array).size(), str(WaterGrid.current.cell_center(cached["points"][0])) if not (cached.get("points", []) as Array).is_empty() else "-"])
+			"naval_dock_report":
+				var ships: Array[String] = []
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.naval and unit.player == GameConfig.LOCAL_PLAYER:
+						ships.append("%s on water %s" % [unit.unit_name, WorldMap.is_water(unit.global_position.x, unit.global_position.z)])
+				if is_instance_valid(_naval_boat):
+					print("AUTOTEST naval boat now at %s, %.1f m from the fish, queue %d" % [str(_naval_boat.global_position.snapped(Vector3.ONE)), _naval_boat.global_position.distance_to(_naval_fish_site.global_position) if is_instance_valid(_naval_fish_site) else -1.0, (_naval_boat.controller as AIController).queue.size()])
+				print("AUTOTEST naval after the dock: %s; food gathered while fishing %d" % [", ".join(ships), int(Economy.amount(GameConfig.LOCAL_PLAYER, "Food") - _naval_food)])
+			"naval_ashore":
+				main.session.go_ashore(true)
+			"sky_hour":
+				main.sky.set_hour(step[2])
+				print("AUTOTEST sky %s %s" % [main.sky.clock_text(), main.sky.weather_name()])
+			"sky_weather":
+				main.sky.set_weather(step[2] as SkyCycle.Weather)
+				print("AUTOTEST sky weather %s (snowy map %s)" % [main.sky.weather_name(), main.sky.snowy])
+			"age_report":
+				var player: int = GameConfig.LOCAL_PLAYER
+				print("AUTOTEST ages %s: %s (age %d, progress %.2f), food %d gold %d, buildings %s" % [step[2], Economy.age_name(player), Economy.age(player),
+					Economy.age_progress(player), Economy.amount(player, "Food"), Economy.amount(player, "Gold"),
+					", ".join(Economy.buildings_for(player).map(func(name: String) -> String: return "%s%s" % [name, "" if Economy.age_problem(player, name) == "" else "(locked)"]))])
+			"build_menu":
+				main.hud.toggle_build_menu()
+			"give":
+				for kind: String in step[2]:
+					Economy.add(GameConfig.LOCAL_PLAYER, kind, float(step[2][kind]))
+			"age_up":
+				print("AUTOTEST age up: '%s'" % Economy.start_age_up(GameConfig.LOCAL_PLAYER))
+			"map_report":
+				var hero: Unit = main.hero
+				print("AUTOTEST map %s (%s): size %s, load %d ms, starts %s, navmesh polygons %d, resources %d, nodes %d" % [MatchSetup.map_id,
+					WorldMap.data.title if WorldMap.data else "handmade", str(WorldMap.size()), main.map_load_ms, str(main.starts),
+					main.field.region.navigation_mesh.get_polygon_count(), get_tree().get_nodes_in_group("resources").size(), get_tree().get_node_count()])
+				print("AUTOTEST map hero at %s ground %.2f" % [str(hero.global_position.snapped(Vector3.ONE * 0.1)), WorldMap.height(hero.global_position.x, hero.global_position.z)])
+			"map_shots":
+				var extent := WorldMap.half_extents()
+				var home: Vector3 = main.starts.get(GameConfig.LOCAL_PLAYER, Vector3.ZERO)
+				home.y = WorldMap.height(home.x, home.z)
+				await _camera_shot("map_01_overview", Vector3(0, maxf(extent.x, extent.y) * 1.5, extent.y * 0.9), Vector3(0, 0, -extent.y * 0.1), 60.0)
+				await _camera_shot("map_02_home", home + Vector3(-25, 30, 35), home, 55.0)
+				await _camera_shot("map_03_low", home + Vector3(30, 8, 30), home + Vector3(-10, 0, -10), 60.0)
+				var water := _wet_spot()
+				if water != Vector3.INF:
+					await _camera_shot("map_04_water", water + Vector3(18, 14, 18), water, 55.0)
+			"terrain_report":
+				var hero: Unit = main.hero
+				print("AUTOTEST terrain %s: hero at %s (ground %.2f), navmesh polygons %d, bakes %d" % [step[2], str(hero.global_position.snapped(Vector3.ONE * 0.1)),
+					WorldMap.height(hero.global_position.x, hero.global_position.z), main.field.region.navigation_mesh.get_polygon_count(), main.field.bakes])
+			"camera_shot":
+				await _camera_shot(step[2][0], step[2][1], step[2][2], step[2][3])
+			"hero_to":
+				_place(main.hero, Vector3(step[2].x, WorldMap.height(step[2].x, step[2].z) + 0.2, step[2].z))
+			"hero_face":
+				main.session.direct.aim_yaw = deg_to_rad(step[2])
+				main.session.direct.aim_pitch = deg_to_rad(-10.0)
+			"close_settler":
+				await _close_settler(step[2][0], step[2][1])
 			"rts_town":
 				main.rig.focus_on(main.town_center.global_position + Vector3(8, 0, 0))
 			"select_settlers":
@@ -742,6 +1680,79 @@ func _economy_report(label: String) -> void:
 		var order := ai.current() if ai else null
 		print("  %-10s %-8s pos=%s speed=%.1f working=%s" % [unit.name, Command.Kind.keys()[order.kind] if order else "-",
 			str(unit.global_position.snapped(Vector3.ONE * 0.1)), unit.horizontal_speed(), unit.visual.is_working()])
+
+
+func _close_settler(label: String, index: int) -> void:
+	var settlers := _settlers().filter(func(unit: Unit) -> bool:
+		var order := (unit.controller as AIController).current()
+		return order != null and order.resource_kind == ["Food", "Wood", "Gold"][index % 3])
+	if settlers.is_empty():
+		return
+	var unit: Unit = settlers[0]
+	var close := Camera3D.new()
+	close.fov = 40.0
+	get_tree().current_scene.add_child(close)
+	var side := unit.global_basis.x + unit.global_basis.z * -0.6
+	close.look_at_from_position(unit.global_position + side.normalized() * 4.5 + Vector3.UP * 1.8, unit.global_position + Vector3.UP * 0.8)
+	close.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join(label + ".png"))
+	print("AUTOTEST %s: %s attachments %s" % [label, unit.name, str(unit.visual.visible_attachments())])
+	main.rig.camera.current = true
+	close.queue_free()
+
+
+var _duel_hits: Array[String] = []
+var _naval_home := Vector3.INF
+var _naval_ships: Array[Unit] = []
+var _naval_enemy: Unit = null
+var _naval_hits: Array[String] = []
+var _naval_dock: Building = null
+var _naval_food := 0.0
+var _bait_sunk_at := -1.0
+var _coast_target: Building = null
+var _anim_targets: Array[Node3D] = []
+var _music_monitor: BattleMusic = null
+var _anim_poses: Dictionary = {}
+var _art_hits: Dictionary = {}
+var _art_centre := Vector3.ZERO
+var _naval_boat: Unit = null
+var _naval_fish_site: ResourceSite = null
+
+
+func _wet_spot() -> Vector3:
+	var extent := WorldMap.half_extents()
+	for step in 4000:
+		var x := fmod(step * 37.0, extent.x * 2.0) - extent.x
+		var z := fmod(step * 53.0, extent.y * 2.0) - extent.y
+		if WorldMap.is_water(x, z):
+			return Vector3(x, WorldMap.height(x, z), z)
+	return Vector3.INF
+
+
+func _pose_of(target: Node3D) -> Array:
+	var result: Array = []
+	for skeleton: Skeleton3D in target.find_children("*", "Skeleton3D", true, false):
+		for bone in skeleton.get_bone_count():
+			result.append(skeleton.get_bone_pose(bone).origin.snapped(Vector3.ONE * 0.001))
+			result.append(skeleton.get_bone_pose_rotation(bone).get_euler().snapped(Vector3.ONE * 0.001))
+	return result
+
+
+func _camera_shot(label: String, from: Vector3, target: Vector3, fov: float) -> void:
+	var view := Camera3D.new()
+	view.fov = fov
+	view.far = 1000.0
+	get_tree().current_scene.add_child(view)
+	view.look_at_from_position(from, target)
+	view.current = true
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join(label + ".png"))
+	print("AUTOTEST %s camera view" % label)
+	main.rig.camera.current = true
+	view.queue_free()
 
 
 func _top_shot_at(label: String, center: Vector3, height: float) -> void:

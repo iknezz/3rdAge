@@ -14,7 +14,7 @@ static func spawn(parent: Node, point: Vector3, marker_color: Color) -> MoveMark
 	var marker := MoveMarker.new()
 	marker.color = marker_color
 	parent.add_child(marker)
-	marker.global_position = Vector3(point.x, 0.05, point.z)
+	marker.global_position = Vector3(point.x, WorldMap.height(point.x, point.z) + 0.05, point.z)
 	return marker
 
 

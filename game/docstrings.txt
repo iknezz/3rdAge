@@ -334,6 +334,9 @@ Builds what a unit looks like from its manifest:
   instead: every attachment model's root bone (bone_hat, bone_sword, bone_gun) is its grip frame, and
   bone_gun's 90 degree turn is what keeps the musket upright with the stock under the barrel. Without it the
   musket lay on its side.
+  Only the grip bone's position and rotation are used, never its scale: the villagers' berry basket
+  (bowl_villager) has a root bone scaled to 0.24 whose child scales back up 4.19x, and inverting the whole
+  transform made the basket four times too big.
 - every animation the unit needs, each variant composed separately ("recoil_0".."recoil_3") so actions,
   hit reactions and deaths pick a random variant;
 - the AnimationTree, built by finish() after prepare_combat() has registered every clip:
@@ -483,6 +486,8 @@ Scripted self-tests with screenshots (--scenario=):
       enemy moved 26 m in front (aimed in 3rd person, so the cone assist is what finds it), Charge, Return to
       work, then Follow me for three units selected the RTS way. squad_report prints the status line and each
       member's order, position and distance; top_shot takes a picture from 30 m above.
+  basket: sends the settlers to work and takes close-ups of a berry gatherer, a woodcutter and a miner (tool
+      sizes).
   turn_fire: the hero faces away, a dummy 9 m to his side; fire in 3rd person without aiming and print body
       yaw, aim yaw, hold, ready amount and the dummy's HP at 0, 0.1, 0.25 and 0.45 s (turned in 0.25 s, hit).
   audio: records the game's output (AudioEffectRecord on the Master bus) into audio.wav while the hero
@@ -655,4 +660,553 @@ autotest m6
     Town Center through the RTS attack order, then every enemy building and Settler is destroyed to check
     that the collapse and the victory are detected. Other scenarios switch the AI off so they stay
     reproducible.
+
+
+M7: terrain and map
+===================
+scripts/world/world_map.gd (WorldMap)
+    The handmade map, as height functions (our own design, no AoE3 map data): seven Gaussian hills, a
+    plateau in the north-east (88, 52) 7 m high with cliff edges and a ramp from the south-west, and a river
+    across the middle (a polyline from west to east, about z = -45) cut 3.2 m deep with 2.5 m banks (about
+    52 degrees, steeper than the navmesh's 40-degree limit, so AI units can only cross at the fords). Two
+    fords (-22, -40) and (42, -48) are only 1.5 m deep (0.3 m of water) over a 12 m radius, wider than the
+    channel. Both towns, the hero's start and the practice range are flattened (FLAT_ZONES).
+    height(x, z) is used by everything that places things; is_water / is_deep_water (more than 0.7 m of
+    water); forest_weight for the forest floor mask (the four forest rectangles).
+
+scripts/world/field.gd (Field)
+    The 256 m field as a 1 m heightmap: an ArrayMesh with per-vertex normals and a HeightMapShape3D with
+    the same samples (both centered, 257 x 257), walls 12 m high at the edges, the water surface and the
+    navigation region (baked from the heightmap and the building/resource colliders; agent max slope 40).
+    The terrain material (shaders/terrain.gdshader) mixes New England textures: two grasses (ground1/3)
+    blended by value noise so the tiling doesn't show, dirt around the towns and forest floor from a
+    256 x 256 mask image, shoreline near the water level, the riverbed underwater, and the cliff texture
+    projected three ways on slopes steeper than about 45 degrees.
+    The water (shaders/water.gdshader) is one plane over the whole field at the water level, so it only
+    shows where the ground is lower: AoE3's animated lake normals (lake1/lake10000-10009) as a flipbook in a
+    Texture2DArray, a deep blue-green with transparency and a strong highlight.
+
+Height everywhere
+    Units spawn at the ground height (+0.1 m, gravity settles them), buildings and resources stand on it,
+    formation slots, order markers and the build ghost take it, and Placement refuses ground that varies by
+    more than 1.2 m under the footprint or lies near the water. Trees skip water and steep spots.
+    The player-controlled hero stops before deep water (Unit checks 0.8 m ahead); AI units never get there
+    because the banks are off the navmesh.
+
+autotest m7
+    Overview, a ford, the plateau cliffs and the player's town from fixed cameras; then the hero walks
+    across the west ford in 3rd person and his height is printed against the ground's.
+
+
+Original maps (converted campaign scenarios)
+============================================
+scripts/world/map_data.gd (MapData)
+    One converted map: the JSON written by importer/scenario.py or the World Generator plus its binary
+    grid. load_map(id) looks in user://custom_maps/<id>/map.json first, then in the cache's "maps".
+    Coordinates: AoE3 x runs east and z north in a left-handed frame; the game flips z and scales by
+    AOE3_UNIT_SCALE (0.85), with the map centred on the origin (to_world). The grids are x-major:
+    vertex (i, j) is heights[i * (depth + 1) + j], tile (i, j) is tile_texture[i * depth + j].
+    height() samples the vertex grid bilinearly; water_depth() uses the per-vertex water surface where
+    the tile has a water type; near_water() checks the 3x3 tiles around a point.
+    start_spots(): the map's "starts" if it has them (World Generator), else the centroid of each
+    scenario player's objects (players with at least three objects).
+    yaw_of(): AoE3 objects store their local +z axis as "facing"; ObjectVisual adds PI inside.
+    custom_maps(): lists the World Generator's maps for the lobby.
+
+scripts/world/world_map.gd (data mode)
+    WorldMap.use(map) switches every height/water query to the loaded map; use(null) goes back to the
+    handmade Twin Fords. size() and half_extents() replace the old fixed FIELD_SIZE.
+
+scripts/world/field.gd (map mode)
+    The field is still sampled on a 1 m grid from WorldMap.height (so collision, navmesh and the
+    terrain mesh do not care where the heights come from), but its size follows the map and can be
+    non-square. A loaded map gets shaders/terrain_tiles.gdshader: the map's textures in a
+    Texture2DArray (all resized to 512 px, "blackmap" drawn black) and an R8 image with one layer
+    index per tile. The water is a mesh over the wet tiles at their own surface height, tinted with the
+    scenario's water colour, plus a flat one-tile margin at the neighbouring water height so the shore
+    line follows the terrain instead of the tile steps.
+
+shaders/terrain_tiles.gdshader
+    Blends the four tiles around each pixel with noise-jittered weights (AoE3-like soft tile edges) and
+    projects the textures three ways on steep slopes.
+
+main.gd (match startup)
+    MatchSetup decides the players; --map=<id> on the command line overrides the map. Start spots:
+    the handmade map's two prepared towns, then the map's own spots moved to flat open ground, then a
+    ring search for the rest. Towns on generated spots face the map centre and only get berries, a gold
+    mine or a forest (of the map's most common tree) when none are near. Scenario objects owned by
+    Mother Nature are placed: anything with an initialresource becomes a ResourceSite, the rest is
+    decoration (with a collider when its obstruction radius is 0.8 m or more); nothing is placed within
+    14 m of a start. Every bot player gets its own EnemyAI. The practice range (dummies and three
+    loose enemy musketeers) only exists on the handmade map with the default two players.
+
+Teams
+    GameConfig.is_enemy(a, b) replaces "different player" everywhere: player 0 is nature, team 0 plays
+    alone, otherwise players on the same team are allies. player_color() reads the lobby colours.
+
+unit_visual.gd apply_team_color
+    Nature objects (player 0) whose texture lives under art/terrain and is flagged "player_color" get an
+    alpha cut-out instead of team colour: underbrush and plant cards use the alpha that way.
+
+autotest map
+    Loads a map (--map=<id>), prints size, load time, starts, navmesh and object counts and takes an
+    overview, the home town, a low view, the water and the RTS view.
+
+
+Menus, lobby and options
+========================
+scenes/menu.tscn, scripts/ui/main_menu.gd
+    The main scene. Background: the original loading-screen painting (art/ui/load_screen, a 4 x 3 tile
+    mosaic) with a slow zoom; the left frame is the original pregame menu frame with its logo part cut
+    off and the 3rdAge title drawn above it; the red exit button is the original one. Buttons: Single
+    Player, LAN Game, Options, Help, Credits (the Microsoft notice lives there), Exit Game.
+    --autotest or --skip-menu go straight to the game; --menu-shots=<dir> takes screenshots.
+
+scripts/ui/skirmish_lobby.gd (SkirmishLobby)
+    Eight slots: you in slot 1, the others Open, Closed or Bot, each with nation, colour and team
+    ("-" is no team). Maps: Twin Fords, the converted campaign maps grouped by campaign (cinematics and
+    maps smaller than 48 tiles are left out, sub-scenarios are named after their parent) and custom
+    maps. The LAN box hosts the lobby and lists other LAN lobbies; Join takes a listed game or an IP.
+
+scripts/core/match_setup.gd (MatchSetup autoload)
+    The lobby state: map id, slots, LAN flag, game seed. Player number = slot index + 1. apply() pushes
+    teams and colours into GameConfig before the match starts.
+
+scripts/net/lan.gd (Lan autoload)
+    ENet on port 27460, discovery by UDP broadcast on 27461 every second to 255.255.255.255 and to the
+    /24 and /8 broadcast address of every local IPv4 address, so it also reaches Radmin VPN (26.x) and
+    Hamachi (25.x) networks. The host owns the lobby: clients ask for a slot, may change only their
+    own nation, colour and team, and receive the whole lobby after every change. Chat lines go to
+    everyone. Starting a match with remote humans is refused until synchronized multiplayer (M8)
+    exists.
+
+scripts/core/settings.gd (Settings autoload), scripts/ui/options_menu.gd
+    user://settings.cfg: volumes for master, music, effects and voices (the Music player is moved to
+    its own bus), fullscreen, vsync, MSAA, mouse sensitivity, player name, FPS display.
+
+scripts/ui/ui_art.gd (UiArt)
+    Loads converted UI textures and the install's fonts from the cache and builds the shared theme
+    (red 256x32 buttons, dropdown pieces, gold text with outlines). Falls back to flat styles.
+
+scripts/ui/game_menu.gd (GameMenu)
+    F10 or the Menu button: pauses the tree; Return to Game, Options, Quit to Main Menu, Exit Game.
+
+
+In-game console
+===============
+scripts/view/console.gd (Console)
+    The original bottom console (art/ui/ingame/ingame/ingame_main, 1024 x 256) drawn at 30 % of the
+    screen height (0.7 to 1.35 scale), shown in the RTS view. Positions are in texture pixels: the
+    minimap in the black square, three plates (population, idle settlers - click cycles through them,
+    game clock), the 6 x 3 command grid (train buttons with the unit icons for a selected building,
+    build buttons for selected settlers, a Cancel button while training), the food/wood/coin box and
+    the selection panel on the right (portrait, name, health, status, group icons). The rope bar on
+    top shows the age and the map. Only the console body (below y 50) catches the mouse.
+
+scripts/view/minimap.gd (Minimap)
+    A 160 x 160 terrain image made once from the tile textures' average colours (or the handmade map's
+    forests), shaded by height, water in blue; redrawn five times a second with resources, buildings,
+    units, the hero and the RTS view rectangle. Clicking or dragging moves the RTS camera.
+
+hud.gd
+    In the hero views the console is hidden and a small bar on top shows resources with the original
+    icons; the help line is shorter (the full controls are under Help in the main menu).
+
+
+Ages and the build menu
+=======================
+core/economy.gd (ages)
+    Every player starts in the Discovery Age (0). Advancing costs what the politician techs cost in the
+    install's techtree (Colonial 800 food, Fortress 1200 food + 1000 coin, Industrial 2000 food + 1200
+    coin, Imperial 4000 food + 4000 coin) and takes their research time (90, 110, 90, 90 s, game time).
+    It runs as a timer per player (it does not block the Town Center) and emits age_started /
+    age_reached. required_age() reads a proto's AllowedAge; age_problem() is "" or "needs the X Age".
+    buildings_for(player) is the player's nation's building list from the manifest's "civs" (made by
+    importer/civs.py from the Age0<Civ> tech), without walls, trading posts, docks, field hospitals and
+    livestock pens (not playable yet); house_for() is the nation's age-0 house (Manor, House, HouseMed,
+    HouseEast).
+
+ui/build_menu.gd (BuildMenu)
+    B in any view: a grid of the nation's buildings with the original icons, names and costs. Buildings
+    of a later age are darkened with the age's numeral; unaffordable costs are red. Choosing one starts
+    the placement ghost. In the hero views the mouse is freed and hero input is locked while it is open.
+
+view/console.gd
+    The Town Center's grid ends with an "Advance" cell (age icon, cost and time in the tooltip, progress
+    while advancing); trains and builds of a later age are darkened with their numeral. The rope bar
+    shows the age or the advance progress.
+
+sim/building.gd train()
+    Refuses units of a later age (Musketeers need the Colonial Age, as in AoE3).
+
+sim/field_site.gd (FieldSite), Mill and Plantation
+    A finished building whose proto has an initialresource and the Resource unit type (Mill: food,
+    Plantation: coin) gets an endless FieldSite child: settlers right-clicked on it gather there with
+    their gather rate for that building (Mill 0.67/s, Plantation 0.5/s) and the GatherFarm animation.
+
+sim/enemy_ai.gd (ages)
+    Builds its nation's house, a Mill once it has 450 wood or its food runs low, keeps up to 12 settlers,
+    then saves (80 % on food, moving one gatherer per think step from a surplus resource) and advances
+    to the Colonial Age; only then does it build Barracks and train Musketeers.
+
+First-person weapon
+    DirectController.weapon_raised() (aiming or just fired) drives the ready pose; face_aim (first
+    person) only turns the body with the camera, so the musket stays in its idle position until the
+    right mouse button is held.
+
+
+HUD look and controls
+=====================
+hud.gd
+    Every remaining text sits in the game's own framed bar (art/ui/ingame/ingame/mission_objectives as
+    a 9-patch): notices, the placing hint, the music toast and the FPS readout (only when Show FPS is
+    on). The hero views have a hero card bottom left: portrait, name, health bar, weapon line, squad
+    line. The controls text is gone from the screen.
+
+core/settings.gd (keys), ui/options_menu.gd
+    Options has General and Controls tabs. Controls lists every keyboard action with two keys; click a
+    key, press the new one (Backspace clears it, Esc cancels). Bindings are stored in the [keys] section
+    of user://settings.cfg and applied to the InputMap at start; Defaults on the Controls tab restores
+    GameConfig.INPUT_KEYS. Mouse buttons are listed but fixed. F10 is now the rebindable "game_menu".
+
+
+M8: multiplayer
+===============
+net/lan.gd (lobby) and net/net.gd (match)
+    The LAN lobby (ENet, port 27460, discovery on 27461) decides the slots. When the host presses Start
+    with remote players, Lan._begin goes to every peer with the lobby and a shared seed; each peer sets
+    Net's role (HOST or CLIENT) and loads the match. Connections get long ENet timeouts (20-60 s) so
+    loading a map does not drop them.
+    The host runs the whole simulation. Every unit, building and resource gets a net id (Net.register).
+    The client builds only the terrain, water and decorations (deterministic from the map file and the
+    seed, with navigation baking off), says it is loaded, and receives the host's spawn list, which it
+    turns into puppets a dozen per frame (its own hero first).
+    Snapshots (20 per second, unreliable ordered, channel 1): per unit id, position, yaw, speed, HP, life
+    state, work animation, weapon, hero aim yaw/pitch, weapon raised, current order kind (14 floats);
+    every 4th snapshot also building HP/progress/training queue, every player's stock and age state.
+    Events (reliable): attack and reload animations, shots (direction, end, hit), sword strikes, hits,
+    deaths, knock-outs, recovery, cancelled upper-body actions, Town Center shots, destroyed buildings,
+    spawns and despawns. Notices for a remote player (attack waves, buildings under attack, refused
+    orders) go to that player only.
+    The client's own hero keeps a local DirectController for look and aim (so the camera and weapon
+    respond at once); its movement, run, aim, attack, aim point, weapon and the building under the
+    crosshair go to the host 30 times a second (unreliable ordered, channel 2), where the hero's
+    DirectController runs with remote = true on those values. Tab tells the host to switch that hero
+    between its direct and AI controller.
+    Orders: the client's own units carry a RemoteController (an AIController that only records): every
+    change to its queue is sent as the whole queue (targets as net ids) and replaces the host's queue;
+    current() reports the host's order kind, so idle counts and squad status stay right. Placing a
+    building, training, cancelling and advancing an age are requests the host checks (cost, age,
+    placement, ownership) and carries out.
+    Each peer checks victory and defeat itself from the replicated state. If the host leaves, the client
+    returns to the main menu after a notice. The game menu does not pause online games.
+
+sim/unit.gd, sim/building.gd (puppets)
+    puppet = true: no AI, physics or combat; the node eases toward the snapshot position and yaw, plays
+    locomotion and work animations from it, applies life changes (emitting knocked_out / revived for the
+    session) and replays the host's visual events. Puppet buildings follow HP and construction progress
+    (stage models swap as on the host) and forward train / cancel to the host.
+
+dev/net_test.gd
+    --net-test=host|client --out=<dir> from the main menu: the host opens the lobby, waits for a player,
+    starts; the client joins 127.0.0.1, runs its hero forward for 3 s, orders its musketeers in RTS view,
+    and both print positions and take screenshots.
+
+
+Sky, weather, fog of war, chat and cheats
+=========================================
+world/sky_cycle.gd (SkyCycle), shaders/sky.gdshader
+    A day of 24 minutes by default (Options: Day and night, Day length, Weather). The sun rises at 6:00 and
+    sets at 19:00; a moon light (no shadows) takes over at night. The sky shader draws the gradient, the
+    sun and moon discs, stars at night and fbm clouds whose coverage and darkness follow the weather.
+    Stars: the sky above the horizon is split into cells; about one cell in 77 holds a star at a random
+    spot inside it, drawn as a soft dot one to one and a half pixels wide (sized with fwidth, so the same
+    on any resolution), with its own brightness and a slow twinkle. hash_stable is a sine-free hash: the
+    sin() hash gave correlated values for neighbouring cells on GPUs, which drew stars in pairs.
+    Light colour and energy, ambient light, sky and fog colours blend between day, dusk and night. Every
+    match, on every map, starts with a random weather drawn from the match seed, and the weather changes
+    every 150-330 s: clear, cloudy, rain (snow on maps whose tiles are mostly snow or ice) with GPU
+    particles following the camera, or fog. The host sends hour and weather to clients.
+
+world/fog_of_war.gd (FogOfWar)
+    A 2 m grid: cells seen now (within the line of sight of your and your allies' units and buildings;
+    Town Centers 30 m, other buildings 18 m plus their size) and cells ever seen. Terrain and water
+    shaders darken explored cells and blacken unexplored ones; out of sight enemy units are hidden,
+    enemy buildings, resources and decorations stay hidden until explored; the minimap gets the same
+    shroud. Applies in every view; the lobby's Fog of war box switches it off for the match.
+
+ui/chat_box.gd (ChatBox), sim/cheats.gd (Cheats)
+    Enter opens a chat line. Online, lines go to everyone; typed cheats (when the lobby allows them) do
+    what they do in AoE3: "medium rare please" +10000 food, "<insert cheesy line about wood>" +10000
+    wood, "nova & orion" +10000 coin, "give me liberty or give me coin" +1000 coin, "speed always wins"
+    builds, trains and advances 100x faster (again to switch off), "x marks the spot" reveals the map,
+    "this is too hard" destroys every enemy. Clients send cheats to the host.
+
+Torch
+    Hold T (rebindable) to throw torches at the enemy building under the crosshair when it is in reach;
+    the left mouse button always uses the current weapon. A hint shows when a building is in reach.
+
+Resources on open ground
+    Generated mines, berry bushes and forests look for the flattest open ground near their intended spot;
+    resources wider than 1.2 m are lowered to the lowest ground under them.
+
+Voices
+    Units without their own voice types (Settlers) get the convention-named sets
+    (<Nation>Settler<Male|Female><Type>); female villagers use the female set. Orders speak their own
+    line: Select, Acknowledge (move), Attack, Build, Farm, GatherWood, GatherCoin, GatherFruit, GatherMeat.
+
+Vegetation transparency
+    Any texture under art/terrain whose alpha has more than a tenth transparent pixels is drawn as a
+    cut-out, whatever its DDT header says (the snowy New England tree texture is flagged "no alpha").
+
+
+M9: nations' units and real damage
+==================================
+Economy.trainable_for / villager_for
+    A building trains what its proto's train list and the player's nation share (the nation list comes
+    from the manifest's "civs"), only units the cache has, never the Explorer. The villager is the
+    nation's Coureur or Settler (Settler when the Coureur is not converted yet); Town Centers always
+    train it.
+
+sim/attack.gd, sim/combat.gd (damage)
+    Damage, damage type, range and rate come from the proto's ProtoAction; DamageBonus entries are kept
+    per unit type and multiply the damage against units of that type (Pikemen x4 against cavalry,
+    Musketeers x3 against cavalry with the bayonet...). Armor (resistance per damage type) was already
+    applied in Unit.take_damage.
+
+sim/enemy_ai.gd (armies)
+    Builds a Stable and an Artillery Foundry when its nation has them, the age allows and it has 400 wood,
+    and trains whatever its military buildings offer and it can afford, in turn.
+
+autotest units
+    Lines up one of every converted nation unit and runs Pikemen against Cuirassiers, printing the hits.
+
+
+Naval units and ships
+=====================
+sim/naval.gd (Naval)
+    The broadside rule. RangedAttack and BroadsideAttack are side guns: a ship fires them only at a target
+    abeam, within 38 degrees of either side (90 degrees off the bow), so it turns its side first.
+    LongRangeAttack and MortarAttack (Monitor, mortar ships) fire in any direction. choose_attack picks
+    the attack that reaches; volley spreads five guns along the side; pick_target finds the enemy nearest
+    the aim point on the side that faces it. The broadside ability hits three times as hard and then waits
+    30 s.
+
+world/water_grid.gd (WaterGrid)
+    A 2 m A* grid of water at least 1 m deep, built for each map. Water bodies get region labels (a flood
+    fill at build time), so connected(a, b) says in O(1) whether a ship can sail from a to b; a ship asked
+    to reach another lake gets no direction instead of grinding into the shore. direction() caches a path
+    per ship. detour(ship, blockers) replans that path with the blocking ships' hulls (widened by the
+    ship's own half width) closed for that one search, keeping the cells right around the ship open.
+
+sim/unit.gd (ship movement)
+    Ships never use the navigation mesh: _naval_move turns at the proto's turn rate, speeds up and slows
+    down (2.5 m/s per second), only moves forward or slowly backward, and stops at the shore (the bow must
+    stay on navigable water). Ships sit on the water surface. A ship's hull is a capsule along its keel
+    measured from its model (length from the model, width 42% of the model's width so yards and rigging
+    don't count). _resolve_hulls keeps hulls apart: a move that would push deeper into another ship slides
+    along that hull instead, or stops; overlapping ships drift apart at 3 m/s. A blocked AI ship replans
+    around the blocker (at most once a second); when no way around exists and the blocker is an idle ship
+    of the same player, the blocker sails out of the way, as idle units make way in AoE3. The player's own
+    helm is never steered for them.
+
+sim/controllers/ship_helm.gd (ShipHelm), view/player_session.gd (boarding)
+    G next to one of your ships boards it: the Explorer is hidden aboard and the camera follows the ship.
+    W/S set the throttle, A/D turn, the left mouse button fires the guns on the side you look at, R fires a
+    broadside, G goes ashore at the nearest flat land within 18 m. If the ship sinks, the Explorer is put
+    ashore. RTS view is locked while aboard.
+
+sim/controllers/ai_controller.gd (gathering)
+    A unit only takes a resource it can gather (its proto has a gather rate for it) and, for ships, only one
+    in the same water body. Fishing boats therefore pick fish they can reach and never berry bushes.
+    is_idle(): no orders, or holding with no enemy in sight.
+
+Docks and ship training
+    Docks go on the shore (Placement.is_water_building). Ships trained at a Dock appear on the nearest
+    water cell next to it.
+
+sim/naval_ai.gd (NavalAI)
+    The bots' navy, run by EnemyAI every second.
+    Dock: once a bot has 7 settlers, 200 wood and its nation has a Dock, it looks for a shore spot within
+    110 m of its Town Center, next to the nearest fish (or the nearest open water). The body of water must
+    be worth it: at least 120 cells, and 3 fish nearby unless it is a sea (1200 cells, 4800 m2). It takes
+    the spot closest to home, faces the Dock to the water, and settlers build it like any building. With
+    no spot it tries again a minute later.
+    Training: fishing boats up to 3 / 5 / 6 by age while the Dock's water has fish; warships (from the
+    Dock's own list, never the fishing boat, Galleons only when nothing else is affordable) up to
+    0 / 3 / 4 / 5 / 6 by age on seas only, keeping 150 wood for the land economy. Once it has 3 boats it
+    alternates boat and warship.
+    Boats: idle fishing boats fish the nearest fish in their water.
+    Fleet: enemy ships within 60 m of the Dock or a fishing boat are attacked at once; with 3 warships
+    the fleet also hunts any enemy ship in its water; during a land attack it shells enemy buildings
+    within reach of the shore (80% of the fleet's longest range). Otherwise it waits 14 m out from the
+    Dock. Boats are unarmed gatherers; the fleet is every armed ship, Caravels included (they can fish
+    too).
+
+sim/enemy_ai.gd (navy)
+    settlers() and army() leave ships out; the Dock is never used for land training. note() and nearest()
+    are public so NavalAI can log and pick targets.
+
+Armed ships
+    Ships with guns are aggressive (they engage enemies in sight when idle) even when their proto lets
+    them gather, as the Caravel's does.
+
+world/water_grid.gd (region_size)
+    region_size(label) gives a water body's cell count (2 m cells).
+
+autotest ai_navy
+    Gives the bot resources and the Colonial Age at 10x speed on New England, reports its Dock, boats and
+    fleet, sails a Caravel into its water (sunk in 15 s by 2 Caravels), lets its fleet hunt a fishing
+    boat 96 m away, then sets it attacking a Dock on the far shore.
+
+view/ship_visual.gd (ShipVisual)
+    A procedural hull, masts and sails for ships whose model is not converted yet. It bobs on the water and
+    sinks when the ship dies.
+
+
+Smaller fixes
+=============
+Cave tops
+    The cave_top terrain texture is a black placeholder in the files; field.gd paints those tiles as dark
+    cave rock, and the minimap uses the same colour, so raised plateaus no longer look unexplored.
+
+Sound filter
+    Sfx players turn off Godot's distance low-pass filter (cutoff 20500 Hz, 0 dB), which muffled every 3D
+    sound; music and voices were never affected.
+
+Selection ring
+    The Explorer's selection ring shows only in RTS view (UnitVisual.set_ring_hidden follows the camera mode).
+
+Placing buildings
+    The left click that places a building does not fire the musket: DirectController holds fire until the
+    mouse button is released.
+
+Menu button (view/hud.gd, UiArt.cropped)
+    The in-game Menu button art is 128x32 with its drawing in the top-left 106x26; UiArt.cropped trims
+    the transparent margin so the frame and the "Menu" label line up. The label uses the title font in
+    dark ink, as on the parchment buttons of the original.
+
+
+Animations, artillery and AoE3 effects
+======================================
+view/object_visual.gd (building animations)
+    Buildings (ObjectVisual.animate, set by Building) play the Idle clip of their current submodel in a loop
+    on an AnimationPlayer under the model, started at a random point so neighbours don't move in step.
+    The composed clip is cached per unit and model file, and clips that move nothing are dropped. In the
+    original data only the Mill's Idle moves (the windmill blades and cogs); every other building's Idle
+    is a still model. Ghosts, resources and decorations never animate.
+    active_scope() returns the submodel (or the whole manifest) whose body is shown now.
+
+view/unit_visual.gd (build_animation)
+    The clip composition (layers onto the model's skeleton) is a static function so ObjectVisual can use
+    it as well.
+
+Ship animations (sim/unit.gd _naval_move)
+    Ships report their speed to the visual, so they blend from Idle into Walk while sailing (the warships'
+    sails billow only in Walk; their Idle is still) and play GatherFish while fishing. Fish map to
+    GatherFish (GameConfig.GATHER_ANIMS / WORK_ANIMS).
+
+Artillery (sim/unit.gd, sim/combat.gd, sim/attack.gd)
+    Units of type AbstractArtillery fire their CannonAttack as a shell, not a musket ray: the ball flies
+    on an arc (a high slow arc for MortarShell, none for the Organ Gun's InvisibleProjectile) and on
+    impact damages every enemy within the attack's damage area (proto damagearea, scaled), with the outer
+    ring from the tactics (outerdamageareadistance, outerdamageareafactor), and any enemy building at the
+    impact point, using the attack's Building bonus (Falconet x2, Organ Gun x0.75). The cannon attack is
+    also the gun's siege attack, so bombarding a building works from range. A gun unlimbers before it fires
+    (Unlimber clip, then Bombard_ranged_idle as its idle) and limbers before it moves (Limber clip), as in
+    AoE3. Clients get the shell and the limber state as events.
+    Attack.area / outer_distance / outer_factor / projectile / impact hold the extra data.
+
+view/aoe_particles.gd (AoeParticles), shaders none
+    Plays AoE3's own particle effects from effects/effects.json (see importer/docstrings.txt):
+    play_set (a particle set, each emitter at its bone when a bone lookup is given), play_impact (an impact
+    effect: picks the surface's weighted entry, plays its sets and secondary sets and its sound sets),
+    play_attachment (a particle file named by an animation attachment) and play_anim_attachments (all
+    particle attachments of one animation, used for deaths).
+    Each emitter becomes a GPUParticles3D, built once and duplicated per use: particle count from the
+    emission rate and time (capped at maxparticles), one-shot bursts spread over the emission time,
+    loops for looping emitters, box or sphere emission from the shape radii and centre height, an upward
+    cone from the off-axis angles, velocity, gravity, spin, random orientation, size from the scale and its
+    stage curve, colour and opacity from the colour and opacity stages over each particle's life, speed
+    stages as damping, sprite-sheet frames, additive blending for materialtype 1, camera-facing quads or
+    flat quads for appearance type 2 (craters, shockwaves, tumbling clods), velocity-aligned for
+    orientbymotion. Lengths scale by 0.85 like the rest of the world. Templates are freed when the game
+    closes (AssetCache._exit_tree).
+    Where they play: cannon impacts (the attack's impact effect, by surface: wood on buildings, water,
+    grass), musket shots (musketshot set at the muzzle, gun impact by surface), Particles tags on
+    animations (the Falconet's smallcannonmuzzle at the moment it fires), unit deaths (a sinking ship's
+    steam and foam) and building collapses (the Death animation's smoke attachments). Without effects in
+    the cache the old procedural puffs (Effects) are used.
+
+autotest anims / artillery
+    anims places one of each building and reports which animate, then sails a Caravel and fishes.
+    artillery lines up the five guns, checks their attacks and clips, bombards a Barracks (screenshots of
+    the impacts) and moves them.
+
+Building damage, fire and collapse (view/object_visual.gd, sim/building.gd)
+    set_health(fraction) feeds the Destruction selector (health in percent), so a finished building shows
+    its damaged model below 99% health, as the data's p1 / p99 thresholds say. Fires burn at the damaged
+    model's boneimpact bones once health is under 75%: one per bone in proportion to the damage (all of
+    them near 0), each an AoE3 flame plus white smoke from effects/fire/fire.xml, looping on a
+    BoneAttachment3D until the model changes. Building.take_damage and the client's apply_state call it.
+    play_collapse() swaps in the Death animation's own model (anim_models, the debris model) and plays the
+    death clip on it once; the collapse smoke attachments play as before. The rubble stays two seconds,
+    then sinks to 40% of the building's height and the building is freed. Without a debris model the old
+    sink is used.
+    death_model(source, scope, anim, selectors, random) builds that model and its clip; UnitVisual uses it
+    as well, so ships with a wreck model (the Caravel) break apart and sink instead of playing the death
+    clip on the intact hull.
+
+autotest collapse
+    Damages an enemy Barracks to 80%, 50% and 15% (damaged model, 0, 2 and 4 fires), destroys it
+    (screenshots while it falls and of the rubble) and sinks a Caravel (wreck model).
+
+Units on fire (view/unit_visual.gd)
+    Unit attachments now carry their particle effects: every ParticleSystem asset of an attachment, and of
+    its nested attachments, loops on the attachment's holder (nested ones on the bone their own animation
+    names, such as the flame at the tip of the torch). They show and hide with the attachment, so the
+    torch burns while a unit torches a building (Explorer, Musketeer, Coureur: fire_torch_b), Longbowmen and
+    Crossbowmen raze with flaming arrows, Grenadiers' fuses smoke, the Organ Gun's gunner holds a burning
+    torch and the guns leave battlefield smoke when they fire.
+    set_health(fraction) burns ships: below 75% health fires (an AoE3 flame plus white smoke, as on
+    buildings) light at the impact bones of the ship's damaged model (Caravel 5, Frigate 7), more as the
+    ship sinks lower; the points are read once per unit from the damaged model's rest pose and placed on
+    the intact model. Unit.take_damage and the client's apply_state call it for ships.
+    AoeParticles.attach_file_loop(parent, file) loops the set an attachment's particle file maps to.
+
+importer/effects.py _walk_attachment
+    Particle files are collected from nested attachments too (the torch's flame lives in a nested "fire"
+    attachment of art/effects/projectiles/torch.xml).
+
+autotest unit_fire
+    A Musketeer torches a Barracks (counts the visible flame emitters, close-up of the torch) and a Caravel is
+    damaged to 50% and 15% (fires at its impact points, screenshots).
+
+See-through parts (shaders/team_color_cutout.gdshader, UnitVisual.apply_team_color, AssetCache._is_cutout)
+    Materials the importer marked aoe3_alphatest are drawn two-sided with the texels below 0.024 alpha
+    discarded; team colour still tints the low but non-zero alpha areas (hull stripes). Ropes, rigging,
+    scaffolding on foundations and holes in damaged models no longer show their texture's background or
+    a team-coloured fill. Non-team textures with the flag become alpha-scissor cut-outs.
+
+autotest alpha_check
+    Foundations at 15%, 45% and 75% and a Caravel, Frigate and Galleon side by side, for a look at the
+    scaffolding and the rigging.
+
+Main menu title (ui/main_menu.gd)
+    The menu shows GAME_TITLE "Third Age" with the tagline "Your Empire awaits..." under it in the title
+    font; TITLE_WIDEN makes room for the longer title around the same centre. The notice in the bottom-right
+    corner (3rdAge, version, not affiliated with Microsoft) stays.
+
+Battle music (view/battle_music.gd BattleMusic, core/music.gd switch_category)
+    A monitor added to every match (not to autotests) watches hit points twice a second, which works for
+    the host and for clients alike since hit points are synced. Fighting means: something of yours lost
+    hit points (your Town Center under attack included), or an enemy unit or building lost hit points
+    within 45 m of something of yours (you are attacking). Training dummies and animals never count. The
+    music then fades over two seconds into the battle tracks, and back to the gameplay tracks after 25
+    calm seconds, but not before 40 seconds of battle music. Music.switch_category fades the current track
+    out before the new category starts.
+
+autotest music_check / organ_fx
+    music_check hits the Town Center and expects the battle category; organ_fx takes close-ups of the
+    Organ Gun firing its own muzzle effects.
 

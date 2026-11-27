@@ -11,6 +11,11 @@ var unit: Unit = null
 var ranged: Attack = null
 var melee: Attack = null
 var siege: Attack = null
+var long_range: Attack = null
+var mortar: Attack = null
+var broadside: Attack = null
+var naval_choice: Attack = null
+var broadside_cooldown := 0.0
 var use_ranged := true
 var cooldown := 0.0
 var melee_cooldown := 0.0
@@ -23,6 +28,17 @@ var _target: Unit = null
 var _building: Building = null
 var _spread := 0.0
 var _random := RandomNumberGenerator.new()
+var artillery := false
+const CANNON_MUZZLE_HEIGHT := 1.1
+const CANNON_MUZZLE_FORWARD := 1.6
+const CANNON_SPEED := 45.0
+const MORTAR_SPEED := 18.0
+const CANNON_ARC := 0.08
+const MORTAR_ARC := 0.45
+const CANNON_SCATTER := 0.6
+const INVISIBLE_FLIGHT := 0.05
+const MIN_FLIGHT := 0.2
+const MAX_FLIGHT := 3.5
 
 
 func setup(owner_unit: Unit, manifest: Dictionary) -> void:
@@ -30,8 +46,44 @@ func setup(owner_unit: Unit, manifest: Dictionary) -> void:
 	ranged = Attack.from_manifest(manifest, true)
 	melee = Attack.from_manifest(manifest, false)
 	siege = Attack.named(manifest, "BuildingAttack")
+	if owner_unit.naval:
+		ranged = _naval_attack(manifest, "RangedAttack")
+		long_range = _naval_attack(manifest, "LongRangeAttack")
+		mortar = _naval_attack(manifest, "MortarAttack")
+		broadside = _naval_attack(manifest, "BroadsideAttack")
+		melee = null
+		siege = null
+		naval_choice = ranged if ranged else long_range
+	artillery = owner_unit.artillery and ranged != null
+	if artillery:
+		siege = ranged
+		melee = null
 	use_ranged = ranged != null
 	_random.seed = hash(owner_unit.name)
+
+
+func _naval_attack(manifest: Dictionary, action_name: String) -> Attack:
+	var attack := Attack.named(manifest, action_name)
+	if attack == null:
+		for action: Variant in _as_list(manifest.get("proto", {}).get("protoaction", [])):
+			if action is Dictionary and str(action.get("name", "")) == action_name:
+				attack = Attack.new()
+				attack.damage = float(action.get("damage", 0.0))
+				attack.damage_type = str(action.get("damagetype", "Siege"))
+				attack.reach = float(action.get("maxrange", 20.0)) * GameConfig.AOE3_UNIT_SCALE
+				attack.rate = maxf(float(action.get("rof", 2.0)), 0.5)
+				break
+	if attack:
+		attack.name = action_name
+		attack.ranged = true
+		attack.rate = maxf(attack.rate, 0.5)
+		if attack.reach < 2.0:
+			attack.reach = 20.0 * GameConfig.AOE3_UNIT_SCALE
+	return attack
+
+
+static func _as_list(value: Variant) -> Array:
+	return value if value is Array else [value]
 
 
 func current() -> Attack:
@@ -70,8 +122,10 @@ func start(attack: Attack, aim_point: Vector3, target: Unit, spread_degrees: flo
 	else:
 		melee_cooldown = maxf(attack.rate, delay + RELOAD_GAP)
 	busy = delay + 0.15
+	var upper := attack.ranged and unit.horizontal_speed() > 0.3
 	if unit.visual:
-		unit.visual.play_action(attack.anim, attack.ranged and unit.horizontal_speed() > 0.3, -1.0, lead)
+		unit.visual.play_action(attack.anim, upper, -1.0, lead)
+	Net.unit_event(unit, "action", [attack.anim, upper, -1.0, lead])
 	return true
 
 
@@ -82,6 +136,7 @@ func retarget(aim_point: Vector3) -> void:
 
 func tick(delta: float) -> void:
 	cooldown = maxf(0.0, cooldown - delta)
+	broadside_cooldown = maxf(0.0, broadside_cooldown - delta)
 	melee_cooldown = maxf(0.0, melee_cooldown - delta)
 	busy = maxf(0.0, busy - delta)
 	if _pending >= 0.0:
@@ -98,6 +153,16 @@ func cancel() -> void:
 func _resolve() -> void:
 	if not unit.is_alive() or _attack == null:
 		return
+	if unit.naval:
+		_naval_fire()
+		return
+	if artillery and _attack == ranged:
+		_fire_cannon()
+		if _attack.reload_anim != "" and unit.visual and cooldown > RELOAD_GAP:
+			reload_total = cooldown
+			unit.visual.play_action(_attack.reload_anim, false, cooldown)
+			Net.unit_event(unit, "action", [_attack.reload_anim, false, cooldown, 0.0])
+		return
 	if _attack == siege:
 		_raze()
 	elif _attack.ranged:
@@ -105,6 +170,7 @@ func _resolve() -> void:
 		if _attack.reload_anim != "" and unit.visual and cooldown > RELOAD_GAP:
 			reload_total = cooldown
 			unit.visual.play_action(_attack.reload_anim, true, cooldown)
+			Net.unit_event(unit, "action", [_attack.reload_anim, true, cooldown, 0.0])
 	else:
 		_strike()
 
@@ -132,12 +198,127 @@ func _fire() -> void:
 	if not hit.is_empty():
 		end = hit["position"]
 		victim = hit["collider"] as Unit
-	if victim and victim.player != unit.player and victim.is_targetable():
-		var amount := _attack.damage * falloff(origin.distance_to(end), ranged.reach)
+	if victim and GameConfig.is_enemy(unit.player, victim.player) and victim.is_targetable():
+		var amount := _attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier(_attack, victim)
 		victim.take_damage(amount, _attack.damage_type, unit)
 		hit_landed.emit(victim, amount)
 	if unit.visual:
 		unit.visual.show_shot(direction, end, victim != null)
+	Net.unit_event(unit, "shot", [direction, end, victim != null])
+
+
+func _fire_cannon() -> void:
+	var forward := -unit.global_basis.z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var origin := unit.global_position + Vector3.UP * CANNON_MUZZLE_HEIGHT + forward * CANNON_MUZZLE_FORWARD
+	var point := _aim_point
+	var building: Building = _building if is_instance_valid(_building) and _building.is_targetable() else null
+	if building:
+		var toward := unit.global_position - building.global_position
+		toward.y = 0.0
+		point = building.global_position + (toward.normalized() * building.radius * 0.5 if toward.length() > 0.01 else Vector3.ZERO)
+	elif is_instance_valid(_target):
+		point = _target.global_position
+	var scatter := _attack.area * CANNON_SCATTER * sqrt(_random.randf())
+	point += Vector3.FORWARD.rotated(Vector3.UP, _random.randf() * TAU) * scatter
+	point.y = WorldMap.height(point.x, point.z)
+	var visible := _attack.projectile != "InvisibleProjectile"
+	var mortar := _attack.projectile == "MortarShell"
+	var distance := origin.distance_to(point)
+	var flight := clampf(distance / (MORTAR_SPEED if mortar else CANNON_SPEED), MIN_FLIGHT, MAX_FLIGHT) if visible else INVISIBLE_FLIGHT
+	var arc := distance * (MORTAR_ARC if mortar else CANNON_ARC) if visible else 0.0
+	var scene := unit.get_tree().current_scene
+	if unit.visual == null or not unit.visual.has_particle_tag(_attack.anim):
+		Effects.muzzle(scene, origin, (point - origin).normalized())
+	Effects.cannonball(scene, origin, point, flight, arc, visible)
+	var surface := impact_surface(point, building)
+	var impact := _attack.impact if _attack.impact != "" else ("mortar" if mortar else "cannon")
+	Net.unit_event(unit, "cannon", [origin, point, flight, arc, visible, impact, surface])
+	var attack := _attack
+	var shooter := unit.player
+	unit.get_tree().create_timer(flight, false).timeout.connect(func() -> void: _cannon_impact(point, attack, building, shooter, scene))
+
+
+func _cannon_impact(point: Vector3, attack: Attack, aimed: Building, shooter: int, scene: Node) -> void:
+	if not is_instance_valid(scene) or not scene.is_inside_tree():
+		return
+	var source: Node = unit if is_instance_valid(unit) else null
+	var impact := attack.impact if attack.impact != "" else ("mortar" if attack.projectile == "MortarShell" else "cannon")
+	if not AoeParticles.play_impact(scene, impact, point, impact_surface(point, aimed if is_instance_valid(aimed) else null)):
+		Effects.blast(scene, point, maxf(attack.area, 1.0))
+	var flat := Vector2(point.x, point.z)
+	var outer := attack.area * (1.0 + attack.outer_distance)
+	for node in scene.get_tree().get_nodes_in_group("units"):
+		var victim := node as Unit
+		if victim == null or not GameConfig.is_enemy(shooter, victim.player) or not victim.is_targetable():
+			continue
+		var gap := flat.distance_to(Vector2(victim.global_position.x, victim.global_position.z))
+		var body := victim.hit_radius()
+		if gap > maxf(outer, attack.area) + body:
+			continue
+		var factor := 1.0 if gap <= attack.area + body else attack.outer_factor
+		var amount := attack.damage * factor * multiplier(attack, victim)
+		if amount <= 0.0:
+			continue
+		victim.take_damage(amount, attack.damage_type, source)
+		hit_landed.emit(victim, amount)
+	for node in scene.get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or not GameConfig.is_enemy(shooter, structure.player) or not structure.is_targetable():
+			continue
+		var edge := flat.distance_to(Vector2(structure.global_position.x, structure.global_position.z)) - structure.radius * GameConfig.SQUARE_CORNER
+		if edge > attack.area and structure != aimed:
+			continue
+		if structure == aimed and edge > attack.area + structure.radius:
+			continue
+		var amount := attack.damage * float(attack.bonus.get("Building", 1.0))
+		structure.take_damage(amount, attack.damage_type, source)
+		hit_landed.emit(null, amount)
+
+
+static func impact_surface(point: Vector3, building: Building) -> String:
+	if building != null:
+		return "wood"
+	if WorldMap.is_water(point.x, point.z):
+		return "terrainwater"
+	return "terraingrass"
+
+
+func fire_broadside(aim_point: Vector3) -> bool:
+	if broadside == null or broadside_cooldown > 0.0 or not unit.is_alive():
+		return false
+	var target := Naval.pick_target(unit, aim_point, broadside, true)
+	broadside_cooldown = Naval.BROADSIDE_COOLDOWN
+	var point := target.global_position if target else aim_point
+	Naval.volley(unit, point, Naval.GUNS_PER_SIDE * 2)
+	if target:
+		_naval_damage(target, broadside.damage * Naval.BROADSIDE_FACTOR, broadside)
+	return true
+
+
+func _naval_fire() -> void:
+	var target: Node3D = _target if is_instance_valid(_target) else (_building if is_instance_valid(_building) else null)
+	if target == null:
+		target = Naval.pick_target(unit, _aim_point, _attack, Naval.is_side_attack(_attack))
+	var point := target.global_position if target else _aim_point
+	if target and Naval.is_side_attack(_attack) and not Naval.abeam(unit, point):
+		return
+	Naval.volley(unit, point, Naval.GUNS_PER_SIDE if Naval.is_side_attack(_attack) else 1)
+	Net.unit_event(unit, "naval_volley", [point, Naval.GUNS_PER_SIDE if Naval.is_side_attack(_attack) else 1])
+	if target and target.global_position.distance_to(unit.global_position) <= _attack.reach * 1.05:
+		_naval_damage(target, _attack.damage, _attack)
+
+
+func _naval_damage(target: Node3D, amount: float, attack: Attack) -> void:
+	if target is Unit:
+		var victim := target as Unit
+		var dealt := amount * multiplier(attack, victim)
+		victim.take_damage(dealt, attack.damage_type, unit)
+		hit_landed.emit(victim, dealt)
+	elif target is Building:
+		(target as Building).take_damage(amount, attack.damage_type, unit)
+		hit_landed.emit(null, amount)
 
 
 func in_raze_reach(building: Building, margin := 0.0) -> bool:
@@ -171,7 +352,7 @@ func _strike() -> void:
 	query.exclude = [unit.get_rid()]
 	for result: Dictionary in unit.get_world_3d().direct_space_state.intersect_shape(query, 16):
 		var other := result["collider"] as Unit
-		if other == null or other.player == unit.player or not other.is_targetable():
+		if other == null or not GameConfig.is_enemy(unit.player, other.player) or not other.is_targetable():
 			continue
 		var offset := other.global_position - unit.global_position
 		offset.y = 0.0
@@ -183,8 +364,20 @@ func _strike() -> void:
 	if best:
 		if unit.visual:
 			unit.visual.show_strike(best.chest_position())
-		best.take_damage(_attack.damage, _attack.damage_type, unit)
-		hit_landed.emit(best, _attack.damage)
+		Net.unit_event(unit, "strike", [best.chest_position()])
+		var amount := _attack.damage * multiplier(_attack, best)
+		best.take_damage(amount, _attack.damage_type, unit)
+		hit_landed.emit(best, amount)
+
+
+static func multiplier(attack: Attack, victim: Unit) -> float:
+	var total := 1.0
+	if attack == null or victim == null:
+		return total
+	for kind: String in attack.bonus:
+		if victim.unit_types.has(kind) or victim.unit_name == kind:
+			total *= float(attack.bonus[kind])
+	return total
 
 
 static func falloff(distance: float, full_range: float) -> float:

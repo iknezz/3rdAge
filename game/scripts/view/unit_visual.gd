@@ -18,6 +18,17 @@ const KNOCKOUT := "Knockout"
 const KNOCKOUT_IDLE := "KnockoutIdle"
 const RECOVER := "Recover"
 const COMBAT_IDLE := "CombatIdle"
+const DEPLOYED_IDLE := "Bombard_ranged_idle"
+const PARTICLE_TAG := "particles"
+const BONE_PREFIXES := ["bip01 ", "bone_", "bone "]
+const FIRE_START := 0.75
+const IMPACT_WORD := "impact"
+const DAMAGED_WORD := "damaged"
+const FLAME_WORD := "/fire_"
+const SMOKE_WORD := "smoke"
+const MUSKET_SET := "musketshot"
+const DEATH_EFFECT_SECONDS := 5.0
+const DEPLOYED_KEY := "deployed_idle"
 const AIM_POSE_RANGED := "ready_ranged"
 const AIM_BLEND_SPEED := 6.0
 const READY_FIRE_DELAY := 0.06
@@ -32,6 +43,7 @@ const LIBRARY := "aoe3"
 const FALLBACK_HEAD_HEIGHT := 1.6
 const HIT_REACTION_COOLDOWN := 0.8
 const TEAM_SHADER := preload("res://shaders/team_color.gdshader")
+const TEAM_CUTOUT_SHADER := preload("res://shaders/team_color_cutout.gdshader")
 
 static var _team_materials: Dictionary = {}
 
@@ -46,7 +58,12 @@ var player := GameConfig.LOCAL_PLAYER
 var _selectors: Dictionary = {}
 var submodel := ""
 var _ring: MeshInstance3D = null
+var ring_hidden := false
+var _ring_wanted := false
 var _library := AnimationLibrary.new()
+var health := 1.0
+var _fires: Array[Node] = []
+static var _impact_cache: Dictionary = {}
 var _root: AnimationNodeBlendTree = null
 var _blend: AnimationNodeBlendSpace1D = null
 var _variants: Dictionary = {}
@@ -200,6 +217,28 @@ func finish(walk_speed: float, run_speed: float) -> void:
 	_refresh_attachments()
 
 
+func prepare_artillery() -> void:
+	for anim_name: String in ["Limber", "Unlimber"]:
+		if manifest.get("anims", {}).has(anim_name):
+			_register(anim_name)
+	var deployed := compose(DEPLOYED_IDLE, true)
+	if deployed:
+		_library.add_animation(DEPLOYED_KEY, deployed)
+
+
+func has_action(anim_name: String) -> bool:
+	return _variants.has(anim_name)
+
+
+func set_deployed(on: bool) -> void:
+	if _blend == null or not _library.has_animation(DEPLOYED_KEY):
+		return
+	for index in _blend.get_blend_point_count():
+		var node := _blend.get_blend_point_node(index) as AnimationNodeAnimation
+		if node and (String(node.animation).ends_with("/idle") or String(node.animation).ends_with("/" + DEPLOYED_KEY)):
+			node.animation = "%s/%s" % [LIBRARY, DEPLOYED_KEY if on else "idle"]
+
+
 func set_work(anim_name: String) -> void:
 	if anim_name == _work_anim:
 		return
@@ -243,6 +282,10 @@ static func find_bone(target: Skeleton3D, bone_name: String) -> int:
 	for bone in target.get_bone_count():
 		if target.get_bone_name(bone).to_lower() == wanted:
 			return bone
+	for prefix: String in BONE_PREFIXES:
+		for bone in target.get_bone_count():
+			if target.get_bone_name(bone).to_lower() == prefix + wanted:
+				return bone
 	return -1
 
 
@@ -314,6 +357,7 @@ func play_action(anim_name: String, upper_body: bool, duration := -1.0, start :=
 		_upper_clock = start
 		_upper_speed = speed
 	sounds.schedule(anim_name, key, start, animation.length, speed)
+	_schedule_particles(anim_name, key, start, animation.length, speed)
 	tree.set("parameters/%s_speed/scale" % prefix, speed)
 	tree.set("parameters/%s/request" % prefix, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	var keys: Array = _anim_attach.get(anim_name, [])
@@ -321,6 +365,44 @@ func play_action(anim_name: String, upper_body: bool, duration := -1.0, start :=
 		_action_keys = keys
 		_attach_timer = remaining / speed
 	_refresh_attachments()
+
+
+func has_particle_tag(anim_name: String) -> bool:
+	for variant: Dictionary in manifest.get("anims", {}).get(anim_name, {}).get("variants", []):
+		for tag: Dictionary in variant.get("tags", []):
+			if str(tag.get("type", "")).to_lower() == PARTICLE_TAG and AoeParticles.has_set(str(tag.get("particlename", ""))):
+				return true
+	return false
+
+
+func bone_transform(bone_name: String) -> Variant:
+	if skeleton == null:
+		return null
+	var bone := find_bone(skeleton, bone_name)
+	if bone < 0:
+		return null
+	return skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+
+
+func _schedule_particles(anim_name: String, key: String, start: float, length: float, playback_speed: float) -> void:
+	var variants: Array = manifest.get("anims", {}).get(anim_name, {}).get("variants", [])
+	var index := int(key.get_slice("_", key.get_slice_count("_") - 1))
+	if index < 0 or index >= variants.size() or length <= 0.0 or not is_inside_tree():
+		return
+	for tag: Dictionary in variants[index].get("tags", []):
+		if str(tag.get("type", "")).to_lower() != PARTICLE_TAG:
+			continue
+		var set_name := str(tag.get("particlename", ""))
+		var at := float(tag.get("time", 0.0)) * length
+		if set_name == "" or at + 0.001 < start or not AoeParticles.has_set(set_name):
+			continue
+		get_tree().create_timer(maxf((at - start) / maxf(playback_speed, 0.01), 0.0), false).timeout.connect(_emit_particles.bind(set_name))
+
+
+func _emit_particles(set_name: String) -> void:
+	if not is_inside_tree():
+		return
+	AoeParticles.play_set(get_tree().current_scene, set_name, global_transform, -1.0, bone_transform)
 
 
 func cancel_upper_action() -> void:
@@ -343,8 +425,43 @@ func play_death(damage_type: String) -> void:
 		anim_name = DEATH_MELEE
 	elif _variants.has(DEATH_RANGED):
 		anim_name = DEATH_RANGED
+	if _swap_to_death_model(anim_name):
+		sounds.play("Death")
+		if is_inside_tree():
+			AoeParticles.play_anim_attachments(get_tree().current_scene, manifest, anim_name, global_transform, DEATH_EFFECT_SECONDS)
+		return
 	_enter_state("dead", "dead_clip", anim_name)
 	sounds.play("Death")
+	if is_inside_tree():
+		AoeParticles.play_anim_attachments(get_tree().current_scene, manifest, anim_name, global_transform, DEATH_EFFECT_SECONDS)
+
+
+func _swap_to_death_model(anim_name: String) -> bool:
+	if model == null:
+		return false
+	var made := ObjectVisual.death_model(manifest, manifest, anim_name, {}, _random)
+	if made.is_empty() and anim_name != DEATH:
+		made = ObjectVisual.death_model(manifest, manifest, DEATH, {}, _random)
+	if made.is_empty():
+		return false
+	var wreck: Node3D = made[0]
+	wreck.name = "Wreck"
+	wreck.scale = model.scale
+	wreck.rotation = model.rotation
+	add_child(wreck)
+	apply_team_color(wreck, player)
+	model.visible = false
+	if tree:
+		tree.active = false
+	var player_node := AnimationPlayer.new()
+	wreck.add_child(player_node)
+	player_node.root_node = NodePath("..")
+	var library := AnimationLibrary.new()
+	library.add_animation("death", made[1])
+	player_node.add_animation_library("", library)
+	player_node.play("death")
+	_life = "dead"
+	return true
 
 
 func play_knockout() -> void:
@@ -378,8 +495,11 @@ func play_alive() -> void:
 func show_shot(direction: Vector3, end: Vector3, hit_unit: bool) -> void:
 	var scene := get_tree().current_scene
 	var muzzle := muzzle_position(direction)
-	Effects.muzzle(scene, muzzle, direction)
-	Effects.impact(scene, end, hit_unit)
+	var aim := Basis.looking_at(direction, Vector3.UP) if absf(direction.normalized().dot(Vector3.UP)) < 0.99 else Basis.IDENTITY
+	if not AoeParticles.play_set(scene, MUSKET_SET, Transform3D(aim, muzzle)):
+		Effects.muzzle(scene, muzzle, direction)
+	if not AoeParticles.play_impact(scene, "gun", end, "flesh" if hit_unit else "terraingrass"):
+		Effects.impact(scene, end, hit_unit)
 	Sfx.play_at(AssetCache.impact_set("gun", "flesh" if hit_unit else "terraingrass"), end)
 	Sfx.near_miss(AssetCache.generic_set("near_miss"), muzzle, end)
 
@@ -422,11 +542,18 @@ func muzzle_position(direction: Vector3) -> Vector3:
 	return global_position + Vector3.UP * 1.3 + direction * MUZZLE_FORWARD
 
 
+func set_ring_hidden(hidden: bool) -> void:
+	ring_hidden = hidden
+	if _ring:
+		_ring.visible = _ring_wanted and not ring_hidden
+
+
 func set_selected(selected: bool, color: Color) -> void:
+	_ring_wanted = selected
 	if selected and _ring == null:
 		_ring = _make_ring()
 	if _ring:
-		_ring.visible = selected
+		_ring.visible = selected and not ring_hidden
 		(_ring.material_override as StandardMaterial3D).albedo_color = color
 
 
@@ -745,7 +872,101 @@ func _attach(spec: Dictionary) -> Array[String]:
 				var node := _add_attachment_model(holder, file, spec.get("from_bone", ""), _is_under(to_bone, head_bone))
 				if node:
 					_attach_models[key].append([node, node.transform, (node.transform.basis * _long_axis(node)).normalized()])
+	_attach_particles(holder, definition)
 	return keys
+
+
+func _attach_particles(holder: Node3D, definition: Dictionary) -> void:
+	for file: String in _particle_files(definition):
+		AoeParticles.attach_file_loop(holder, file)
+	var nested_bones := {}
+	for anim: Dictionary in definition.get("anims", {}).values():
+		for spec: Dictionary in anim.get("attach", []):
+			nested_bones[str(spec.get("attachment", ""))] = str(spec.get("to_bone", ""))
+		for variant: Dictionary in anim.get("variants", []):
+			for spec: Dictionary in variant.get("attach", []):
+				nested_bones[str(spec.get("attachment", ""))] = str(spec.get("to_bone", ""))
+	for nested_name: String in definition.get("attachments", {}):
+		var parent: Node3D = holder
+		var bone_name: String = nested_bones.get(nested_name, "")
+		if bone_name != "":
+			for inner: Skeleton3D in holder.find_children("*", "Skeleton3D", true, false):
+				var bone := find_bone(inner, bone_name)
+				if bone >= 0:
+					var tip := BoneAttachment3D.new()
+					inner.add_child(tip)
+					tip.bone_name = inner.get_bone_name(bone)
+					parent = tip
+					break
+		for file: String in _particle_files(definition["attachments"][nested_name]):
+			AoeParticles.attach_file_loop(parent, file)
+
+
+static func _particle_files(definition: Dictionary) -> Array[String]:
+	var files: Array[String] = []
+	for component: Dictionary in definition.get("components", {}).values():
+		for variant: Dictionary in component.get("variants", []):
+			for asset: Dictionary in variant.get("assets", []):
+				if str(asset.get("type", "")).to_lower() == "particlesystem":
+					for file: String in asset.get("files", []):
+						files.append(file)
+	return files
+
+
+func set_health(fraction: float) -> void:
+	health = clampf(fraction, 0.0, 1.0)
+	if model == null or _life != "alive" or not is_inside_tree():
+		return
+	var points := _impact_points()
+	var wanted := 0
+	if health < FIRE_START and health > 0.0 and not points.is_empty():
+		wanted = clampi(ceili((FIRE_START - health) / FIRE_START * points.size()), 1, points.size())
+	while _fires.size() > wanted:
+		var fire: Node = _fires.pop_back()
+		if is_instance_valid(fire):
+			fire.queue_free()
+	var sets := AoeParticles.fire_sets()
+	var flames := sets.filter(func(key: Variant) -> bool: return str(key).contains(FLAME_WORD))
+	var smokes := sets.filter(func(key: Variant) -> bool: return str(key).contains(SMOKE_WORD))
+	while _fires.size() < wanted and not flames.is_empty():
+		var marker := Node3D.new()
+		marker.transform = points[_fires.size()]
+		model.add_child(marker)
+		AoeParticles.attach_loop(marker, str(flames[_random.randi() % flames.size()]))
+		if not smokes.is_empty():
+			AoeParticles.attach_loop(marker, str(smokes[_random.randi() % smokes.size()]))
+		_fires.append(marker)
+
+
+func _impact_points() -> Array:
+	var unit_key := str(manifest.get("unit", ""))
+	if _impact_cache.has(unit_key):
+		return _impact_cache[unit_key]
+	var points: Array = []
+	for variant: Dictionary in manifest.get("body", []):
+		for file: String in variant.get("models", []):
+			if points.is_empty() and file.to_lower().contains(DAMAGED_WORD):
+				var info: Dictionary = manifest.get("models", {}).get(file, {})
+				var damaged := AssetCache.instantiate(info.get("gltf", "")) if not info.is_empty() else null
+				if damaged == null:
+					continue
+				for inner: Skeleton3D in damaged.find_children("*", "Skeleton3D", true, false):
+					var base := damaged.global_transform.affine_inverse() * inner.global_transform if inner.is_inside_tree() else _path_transform(damaged, inner)
+					for bone in inner.get_bone_count():
+						if inner.get_bone_name(bone).to_lower().contains(IMPACT_WORD):
+							points.append(base * inner.get_bone_global_rest(bone))
+				damaged.free()
+	_impact_cache[unit_key] = points
+	return points
+
+
+static func _path_transform(root_node: Node3D, node: Node3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	var current: Node = node
+	while current != root_node and current is Node3D:
+		result = (current as Node3D).transform * result
+		current = current.get_parent()
+	return result
 
 
 func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_name: String, on_head: bool) -> Node3D:
@@ -762,7 +983,8 @@ func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_nam
 		if from_bone < 0:
 			from_bone = (inner[0] as Skeleton3D).get_parentless_bones()[0] if (inner[0] as Skeleton3D).get_bone_count() > 0 else -1
 		if from_bone >= 0:
-			offset = (inner[0] as Skeleton3D).get_bone_global_rest(from_bone).affine_inverse()
+			var grip := (inner[0] as Skeleton3D).get_bone_global_rest(from_bone)
+			offset = Transform3D(grip.basis.orthonormalized(), grip.origin).affine_inverse()
 	node.transform = offset
 	holder.add_child(node)
 	apply_team_color(node, player)
@@ -780,15 +1002,31 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 			if material == null:
 				continue
 			var extras: Variant = material.get_meta("extras", {})
-			if extras is Dictionary and extras.get("aoe3_alpha") == "player_color":
-				mesh_instance.set_surface_override_material(surface, _team_material(material, color))
+			if not extras is Dictionary or extras.get("aoe3_alpha") != "player_color":
+				continue
+			if owner_player == 0 and str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain"):
+				mesh_instance.set_surface_override_material(surface, _cutout_material(material))
+			else:
+				mesh_instance.set_surface_override_material(surface, _team_material(material, color, bool(extras.get("aoe3_alphatest", false))))
 
 
-static func _team_material(material: BaseMaterial3D, color: Color) -> ShaderMaterial:
-	var key := "%d:%s" % [material.get_instance_id(), color.to_html()]
+static func _cutout_material(material: BaseMaterial3D) -> BaseMaterial3D:
+	var key := "cutout:%d" % material.get_instance_id()
+	if not _team_materials.has(key):
+		var cutout := material.duplicate() as BaseMaterial3D
+		cutout.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		cutout.alpha_scissor_threshold = AssetCache.ALPHA_CUTOFF
+		cutout.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+		cutout.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_team_materials[key] = cutout
+	return _team_materials[key]
+
+
+static func _team_material(material: BaseMaterial3D, color: Color, see_through := false) -> ShaderMaterial:
+	var key := "%d:%s:%s" % [material.get_instance_id(), color.to_html(), see_through]
 	if not _team_materials.has(key):
 		var shader_material := ShaderMaterial.new()
-		shader_material.shader = TEAM_SHADER
+		shader_material.shader = TEAM_CUTOUT_SHADER if see_through else TEAM_SHADER
 		shader_material.set_shader_parameter("albedo_texture", material.albedo_texture)
 		shader_material.set_shader_parameter("team_color", color)
 		_team_materials[key] = shader_material
@@ -884,11 +1122,14 @@ func compose(anim_name: String, loop: bool, variant_index := -1) -> Animation:
 	if variants.is_empty() or skeleton == null:
 		return null
 	var variant: Dictionary = _heaviest(variants) if variant_index < 0 else variants[variant_index]
-	var clips: Dictionary = manifest.get("clips", {})
+	return build_animation(model, skeleton, manifest.get("clips", {}), variant.get("layers", []), loop)
+
+
+static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictionary, layers: Array, loop: bool) -> Animation:
 	var skeleton_path := String(model.get_path_to(skeleton))
 	var result: Animation = null
 	var covered: Dictionary = {}
-	for layer: String in variant.get("layers", []):
+	for layer: String in layers:
 		var clip: Dictionary = clips.get(layer, {})
 		if clip.is_empty():
 			continue

@@ -90,6 +90,19 @@ func select_in_rect(rect: Rect2, additive := false, announce := false) -> void:
 	select(units_in_rect(rect), additive, announce)
 
 
+static func speak_order(units: Array, order: Command) -> bool:
+	var speaker: Unit = null
+	for item in units:
+		var unit := item as Unit
+		if unit == null or not is_instance_valid(unit) or not unit.is_alive():
+			continue
+		if speaker == null or (unit.is_hero and not speaker.is_hero):
+			speaker = unit
+	if speaker == null or speaker.visual == null:
+		return false
+	return speaker.visual.sounds.voice(speaker.visual.sounds.voice_for_order(order))
+
+
 static func speak(units: Array, sound_type: String) -> bool:
 	var speaker: Unit = null
 	for item in units:
@@ -136,17 +149,20 @@ func order_at_screen(screen: Vector2, queue := false) -> void:
 	if selected.is_empty():
 		return
 	var clicked := pick_unit(screen)
-	if clicked and clicked.player != player and clicked.is_targetable():
+	if clicked and GameConfig.is_enemy(player, clicked.player) and clicked.is_targetable():
 		order_attack(clicked, queue)
 		return
 	var object := pick_object(screen) if clicked == null else null
 	if object is ResourceSite:
 		order_gather(object as ResourceSite, queue)
 		return
+	if object is Building and (object as Building).player == player and (object as Building).field_site:
+		order_gather((object as Building).field_site, queue)
+		return
 	if object is Building and (object as Building).player == player and not (object as Building).is_complete():
 		order_build(object as Building, queue)
 		return
-	if object is Building and (object as Building).player != player and (object as Building).is_targetable():
+	if object is Building and GameConfig.is_enemy(player, (object as Building).player) and (object as Building).is_targetable():
 		order_attack_building(object as Building, queue)
 		return
 	if clicked and clicked.player == player and not selected.has(clicked):
@@ -183,7 +199,7 @@ func order_gather(site: ResourceSite, queue := false) -> void:
 		if unit.can_gather():
 			_command(unit, Command.gather(site), queue)
 	_marker(site.global_position, GameConfig.ORDER_COLOR)
-	speak(selected, "Acknowledge")
+	speak_order(selected.filter(func(unit: Unit) -> bool: return unit.can_gather()), Command.gather(site))
 
 
 func order_build(building: Building, queue := false) -> void:
@@ -192,7 +208,7 @@ func order_build(building: Building, queue := false) -> void:
 		if unit.can_build():
 			_command(unit, Command.build(building), queue)
 	_marker(building.global_position, GameConfig.ORDER_COLOR)
-	speak(selected, "Acknowledge")
+	speak_order(selected.filter(func(unit: Unit) -> bool: return unit.can_build()), Command.build(building))
 
 
 func order_move(point: Vector3, queue := false) -> void:

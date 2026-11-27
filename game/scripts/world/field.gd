@@ -1,32 +1,74 @@
 class_name Field
 extends StaticBody3D
 
-const GROUND_THICKNESS := 2.0
-const WALL_HEIGHT := 4.0
-const FALLBACK_COLOR := Color(0.32, 0.45, 0.22)
+const WALL_HEIGHT := 12.0
+const WALL_DEPTH := 40.0
+const CELL := 1.0
+const TILE_METERS := 6.0
+const CLIFF_TILE_METERS := 9.0
+const WATER_TILE_METERS := 14.0
+const WATER_FRAME_RATE := 8.0
 const AGENT_RADIUS := 0.5
 const AGENT_HEIGHT := 2.0
 const AGENT_CLIMB := 0.25
+const AGENT_SLOPE := 40.0
 const CELL_SIZE := 0.25
 const REBAKE_DELAY := 0.4
+const LAYER_SIZE := 512
+const MAP_TEXTURE_TILES := 4.0
+const CAVE_ROCK_BRIGHTNESS := 0.55
+const TERRAIN_SHADER := preload("res://shaders/terrain.gdshader")
+const TILES_SHADER := preload("res://shaders/terrain_tiles.gdshader")
+const WATER_SHADER := preload("res://shaders/water.gdshader")
+const DIRT_RADIUS := 16.0
+const LAYERS := {
+	"grass_tex": "terrain/new_england/ground1_ne", "grass2_tex": "terrain/new_england/ground3_ne", "dirt_tex": "terrain/new_england/ground2_ne",
+	"forest_tex": "terrain/new_england/groundforest_ne", "cliff_tex": "terrain/new_england/cliff_side_ne",
+	"shore_tex": "terrain/new_england/shoreline1_ne", "under_tex": "terrain/new_england/underwater1_ne",
+}
 
 var region: NavigationRegion3D = null
+var navigation_enabled := true
+var _fog_materials: Array[ShaderMaterial] = []
 var bakes := 0
+var columns := 0
+var rows := 0
 var _rebake_timer := -1.0
 
 
-func build(texture_relative: String) -> void:
+func build(towns: Array) -> void:
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	collision_mask = 0
-	var size := GameConfig.FIELD_SIZE
-	_box(Vector3(size, GROUND_THICKNESS, size), Vector3(0.0, -GROUND_THICKNESS * 0.5, 0.0))
+	var size := WorldMap.size()
 	var half := size * 0.5
+	columns = int(ceil(size.x / CELL)) + 1
+	rows = int(ceil(size.y / CELL)) + 1
+	var heights := PackedFloat32Array()
+	heights.resize(columns * rows)
+	var lowest := INF
+	for row in rows:
+		for column in columns:
+			var h := WorldMap.height(_x(column), _z(row))
+			heights[row * columns + column] = h
+			lowest = minf(lowest, h)
+	var shape := HeightMapShape3D.new()
+	shape.map_width = columns
+	shape.map_depth = rows
+	shape.map_data = heights
+	var collider := CollisionShape3D.new()
+	collider.name = "Ground"
+	collider.shape = shape
+	collider.position = Vector3(_x(0) + (columns - 1) * CELL * 0.5, 0.0, _z(0) + (rows - 1) * CELL * 0.5)
+	add_child(collider)
+	var floor_y := lowest - 2.0
 	for side: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
-		var extent := Vector3(1.0 if side.x != 0.0 else size, WALL_HEIGHT, 1.0 if side.z != 0.0 else size)
-		_box(extent, side * (half + 0.5) + Vector3.UP * WALL_HEIGHT * 0.5)
+		var extent := Vector3(1.0 if side.x != 0.0 else size.x + 2.0, WALL_DEPTH, 1.0 if side.z != 0.0 else size.y + 2.0)
+		_box(extent, Vector3(side.x * (half.x + 0.5), floor_y + WALL_DEPTH * 0.5, side.z * (half.y + 0.5)))
+	add_child(_terrain_mesh(heights, towns))
+	var water := _water()
+	if water:
+		add_child(water)
 	var navigation := NavigationMesh.new()
-	navigation.vertices = PackedVector3Array([Vector3(-half, 0, -half), Vector3(half, 0, -half), Vector3(half, 0, half), Vector3(-half, 0, half)])
-	navigation.add_polygon(PackedInt32Array([0, 1, 2, 3]))
 	navigation.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	navigation.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
@@ -34,41 +76,31 @@ func build(texture_relative: String) -> void:
 	navigation.agent_radius = AGENT_RADIUS
 	navigation.agent_height = AGENT_HEIGHT
 	navigation.agent_max_climb = AGENT_CLIMB
+	navigation.agent_max_slope = AGENT_SLOPE
 	navigation.cell_size = CELL_SIZE
 	navigation.cell_height = CELL_SIZE
-	navigation.filter_baking_aabb = AABB(Vector3(-half, -1.0, -half), Vector3(size, WALL_HEIGHT + 2.0, size))
+	navigation.filter_baking_aabb = AABB(Vector3(-half.x, floor_y, -half.y), Vector3(size.x, WALL_HEIGHT + 60.0, size.y))
 	region = NavigationRegion3D.new()
 	region.name = "Navigation"
 	region.navigation_mesh = navigation
 	region.bake_finished.connect(func() -> void: bakes += 1)
 	add_child(region)
 	add_to_group(GameConfig.NAVIGATION_GROUP)
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(size, size)
-	var material := StandardMaterial3D.new()
-	material.roughness = 1.0
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	var repeats := size / GameConfig.GRASS_TILE_METERS
-	material.uv1_scale = Vector3(repeats, repeats, 1.0)
-	var texture := AssetCache.texture(texture_relative) if texture_relative != "" else null
-	if texture:
-		material.albedo_texture = texture
-	else:
-		material.albedo_color = FALLBACK_COLOR
-	var ground := MeshInstance3D.new()
-	ground.name = "Ground"
-	ground.mesh = plane
-	ground.material_override = material
-	add_child(ground)
+
+
+func fog_materials() -> Array[ShaderMaterial]:
+	return _fog_materials
 
 
 func bake_now() -> void:
 	_rebake_timer = -1.0
-	region.bake_navigation_mesh(false)
+	if navigation_enabled:
+		region.bake_navigation_mesh(false)
 
 
 func request_rebake() -> void:
-	_rebake_timer = REBAKE_DELAY
+	if navigation_enabled:
+		_rebake_timer = REBAKE_DELAY
 
 
 func _process(delta: float) -> void:
@@ -79,6 +111,250 @@ func _process(delta: float) -> void:
 		region.bake_navigation_mesh(true)
 	elif _rebake_timer < 0.0:
 		_rebake_timer = REBAKE_DELAY
+
+
+func _x(column: int) -> float:
+	return -WorldMap.size().x * 0.5 + column * CELL
+
+
+func _z(row: int) -> float:
+	return -WorldMap.size().y * 0.5 + row * CELL
+
+
+func _terrain_mesh(heights: PackedFloat32Array, towns: Array) -> MeshInstance3D:
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uv2 := PackedVector2Array()
+	var indices := PackedInt32Array()
+	vertices.resize(columns * rows)
+	normals.resize(columns * rows)
+	uv2.resize(columns * rows)
+	for row in rows:
+		for column in columns:
+			var index := row * columns + column
+			vertices[index] = Vector3(_x(column), heights[index], _z(row))
+			var left := heights[row * columns + maxi(column - 1, 0)]
+			var right := heights[row * columns + mini(column + 1, columns - 1)]
+			var down := heights[maxi(row - 1, 0) * columns + column]
+			var up := heights[mini(row + 1, rows - 1) * columns + column]
+			normals[index] = Vector3(left - right, 2.0 * CELL, down - up).normalized()
+			uv2[index] = Vector2(float(column) / (columns - 1), float(row) / (rows - 1))
+	for row in rows - 1:
+		for column in columns - 1:
+			var a := row * columns + column
+			indices.append_array([a, a + 1, a + columns, a + 1, a + columns + 1, a + columns])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var ground := MeshInstance3D.new()
+	ground.name = "Terrain"
+	ground.mesh = mesh
+	ground.material_override = _map_material() if WorldMap.data else _handmade_material(towns)
+	_fog_materials.append(ground.material_override)
+	return ground
+
+
+func _handmade_material(towns: Array) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = TERRAIN_SHADER
+	for uniform: String in LAYERS:
+		material.set_shader_parameter(uniform, _texture(LAYERS[uniform]))
+	material.set_shader_parameter("mask_tex", _mask(towns))
+	material.set_shader_parameter("tile", TILE_METERS)
+	material.set_shader_parameter("cliff_tile", CLIFF_TILE_METERS)
+	material.set_shader_parameter("water_level", WorldMap.WATER_LEVEL)
+	return material
+
+
+func _map_material() -> ShaderMaterial:
+	var map := WorldMap.data
+	var layers: Array[Image] = []
+	var remap := PackedInt32Array()
+	remap.resize(map.textures.size())
+	var fallback := -1
+	for index in map.textures.size():
+		remap[index] = -1
+		var path := map.texture_path(index)
+		var image: Image = null
+		if str(map.textures[index]).contains("blackmap"):
+			image = Image.create(LAYER_SIZE, LAYER_SIZE, false, Image.FORMAT_RGBA8)
+			image.fill(Color(0.02, 0.02, 0.02))
+		elif str(map.textures[index]).contains("cave_top"):
+			image = _cave_rock(map)
+		elif path != "" and FileAccess.file_exists(path):
+			image = Image.load_from_file(path)
+		if image == null:
+			continue
+		image.convert(Image.FORMAT_RGBA8)
+		if image.get_width() != LAYER_SIZE or image.get_height() != LAYER_SIZE:
+			image.resize(LAYER_SIZE, LAYER_SIZE, Image.INTERPOLATE_BILINEAR)
+		image.generate_mipmaps()
+		remap[index] = layers.size()
+		if fallback < 0:
+			fallback = layers.size()
+		layers.append(image)
+	if layers.is_empty():
+		var plain := Image.create(LAYER_SIZE, LAYER_SIZE, true, Image.FORMAT_RGBA8)
+		plain.fill(Color(0.36, 0.42, 0.24))
+		plain.generate_mipmaps()
+		layers.append(plain)
+		fallback = 0
+	var tiles := Image.create(map.width, map.depth, false, Image.FORMAT_R8)
+	for i in map.width:
+		for j in map.depth:
+			var source := map.tile_texture[i * map.depth + j]
+			var layer := remap[source] if source < remap.size() and remap[source] >= 0 else fallback
+			tiles.set_pixel(i, j, Color8(layer, 0, 0))
+	var array := Texture2DArray.new()
+	array.create_from_images(layers)
+	var material := ShaderMaterial.new()
+	material.shader = TILES_SHADER
+	material.set_shader_parameter("layers", array)
+	material.set_shader_parameter("tile_map", ImageTexture.create_from_image(tiles))
+	material.set_shader_parameter("tiles", Vector2(map.width, map.depth))
+	material.set_shader_parameter("tile_meters", map.tile_size * map.unit_scale)
+	material.set_shader_parameter("texture_meters", map.tile_size * map.unit_scale * MAP_TEXTURE_TILES)
+	return material
+
+
+func _cave_rock(map: MapData) -> Image:
+	for index in map.textures.size():
+		var name := str(map.textures[index])
+		if name.contains("cave_ground") or name.contains("cliff"):
+			var path := map.texture_path(index)
+			if path != "" and FileAccess.file_exists(path):
+				var rock := Image.load_from_file(path)
+				if rock:
+					rock.convert(Image.FORMAT_RGBA8)
+					rock.resize(LAYER_SIZE, LAYER_SIZE, Image.INTERPOLATE_BILINEAR)
+					rock.adjust_bcs(CAVE_ROCK_BRIGHTNESS, 1.0, 0.7)
+					return rock
+	var plain := Image.create(LAYER_SIZE, LAYER_SIZE, false, Image.FORMAT_RGBA8)
+	plain.fill(Color(0.16, 0.15, 0.14))
+	return plain
+
+
+func _mask(towns: Array) -> ImageTexture:
+	var size := int(WorldMap.size().x)
+	var half := WorldMap.size().x * 0.5
+	var image := Image.create(size, size, false, Image.FORMAT_RGB8)
+	for row in size:
+		for column in size:
+			var x := -half + column + 0.5
+			var z := -half + row + 0.5
+			var dirt := 0.0
+			for town: Vector3 in towns:
+				dirt = maxf(dirt, 1.0 - smoothstep(DIRT_RADIUS * 0.5, DIRT_RADIUS, Vector2(x - town.x, z - town.z).length()))
+			image.set_pixel(column, row, Color(WorldMap.forest_weight(x, z), dirt * 0.7, 0.0))
+	return ImageTexture.create_from_image(image)
+
+
+func _water_material(vertex_tint: bool) -> ShaderMaterial:
+	var frames: Array[Image] = []
+	for relative: String in AssetCache.manifest.get("textures", []):
+		if relative.contains("water/lake1/"):
+			var image := Image.load_from_file(AssetCache.cache_path(relative))
+			if image:
+				image.convert(Image.FORMAT_RGBA8)
+				if not frames.is_empty() and image.get_size() != frames[0].get_size():
+					image.resize(frames[0].get_width(), frames[0].get_height())
+				image.generate_mipmaps()
+				frames.append(image)
+	var material := ShaderMaterial.new()
+	material.shader = WATER_SHADER
+	if not frames.is_empty():
+		var array := Texture2DArray.new()
+		array.create_from_images(frames)
+		material.set_shader_parameter("normal_frames", array)
+	material.set_shader_parameter("frame_count", maxi(frames.size(), 1))
+	material.set_shader_parameter("frame_rate", WATER_FRAME_RATE)
+	material.set_shader_parameter("tile", WATER_TILE_METERS)
+	material.set_shader_parameter("vertex_tint", vertex_tint)
+	return material
+
+
+func _water() -> MeshInstance3D:
+	var water := MeshInstance3D.new()
+	water.name = "Water"
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if WorldMap.data == null:
+		var plane := PlaneMesh.new()
+		plane.size = WorldMap.size()
+		water.mesh = plane
+		water.material_override = _water_material(false)
+		_fog_materials.append(water.material_override)
+		water.position.y = WorldMap.WATER_LEVEL
+		return water
+	var map := WorldMap.data
+	var vertices := PackedVector3Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	var lookup := {}
+	for i in map.width:
+		for j in map.depth:
+			if map.is_wet_tile(i, j):
+				continue
+			var level := INF
+			var tint := Color.TRANSPARENT
+			for di in range(-1, 2):
+				for dj in range(-1, 2):
+					if map.is_wet_tile(i + di, j + dj):
+						var key := (i + di) * (map.depth + 1) + (j + dj)
+						if map.water_heights[key] < level:
+							level = map.water_heights[key]
+							var offset := key * 4
+							tint = Color8(map.water_color[offset], map.water_color[offset + 1], map.water_color[offset + 2], maxi(map.water_color[offset + 3], 160))
+			if level == INF:
+				continue
+			var base := vertices.size()
+			for corner: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]:
+				vertices.append(map.to_world([corner.x * map.tile_size, level, corner.y * map.tile_size]))
+				colors.append(tint)
+			indices.append_array([base, base + 2, base + 1, base + 1, base + 2, base + 3])
+	for i in map.width:
+		for j in map.depth:
+			if not map.is_wet_tile(i, j):
+				continue
+			var corners: Array[int] = []
+			for corner: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i, j + 1), Vector2i(i + 1, j + 1)]:
+				var key := corner.x * (map.depth + 1) + corner.y
+				if not lookup.has(key):
+					lookup[key] = vertices.size()
+					vertices.append(map.to_world([corner.x * map.tile_size, map.water_heights[key], corner.y * map.tile_size]))
+					var offset := key * 4
+					colors.append(Color8(map.water_color[offset], map.water_color[offset + 1], map.water_color[offset + 2], maxi(map.water_color[offset + 3], 160)))
+				corners.append(lookup[key])
+			indices.append_array([corners[0], corners[2], corners[1], corners[1], corners[2], corners[3]])
+	if indices.is_empty():
+		return null
+	var normals := PackedVector3Array()
+	normals.resize(vertices.size())
+	normals.fill(Vector3.UP)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	water.mesh = mesh
+	water.material_override = _water_material(true)
+	_fog_materials.append(water.material_override)
+	return water
+
+
+func _texture(name: String) -> Texture2D:
+	for relative: String in AssetCache.manifest.get("textures", []):
+		if relative.ends_with(name + ".png"):
+			return AssetCache.texture(relative)
+	push_warning("terrain texture %s is not in the asset cache" % name)
+	return null
 
 
 func _box(extent: Vector3, at: Vector3) -> void:

@@ -11,8 +11,13 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import civs
 import ddt
+import effects
+import fnmatch
 import gr2
+import randommap
+import scenario
 import sounds
 import units
 import xmb
@@ -22,10 +27,23 @@ from locate import detect_content, find_install, registry_info
 
 IMPORTER_VERSION = "0.1.1"
 CACHE_LAYOUT = 1
+MATERIAL_VERSION = 2
+OPTIONAL_MODEL_WORD = "deathmodel"
 GODOT_PROJECT_NAME = "3rdAge"
 CACHE_FOLDER = "aoe3_cache"
 DEFAULT_UNITS = ["Explorer", "Musketeer", "Settler", "TownCenter", "Manor", "Barracks", "TreeNewEngland", "BerryBush", "MineGold"]
-DEFAULT_TEXTURES = ["art/terrain/new_england/ground*.ddt", "art/terrain/carolinas/grass*.ddt"]
+DEFAULT_TEXTURES = ["art/terrain/new_england/ground*.ddt", "art/terrain/carolinas/grass*.ddt", "art/terrain/new_england/shoreline*_ne.ddt",
+                    "art/terrain/new_england/cliff_side_ne.ddt", "art/terrain/new_england/cliff_top_ne.ddt", "art/terrain/new_england/cliff_diffuse_ne.ddt",
+                    "art/terrain/new_england/river1_ne.ddt", "art/terrain/new_england/underwater*_ne.ddt", "art/terrain/water/lake1/lake1000?.ddt"]
+DEFAULT_PROPS = ["art/terrain/new_england/cliff_rock_?_ne.gr2", "art/terrain/new_england/underbrush_rock_?_ne.gr2",
+                 "art/terrain/new_england/underbrush_bush_?_ne.gr2", "art/terrain/new_england/lake_rocks?_ne.gr2"]
+DEFAULT_MAPS = ["Campaign/**/*.age3scn", "Campaign/**/*.age3Xscn", "Campaign/**/*.age3Yscn"]
+DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", "ypBerryBush*", "Mine", "MineGold", "MineCopper", "MineTin", "MineSilver", "BerryBush", "Underbrush*", "*Rocks*",
+                       "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
+                       "RuinWall*", "FenceRock", "Rubble", "Skulls", "Graves", "BigProp*", "PropDeadTree", "Openbrush*"]
+DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
+              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt"]
+DEFAULT_FONTS = ["fonts/*.ttf"]
 EXECUTABLES = ["age3.exe", "age3x.exe", "age3y.exe"]
 MUSIC_FOLDERS = {
     "gameplay": ["Sound/music/standard", "Sound/XPack/Music/Strategy", "Sound/ypack/Music/strategy"],
@@ -33,7 +51,8 @@ MUSIC_FOLDERS = {
     "interface": ["Sound/music/interface", "Sound/XPack/Music/Interface", "Sound/ypack/Music/interface"],
 }
 LOG_FILE = OUT_DIR / "import.log"
-CACHE_DIRS = ["textures", "models", "anims", "units", "sounds"]
+RANDOM_MAP_DIR = OUT_DIR / "randommaps"
+CACHE_DIRS = ["textures", "models", "anims", "units", "sounds", "maps", "fonts"]
 
 log = logging.getLogger("import")
 
@@ -199,7 +218,7 @@ class Importer:
             return None
         relative = cache_path(art_path, "models", ".gltf")
         parts = [relative, relative[:-5] + ".bin"]
-        fingerprint = Cache.fingerprint("model", [source])
+        fingerprint = Cache.fingerprint("model", [source], {"materials": MATERIAL_VERSION})
         meta = self.cache.reusable(parts, fingerprint)
         if meta is not None:
             self.cache.keep(parts)
@@ -221,9 +240,9 @@ class Importer:
                 texture = self.texture(texture_entry)
                 used.append(texture_entry.path)
                 return {"uri": posixpath.relpath(texture["png"], model_dir), "name": texture_entry.path,
-                        "alpha": texture["alpha"]}
+                        "alpha": texture["alpha"], "png_path": str(self.cache.path(texture["png"]))}
 
-            gr2.write_gltf(model, [], self.cache.path(relative), texture_for)
+            gr2.write_gltf(model, [], self.cache.path(relative), texture_for, source_path=art_path)
             meta = {
                 "source": art_path,
                 "rig": gr2.rig_id(model),
@@ -294,6 +313,13 @@ class Importer:
         log.info("unit     %s: %d body models, %d attachment models, %d clip files",
                  manifest["unit"], len(jobs["body_models"]), len(jobs["attachment_models"]), len(jobs["anims"]))
         for art_path in jobs["body_models"] + jobs["attachment_models"]:
+            if OPTIONAL_MODEL_WORD in art_path.lower():
+                try:
+                    self.model(art_path)
+                except (gr2.GrannyError, ValueError) as error:
+                    log.warning("unit %s: optional model %s skipped: %s", manifest["unit"], art_path, error)
+                    self.models[art_path] = None
+                continue
             self.model(art_path)
         return manifest, jobs
 
@@ -345,12 +371,12 @@ class Importer:
         return relative
 
 
-def import_sounds(importer, catalog, manifests):
+def import_sounds(importer, catalog, manifests, extra=()):
     impacts = catalog.impact_sets()
     used_impacts = {effect: {material: materials[material] for material in sounds.IMPACT_MATERIALS if material in materials}
                     for effect, materials in impacts.items()}
     soundsets = {}
-    for name in sorted(sounds.wanted_sets(manifests, used_impacts), key=str.lower):
+    for name in sorted(sounds.wanted_sets(manifests, used_impacts) | set(extra), key=str.lower):
         found = catalog.get(name)
         if found is None:
             log.warning("soundset not found: %s", name)
@@ -364,6 +390,140 @@ def import_sounds(importer, catalog, manifests):
     log.info("sounds   %d soundsets, %d files", len(soundsets), sum(len(item["files"]) for item in soundsets.values()))
     return {"soundsets": soundsets, "impacts": used_impacts, "footsteps": sounds.GENERIC_SETS[0],
             "near_miss": sounds.GENERIC_SETS[1], "found_in": catalog.found_in}
+
+
+def read_maps(root, patterns):
+    found = {}
+    root = Path(root)
+    for pattern in patterns:
+        for path in sorted(root.glob(pattern)):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(root).as_posix()
+            key = path.stem.lower()
+            if key in found:
+                continue
+            try:
+                found[key] = scenario.read(path, relative)
+            except (scenario.ScenarioError, OSError, ValueError) as error:
+                log.warning("map %s skipped: %s", relative, error)
+    log.info("maps     %d scenarios read", len(found))
+    return found
+
+
+def generate_random_maps(root, archive_set, catalog, args):
+    try:
+        strings = catalog.strings()
+    except units.UnitError as error:
+        log.warning("random maps: no string table (%s), using script names", error)
+        strings = {}
+    library = randommap.TerrainLibrary(catalog.sources, archive_set, catalog)
+    generated = randommap.generate_all(root, library, strings, RANDOM_MAP_DIR, args.random_players, args.random_seed,
+                                       args.random_maps or None)
+    log.info("maps     %d random maps", len(generated))
+    return generated
+
+
+def map_object_protos(maps, patterns):
+    names = set()
+    for item in maps.values():
+        for obj in item.objects:
+            if obj["player"] == 0 and any(fnmatch.fnmatchcase(obj["proto"], pattern) for pattern in patterns):
+                names.add(obj["proto"])
+    return sorted(names)
+
+
+def write_maps(importer, archive_set, cache, maps, unit_files):
+    section = {}
+    for key, item in sorted(maps.items()):
+        palette = {}
+        textures = []
+        for tile in range(item.width * item.height):
+            name = item.texture_of(tile)
+            if not name or name.lower() in palette:
+                continue
+            entry = archive_set.get(scenario.texture_art_path(name))
+            png = None
+            if entry is not None:
+                try:
+                    png = importer.texture(entry)["png"]
+                except ddt.DdtError as error:
+                    log.warning("map texture %s skipped: %s", name, error)
+            else:
+                log.debug("map texture %s not in the archives", name)
+            palette[name.lower()] = len(textures)
+            textures.append(png)
+        data_relative = f"maps/{key}.bin"
+        json_relative = f"maps/{key}.json"
+        payload = scenario.binary(item, palette)
+        cache.path(data_relative).write_bytes(payload)
+        group = getattr(item, "group", None) or (item.source.split("/")[1] if item.source.count("/") >= 2 else "")
+        document = {
+            "format": scenario.FORMAT,
+            "id": key,
+            "title": item.title or key,
+            "group": group,
+            "source": item.source,
+            "width": item.width,
+            "depth": item.height,
+            "tile_size": item.tile_size,
+            "base_height": item.base_height,
+            "textures": textures,
+            "water_types": item.water_types,
+            "data": data_relative,
+            "players": item.players(),
+            "objects": item.objects,
+        }
+        if getattr(item, "starts", None):
+            document["starts"] = item.starts
+        if getattr(item, "description", ""):
+            document["description"] = item.description
+        cache.path(json_relative).write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
+        source = [f"loose:{item.source}", sha1_bytes(payload)]
+        cache.record([json_relative, data_relative], Cache.fingerprint("map", [source]), [source], {"map": key})
+        cache.stats["map converted"] += 1
+        placed = sum(1 for obj in item.objects if obj["proto"] in unit_files)
+        section[key] = {"json": json_relative, "title": document["title"], "group": group, "size": [item.width, item.height],
+                        "players": len(document["players"]), "objects": len(item.objects), "objects_converted": placed}
+        log.info("map      %s %s (%dx%d, %d textures, %d objects, %d with models)", key, document["title"], item.width,
+                 item.height, len(textures), len(item.objects), placed)
+    return section
+
+
+def import_ui(importer, archive_set, patterns):
+    found = []
+    for pattern in patterns:
+        for entry in archive_set.glob(pattern):
+            if not entry.path.lower().endswith(".ddt"):
+                continue
+            try:
+                found.append(importer.texture(entry)["png"])
+            except ddt.DdtError as error:
+                log.warning("ui texture %s skipped: %s", entry.path, error)
+    log.info("ui       %d textures", len(found))
+    return sorted(set(found))
+
+
+def import_fonts(archive_set, cache, patterns):
+    fonts = {}
+    for pattern in patterns:
+        for entry in archive_set.glob(pattern):
+            data = entry.read()
+            name = entry.path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+            relative = f"fonts/{name}"
+            source = [f"{entry.archive.label}:{entry.path}", sha1_bytes(data)]
+            fingerprint = Cache.fingerprint("font", [source])
+            if cache.reusable([relative], fingerprint) is not None:
+                cache.keep([relative])
+                cache.stats["font skipped"] += 1
+            else:
+                target = cache.path(relative)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+                cache.record([relative], fingerprint, [source], {"source": entry.path})
+                cache.stats["font copied"] += 1
+            fonts[name.rsplit(".", 1)[0]] = relative
+    return fonts
 
 
 def import_music(root, cache):
@@ -470,12 +630,37 @@ def run(args):
         importer = Importer(root, archive_set, cache, args.lod, args.fps, previous)
         catalog = units.Catalog(units.Sources(root, archive_set))
         cultures = units.civ_cultures(catalog.sources)
+        maps = read_maps(root, args.maps) if args.maps else {}
+        if args.random_maps is not None:
+            maps.update(generate_random_maps(root, archive_set, catalog, args))
+        wanted_units = list(args.units)
+        civ_section = civs.civ_content(catalog, args.civs) if args.civs else {}
+        for entry in civ_section.values():
+            for item in entry["buildings"] + entry["units"]:
+                if item["name"] not in wanted_units and item["name"] not in civs.SKIPPED_UNITS:
+                    wanted_units.append(item["name"])
+        for name in map_object_protos(maps, args.map_objects):
+            if name not in wanted_units:
+                wanted_units.append(name)
         planned = []
-        for name in args.units:
+        naval = {item["name"] for entry in civ_section.values() for item in entry["units"] if item.get("naval")}
+        for name in wanted_units:
             try:
                 planned.append(importer.plan(catalog, name))
             except (units.UnitError, gr2.GrannyError, xmb.XmbError, ddt.DdtError) as error:
-                log.error("unit %s failed: %s", name, error)
+                (log.error if name in args.units else log.warning)("unit %s failed: %s", name, error)
+                if name in naval:
+                    try:
+                        stub, _ = units.plan_unit(catalog, name, args.lod)
+                        stub["stub"] = str(error)
+                        planned.append((stub, {"body_models": [], "attachment_models": [], "anims": []}))
+                        log.info("unit     %s written without models (stand-in ship)", name)
+                    except (units.UnitError, xmb.XmbError) as stub_error:
+                        log.warning("ship %s has no stats either: %s", name, stub_error)
+            except (ValueError, KeyError, IndexError, TypeError) as error:
+                if name in args.units:
+                    raise
+                log.warning("map object %s failed: %s", name, error)
         users = {}
         for manifest, jobs in planned:
             for anim_path in jobs["anims"]:
@@ -490,6 +675,8 @@ def run(args):
             catalog_sounds = sounds.SoundCatalog(units.Sources(root, archive_set))
             for manifest, jobs in planned:
                 types, label = catalog_sounds.unit_types(manifest["unit"])
+                if "Select" not in types:
+                    types.update(catalog_sounds.convention_types(manifest["unit"], [civ.lower() for civ in args.civs or civs.DEFAULT_CIVS]))
                 manifest["sounds"] = types
                 manifest["sound_file_found_in"] = label
                 if label is None:
@@ -507,7 +694,24 @@ def run(args):
                     extra.append(importer.texture(entry)["png"])
                 except ddt.DdtError as error:
                     log.warning("texture %s skipped: %s", entry.path, error)
-        sound_section = import_sounds(importer, catalog_sounds, [manifest for manifest, _ in planned]) if catalog_sounds else {}
+        props = {}
+        for pattern in args.props:
+            for entry in archive_set.glob(pattern):
+                if not entry.path.lower().endswith(".gr2"):
+                    continue
+                try:
+                    info = importer.model(entry.path.replace("\\", "/"))
+                except gr2.GrannyError as error:
+                    log.warning("prop %s skipped: %s", entry.path, error)
+                    continue
+                if info:
+                    props[entry.path] = info["gltf"]
+        map_section = write_maps(importer, archive_set, cache, maps, unit_files)
+        ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
+        font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
+        effect_section = effects.import_effects(importer, archive_set, cache, [manifest for manifest, _ in planned])
+        sound_section = import_sounds(importer, catalog_sounds, [manifest for manifest, _ in planned],
+                                      effect_section.get("sounds", [])) if catalog_sounds else {}
     music = import_music(root, cache) if args.music else {}
     manifest = {
         "importer_version": IMPORTER_VERSION,
@@ -515,12 +719,19 @@ def run(args):
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "aoe3": aoe3_info(root),
         "options": {"lod": args.lod, "fps": args.fps, "units": args.units, "textures": args.textures, "music": args.music,
-                    "sounds": args.sounds},
+                    "sounds": args.sounds, "maps": args.maps, "map_objects": args.map_objects, "random_maps": args.random_maps,
+                    "random_players": args.random_players, "random_seed": args.random_seed},
         "units": unit_files,
         "cultures": cultures,
         "textures": sorted(set(extra)),
+        "props": dict(sorted(props.items())),
+        "maps": map_section,
+        "civs": civ_section,
+        "ui": ui_section,
+        "fonts": font_section,
         "music": music,
         "sounds": sound_section,
+        "effects": effect_section,
         "missing": sorted(cache.missing),
         "track_names": dict(sorted(importer.track_names.items())),
         "files": dict(sorted(cache.files.items())),
@@ -534,7 +745,7 @@ def run(args):
     log.warning("done in %.1fs: %s; %d files in the cache; %d missing sources; log: %s",
                 elapsed, summary, len(cache.files), len(cache.missing), LOG_FILE)
     log.warning("cache: %s", cache_dir)
-    failed = len(unit_files) < len(args.units)
+    failed = any(name not in unit_files for name in args.units)
     return 1 if failed else 0
 
 
@@ -544,6 +755,17 @@ def build_parser():
     parser.add_argument("--cache")
     parser.add_argument("--units", nargs="+", default=DEFAULT_UNITS)
     parser.add_argument("--textures", nargs="*", default=DEFAULT_TEXTURES)
+    parser.add_argument("--props", nargs="*", default=DEFAULT_PROPS)
+    parser.add_argument("--maps", nargs="*", default=DEFAULT_MAPS)
+    parser.add_argument("--civs", nargs="*", default=civs.DEFAULT_CIVS)
+    parser.add_argument("--ui", nargs="*", default=DEFAULT_UI)
+    parser.add_argument("--fonts", nargs="*", default=DEFAULT_FONTS)
+    parser.add_argument("--map-objects", nargs="*", default=DEFAULT_MAP_OBJECTS)
+    parser.add_argument("--random-maps", nargs="*", default=[])
+    parser.add_argument("--no-random-maps", dest="random_maps", action="store_const", const=None)
+    parser.add_argument("--random-players", type=int, choices=range(2, randommap.MAX_PLAYERS + 1), default=randommap.DEFAULT_PLAYERS,
+                        metavar="2-8")
+    parser.add_argument("--random-seed", type=int, default=randommap.DEFAULT_SEED)
     parser.add_argument("--lod", choices=["normal", "all"], default="normal")
     parser.add_argument("--fps", type=float, default=gr2.DEFAULT_FPS)
     parser.add_argument("--no-music", dest="music", action="store_false")

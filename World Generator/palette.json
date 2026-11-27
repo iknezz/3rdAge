@@ -1,0 +1,18 @@
+{
+ "entries": [
+  {"name": "Grass", "color": [70, 130, 40], "texture": "terrain/new_england/ground1_ne"},
+  {"name": "Meadow", "color": [120, 170, 60], "texture": "terrain/new_england/ground3_ne"},
+  {"name": "Dirt", "color": [140, 100, 60], "texture": "terrain/new_england/ground2_ne"},
+  {"name": "Forest", "color": [20, 70, 25], "texture": "terrain/new_england/groundforest_ne", "trees": "TreeNewEngland", "density": 0.6},
+  {"name": "Sand", "color": [220, 200, 140], "texture": "terrain/caribbean/ground_shoreline1_crb"},
+  {"name": "Rock", "color": [128, 128, 128], "texture": "terrain/new_england/cliff_top_ne"},
+  {"name": "Snow", "color": [245, 245, 250], "texture": "terrain/great_lakes/ground_snow1_gl"},
+  {"name": "Road", "color": [90, 80, 70], "texture": "terrain/carolinas/cobblestone"},
+  {"name": "Plains", "color": [190, 170, 90], "texture": "terrain/great_plains/ground1_gp"},
+  {"name": "Water", "color": [30, 80, 200], "texture": "terrain/new_england/underwater1_ne", "water": true},
+  {"name": "Gold mine", "color": [255, 210, 0], "texture": "terrain/new_england/ground2_ne", "object": "MineGold"},
+  {"name": "Berry bushes", "color": [220, 30, 60], "texture": "terrain/new_england/ground1_ne", "object": "BerryBush", "cluster": 5},
+  {"name": "Player start", "color": [255, 0, 255], "texture": "terrain/new_england/ground2_ne", "start": true}
+ ],
+ "shore_texture": "terrain/new_england/shoreline1_ne"
+}

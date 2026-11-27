@@ -6,6 +6,7 @@ const SUPPORTED_LAYOUT := 1
 const ALPHA_CUTOFF := 0.5
 
 var manifest: Dictionary = {}
+var _cutout_checked := {}
 var error := ""
 var _templates: Dictionary = {}
 var _animations: Dictionary = {}
@@ -21,6 +22,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	AoeParticles.reset()
 	for template: Node in _templates.values():
 		if template:
 			template.free()
@@ -198,11 +200,36 @@ func _prepare_materials(scene: Node) -> void:
 			material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			material.albedo_texture = _with_mipmaps(material.albedo_texture)
 			var extras: Variant = material.get_meta("extras", {})
-			if extras is Dictionary and extras.get("aoe3_alpha") == "transparency":
+			if extras is Dictionary and _is_cutout(extras, material.albedo_texture):
 				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				material.alpha_scissor_threshold = ALPHA_CUTOFF
 				material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+func _is_cutout(extras: Dictionary, texture: Texture2D) -> bool:
+	var flag := str(extras.get("aoe3_alpha", ""))
+	if flag == "transparency" or bool(extras.get("aoe3_alphatest", false)):
+		return true
+	if not str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain") or texture == null:
+		return false
+	var key := texture.get_instance_id()
+	if not _cutout_checked.has(key):
+		var image := texture.get_image()
+		var transparent := false
+		if image and image.detect_alpha() != Image.ALPHA_NONE:
+			var probe := image.duplicate() as Image
+			if probe.is_compressed():
+				probe.decompress()
+			probe.resize(32, 32, Image.INTERPOLATE_NEAREST)
+			var clear := 0
+			for y in 32:
+				for x in 32:
+					if probe.get_pixel(x, y).a < 0.25:
+						clear += 1
+			transparent = clear > 32 * 32 / 10
+		_cutout_checked[key] = transparent
+	return _cutout_checked[key]
 
 
 func _with_mipmaps(source: Texture2D) -> Texture2D:

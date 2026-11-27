@@ -3,6 +3,14 @@ extends Node3D
 
 const GHOST_VALID := Color(0.3, 1.0, 0.4, 0.45)
 const GHOST_INVALID := Color(1.0, 0.25, 0.2, 0.45)
+const IDLE := "idle"
+const STILL_DOT := 0.99995
+const STILL_DISTANCE := 0.002
+const FIRE_START := 0.75
+const IMPACT_WORD := "impact"
+const FLAME_WORD := "/fire_"
+const SMOKE_WORD := "smoke"
+const COLLAPSE := "collapse"
 
 var manifest: Dictionary = {}
 var model: Node3D = null
@@ -12,6 +20,11 @@ var model_file := ""
 var _random := RandomNumberGenerator.new()
 var _ghost: StandardMaterial3D = null
 var _ring: MeshInstance3D = null
+var animate := false
+var animator: AnimationPlayer = null
+var health := 1.0
+var _fires: Array[Node] = []
+static var _idle_cache: Dictionary = {}
 
 
 func build(unit_name: String, owner_player: int, progress := 100.0, overrides := {}) -> bool:
@@ -40,17 +53,115 @@ func set_progress(progress: float) -> bool:
 		return model != null
 	if model:
 		model.queue_free()
+	_fires.clear()
 	model = next
 	model_file = files[0]
 	model.name = "Model"
 	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE
 	model.rotation.y = PI
 	add_child(model)
+	animator = null
 	if _ghost:
 		_apply_ghost()
 	else:
 		UnitVisual.apply_team_color(model, player)
+		if animate:
+			_start_idle()
+			_update_fires()
 	return true
+
+
+func set_health(fraction: float) -> void:
+	health = clampf(fraction, 0.0, 1.0)
+	selectors["Destruction"] = health * 100.0
+	set_progress(float(selectors.get("BuildingCompletion", 100.0)))
+	_update_fires()
+
+
+func _impact_bones(skeleton: Skeleton3D) -> Array[int]:
+	var result: Array[int] = []
+	for bone in skeleton.get_bone_count():
+		if skeleton.get_bone_name(bone).to_lower().contains(IMPACT_WORD):
+			result.append(bone)
+	return result
+
+
+func _update_fires() -> void:
+	if not animate or _ghost or model == null or not is_inside_tree():
+		return
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var skeleton: Skeleton3D = skeletons[0] if not skeletons.is_empty() else null
+	var bones: Array[int] = _impact_bones(skeleton) if skeleton else []
+	var wanted := 0
+	if health < FIRE_START and health > 0.0 and not bones.is_empty() and float(selectors.get("BuildingCompletion", 100.0)) >= 100.0:
+		wanted = clampi(ceili((FIRE_START - health) / FIRE_START * bones.size()), 1, bones.size())
+	while _fires.size() > wanted:
+		var fire: Node = _fires.pop_back()
+		if is_instance_valid(fire):
+			fire.queue_free()
+	var sets := AoeParticles.fire_sets()
+	var flames := sets.filter(func(key: Variant) -> bool: return str(key).contains(FLAME_WORD))
+	var smokes := sets.filter(func(key: Variant) -> bool: return str(key).contains(SMOKE_WORD))
+	while _fires.size() < wanted and not flames.is_empty():
+		var holder := BoneAttachment3D.new()
+		holder.bone_idx = bones[_fires.size()]
+		skeleton.add_child(holder)
+		AoeParticles.attach_loop(holder, str(flames[_random.randi() % flames.size()]))
+		if not smokes.is_empty():
+			AoeParticles.attach_loop(holder, str(smokes[_random.randi() % smokes.size()]))
+		_fires.append(holder)
+
+
+func play_collapse() -> float:
+	if model == null or _ghost:
+		return 0.0
+	var made := death_model(manifest, _scope(), "Death", selectors, _random)
+	if made.is_empty():
+		return 0.0
+	var debris: Node3D = made[0]
+	var clip: Animation = made[1]
+	debris.name = "Collapse"
+	debris.scale = model.scale
+	debris.rotation = model.rotation
+	add_child(debris)
+	UnitVisual.apply_team_color(debris, player)
+	model.queue_free()
+	_fires.clear()
+	model = debris
+	model_file = str(made[2])
+	animator = AnimationPlayer.new()
+	animator.name = "Animator"
+	debris.add_child(animator)
+	animator.root_node = NodePath("..")
+	var library := AnimationLibrary.new()
+	library.add_animation(COLLAPSE, clip)
+	animator.add_animation_library("", library)
+	animator.play(COLLAPSE)
+	return clip.length
+
+
+static func death_model(source: Dictionary, scope: Dictionary, anim_name: String, choices: Dictionary, random: RandomNumberGenerator) -> Array:
+	var variants: Array = scope.get("anim_models", {}).get(anim_name, [])
+	var layers: Array = []
+	for variant: Dictionary in scope.get("anims", {}).get(anim_name, {}).get("variants", []):
+		if not variant.get("layers", []).is_empty():
+			layers = variant["layers"]
+			break
+	if variants.is_empty() or layers.is_empty():
+		return []
+	var files: Array = Variants.pick(variants, choices, random).get("models", [])
+	if files.is_empty():
+		return []
+	var info: Dictionary = source.get("models", {}).get(files[0], {})
+	var debris := AssetCache.instantiate(info.get("gltf", "")) if not info.is_empty() else null
+	if debris == null:
+		return []
+	var skeletons := debris.find_children("*", "Skeleton3D", true, false)
+	var clip := UnitVisual.build_animation(debris, skeletons[0] as Skeleton3D, source.get("clips", {}), layers, false) if not skeletons.is_empty() else null
+	if clip == null:
+		debris.free()
+		return []
+	return [debris, clip, files[0]]
 
 
 func make_ghost() -> void:
@@ -105,11 +216,61 @@ func portrait() -> Texture2D:
 
 
 func _model_files() -> Array:
+	var variant := Variants.pick(_scope().get("body", []), selectors, _random)
+	return variant.get("models", [])
+
+
+func active_scope() -> Dictionary:
+	return _scope()
+
+
+func _scope() -> Dictionary:
 	var variant := Variants.pick(manifest.get("body", []), selectors, _random)
 	if variant.has("submodel"):
-		var scope: Dictionary = manifest.get("submodels", {}).get(variant["submodel"], {})
-		variant = Variants.pick(scope.get("body", []), selectors, _random)
-	return variant.get("models", [])
+		return manifest.get("submodels", {}).get(variant["submodel"], {})
+	return manifest
+
+
+func _start_idle() -> void:
+	var key := "%s|%s" % [manifest.get("unit", ""), model_file]
+	if not _idle_cache.has(key):
+		_idle_cache[key] = _compose_idle()
+	var animation: Animation = _idle_cache[key]
+	if animation == null:
+		return
+	var library := AnimationLibrary.new()
+	library.add_animation(IDLE, animation)
+	animator = AnimationPlayer.new()
+	animator.name = "Animator"
+	model.add_child(animator)
+	animator.root_node = NodePath("..")
+	animator.add_animation_library("", library)
+	animator.play(IDLE)
+	animator.seek(_random.randf() * animation.length, true)
+
+
+func _compose_idle() -> Animation:
+	var variants: Array = _scope().get("anims", {}).get("Idle", {}).get("variants", [])
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if variants.is_empty() or skeletons.is_empty():
+		return null
+	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), (variants[0] as Dictionary).get("layers", []), true)
+	return animation if animation and _moves(animation) else null
+
+
+static func _moves(animation: Animation) -> bool:
+	for track in animation.get_track_count():
+		var count := animation.track_get_key_count(track)
+		if count < 2:
+			continue
+		var first: Variant = animation.track_get_key_value(track, 0)
+		for index in range(1, count):
+			var value: Variant = animation.track_get_key_value(track, index)
+			if value is Quaternion and absf((value as Quaternion).dot(first)) < STILL_DOT:
+				return true
+			if value is Vector3 and (value as Vector3).distance_to(first) > STILL_DISTANCE:
+				return true
+	return false
 
 
 func _apply_ghost() -> void:

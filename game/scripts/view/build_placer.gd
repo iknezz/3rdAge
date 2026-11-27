@@ -50,6 +50,7 @@ func update(at: Vector3, facing_yaw: float) -> void:
 	if not active():
 		return
 	point = Vector3(snappedf(at.x, GameConfig.BUILD_SNAP), 0.0, snappedf(at.z, GameConfig.BUILD_SNAP))
+	point.y = WorldMap.height(point.x, point.z)
 	yaw = facing_yaw
 	_ghost.global_position = point
 	_ghost.rotation.y = yaw
@@ -63,6 +64,16 @@ func confirm(builders: Array, keep_placing := false) -> Building:
 		return null
 	if not valid:
 		notice.emit("Can't build here: %s" % reason)
+		return null
+	if Net.is_client():
+		var helpers := builders.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and (unit as Unit).can_build())
+		if helpers.is_empty():
+			helpers = nearby_builders(point)
+		Net.request_place(building_name, point, yaw, helpers, Input.is_key_pressed(KEY_SHIFT))
+		if not helpers.is_empty():
+			RtsControls.speak(helpers, "Build" if (helpers[0] as Unit).visual and (helpers[0] as Unit).visual.sounds.set_for("Build") != "" else "Acknowledge")
+		if not keep_placing:
+			cancel()
 		return null
 	var price := cost()
 	if not Economy.spend(session.hero.player, price):
@@ -82,7 +93,7 @@ func confirm(builders: Array, keep_placing := false) -> Building:
 	if workers.is_empty():
 		notice.emit("%s placed. Send settlers to build it." % building.display_name)
 	else:
-		RtsControls.speak(workers, "Acknowledge")
+		RtsControls.speak(workers, "Build" if (workers[0] as Unit).visual and (workers[0] as Unit).visual.sounds.set_for("Build") != "" else "Acknowledge")
 	placed.emit(building)
 	if not keep_placing:
 		cancel()

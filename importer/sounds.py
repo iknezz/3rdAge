@@ -66,6 +66,18 @@ class SoundCatalog:
                     result.setdefault(key, {})[civ] = set_name
         return result, label
 
+    def convention_types(self, unit_name, civs):
+        result = {}
+        unit = unit_name.lower()
+        for civ in civs:
+            prefix = CIV_SOUND_PREFIX.get(civ, civ)
+            for gender, suffix in (("male", ""), ("female", FEMALE_SUFFIX)):
+                for kind in VOICE_TYPES:
+                    found = self.get(f"{prefix}{unit}{gender}{kind.lower()}")
+                    if found:
+                        result.setdefault(kind + suffix, {})[civ] = found["name"]
+        return result
+
     def impact_sets(self):
         result = {}
         for effect, relative in IMPACT_EFFECTS.items():
@@ -79,6 +91,11 @@ class SoundCatalog:
                     materials[material.tag.lower()] = sets
             result[effect] = materials
         return result
+
+
+VOICE_TYPES = ["Select", "Acknowledge", "Attack", "Build", "Farm", "GatherCoin", "GatherFruit", "GatherMeat", "GatherWood"]
+FEMALE_SUFFIX = "@female"
+CIV_SOUND_PREFIX = {"germans": "german", "russians": "russian", "ottomans": "ottoman"}
 
 
 def resolve(element, civ, target):

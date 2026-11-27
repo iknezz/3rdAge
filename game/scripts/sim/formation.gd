@@ -34,8 +34,10 @@ static func world_slots(point: Vector3, forward: Vector3, local: Array[Vector3])
 	flat = flat.normalized() if flat.length() > 0.001 else Vector3.FORWARD
 	var right := flat.cross(Vector3.UP).normalized()
 	var result: Array[Vector3] = []
-	for offset in local:
-		result.append(Vector3(point.x, 0.0, point.z) + right * offset.x - flat * offset.z)
+	for offset: Vector3 in local:
+		var slot := Vector3(point.x, 0.0, point.z) + right * offset.x - flat * offset.z
+		slot.y = WorldMap.height(slot.x, slot.z)
+		result.append(slot)
 	return result
 
 

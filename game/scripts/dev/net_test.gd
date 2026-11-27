@@ -1,0 +1,120 @@
+class_name NetTest
+extends Node
+
+const JOIN_TIMEOUT := 40.0
+
+var role := "host"
+var out_dir := ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	reparent.call_deferred(get_tree().root)
+	await get_tree().process_frame
+	GameConfig.ignore_player_input = true
+	Lan.status_changed.connect(func(text: String) -> void: print("NET %s status: %s" % [role, text]))
+	multiplayer.server_disconnected.connect(func() -> void: print("NET %s: server disconnected" % role))
+	multiplayer.connection_failed.connect(func() -> void: print("NET %s: connection failed" % role))
+	multiplayer.peer_disconnected.connect(func(id: int) -> void: print("NET %s: peer %d disconnected" % [role, id]))
+	multiplayer.connected_to_server.connect(func() -> void: print("NET %s: connected as %d" % [role, multiplayer.get_unique_id()]))
+	if role == "host":
+		await _host()
+	else:
+		await _client()
+	get_tree().quit()
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds, true, false, true).timeout
+
+
+func _shot(label: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(out_dir.path_join(label + ".png"))
+	print("NET %s %s" % [role, label])
+
+
+func _host() -> void:
+	Lan.host()
+	MatchSetup.set_slot(1, {"kind": MatchSetup.KIND_OPEN})
+	MatchSetup.set_slot(2, {"kind": MatchSetup.KIND_BOT, "team": 2})
+	var waited := 0.0
+	while MatchSetup.remote_humans() == 0 and waited < JOIN_TIMEOUT:
+		await _wait(0.5)
+		waited += 0.5
+	print("NET host lobby: %s" % str(MatchSetup.active().map(func(slot: Dictionary) -> String: return "%s/%s/team %d" % [slot["kind"], slot["name"], int(slot["team"])])))
+	if MatchSetup.remote_humans() == 0:
+		print("NET host: nobody joined")
+		return
+	MatchSetup.set_slot(1, {"team": 1})
+	await _wait(0.5)
+	Lan.start_match()
+	waited = 0.0
+	while not Net.started and waited < 60.0:
+		await _wait(0.5)
+		waited += 0.5
+	print("NET host started=%s entities=%d peers=%s" % [Net.started, Net.entities.size(), str(Net.peers())])
+	await _wait(9.0)
+	var main := get_tree().current_scene
+	var entry: Dictionary = Net.remote_heroes.get(2, {})
+	var remote_hero: Unit = entry.get("hero")
+	print("NET host: remote hero at %s, local hero at %s" % [str(remote_hero.global_position.snapped(Vector3.ONE * 0.1)) if remote_hero else "none",
+		str((main.get("hero") as Unit).global_position.snapped(Vector3.ONE * 0.1))])
+	var moved := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == 2 and unit.unit_name == "Musketeer":
+			var ai := unit.controller as AIController
+			if ai and ai.current() and ai.current().kind == Command.Kind.MOVE_TO:
+				moved += 1
+	print("NET host: player 2 musketeers with a move order: %d" % moved)
+	if remote_hero:
+		(main.get("rig") as CameraRig).focus_on(remote_hero.global_position)
+	await _shot("net_host")
+	await _wait(4.0)
+
+
+func _client() -> void:
+	await _wait(2.0)
+	Lan.join("127.0.0.1")
+	var waited := 0.0
+	while Net.role != Net.Role.CLIENT and waited < JOIN_TIMEOUT + 20.0:
+		await _wait(0.5)
+		waited += 0.5
+	print("NET client: joined=%s slot=%d" % [Lan.joined, Lan.local_slot()])
+	waited = 0.0
+	while (Net._local_hero == null) and waited < 60.0:
+		await _wait(0.5)
+		waited += 0.5
+	var hero: Unit = Net._local_hero
+	print("NET client: hero=%s player=%d entities=%d" % [str(hero.global_position.snapped(Vector3.ONE * 0.1)) if hero else "none", GameConfig.local_player, Net.entities.size()])
+	if hero == null:
+		return
+	await _wait(2.0)
+	var main := get_tree().current_scene
+	var start := hero.global_position
+	var direct := hero.controller as DirectController
+	direct.scripted_move = Vector2(0, -1)
+	direct.scripted_run = true
+	await _wait(3.0)
+	direct.scripted_move = Vector2.ZERO
+	direct.scripted_run = false
+	await _wait(1.0)
+	print("NET client: hero moved %.1f m (%s -> %s)" % [start.distance_to(hero.global_position), str(start.snapped(Vector3.ONE * 0.1)), str(hero.global_position.snapped(Vector3.ONE * 0.1))])
+	var session: PlayerSession = main.get("session")
+	session.toggle_rts()
+	var mine: Array = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == GameConfig.local_player and unit.unit_name == "Musketeer":
+			mine.append(unit)
+	var rts: RtsControls = main.get("rts")
+	rts.select(mine)
+	rts.order_move(hero.global_position + Vector3(10, 0, 10))
+	print("NET client: ordered %d musketeers, stock food %d wood %d" % [mine.size(), Economy.amount(GameConfig.local_player, "Food"), Economy.amount(GameConfig.local_player, "Wood")])
+	await _wait(5.0)
+	var center := Vector3.ZERO
+	for unit: Unit in mine:
+		center += unit.global_position
+	print("NET client: musketeers now around %s" % str((center / maxf(mine.size(), 1)).snapped(Vector3.ONE * 0.1)))
+	await _shot("net_client")

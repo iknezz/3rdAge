@@ -9,6 +9,8 @@ signal damaged(building: Building, amount: float, source: Node)
 const MIN_HEIGHT := 2.0
 const QUEUE_LIMIT := 5
 const FOUNDATION_HP_FACTOR := 0.1
+const RUBBLE_SECONDS := 2.0
+const RUBBLE_SINK := 0.4
 
 var unit_name := ""
 var player := GameConfig.LOCAL_PLAYER
@@ -35,6 +37,8 @@ var ranged_bonus: Dictionary = {}
 var _fire_cooldown := 0.0
 var _scan := 0.0
 var _defend_target: Unit = null
+var field_site: FieldSite = null
+var puppet := false
 
 
 func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
@@ -42,6 +46,7 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	player = owner_player
 	visual = ObjectVisual.new()
 	visual.name = "Visual"
+	visual.animate = true
 	add_child(visual)
 	if not visual.build(unit_name, player, 100.0):
 		return false
@@ -53,9 +58,10 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	cost = Economy.cost_of(proto)
 	radius = float(proto.get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
 	var listed: Variant = proto.get("train", [])
+	var allowed := Economy.trainable_for(player)
 	for entry: Variant in (listed if listed is Array else [listed]):
 		var trained_name := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
-		if GameConfig.TRAINABLE.has(trained_name):
+		if allowed.has(trained_name) and not Economy.NOT_TRAINED.has(trained_name) and not trains.has(trained_name):
 			trains.append(trained_name)
 	height = maxf(visual.bounds().size.y, MIN_HEIGHT)
 	var armor_entries: Variant = proto.get("armor", [])
@@ -85,6 +91,8 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	add_child(collider)
 	add_to_group("buildings")
 	add_to_group(GameConfig.NAVIGATION_GROUP)
+	if is_complete():
+		_open_field()
 	return true
 
 
@@ -101,6 +109,8 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		return
 	var resisted := amount * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
+	if hp > 0.0 and is_complete():
+		visual.set_health(hp / maxf(max_hp, 1.0))
 	damaged.emit(self, resisted, source)
 	if hp <= 0.0:
 		_destroy()
@@ -108,6 +118,7 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 
 func _destroy() -> void:
 	dying = true
+	Net.unit_event(self, "destroyed")
 	queue.clear()
 	if selected:
 		set_selected(false)
@@ -115,12 +126,18 @@ func _destroy() -> void:
 	remove_from_group(GameConfig.NAVIGATION_GROUP)
 	collision_layer = 0
 	var scene := get_tree().current_scene
-	Effects.collapse(scene, global_position, radius)
+	if not AoeParticles.play_anim_attachments(scene, visual.active_scope(), "Death", global_transform, GameConfig.COLLAPSE_SECONDS):
+		Effects.collapse(scene, global_position, radius)
 	var death_set := str(visual.manifest.get("sounds", {}).get("Death", {}).get("*", ""))
 	Sfx.play_at(death_set, global_position + Vector3.UP)
 	destroyed.emit(self)
+	var collapse := visual.play_collapse()
 	var tween := create_tween()
-	tween.tween_property(visual, "position:y", -height, GameConfig.COLLAPSE_SECONDS)
+	if collapse > 0.0:
+		tween.tween_interval(collapse + RUBBLE_SECONDS)
+		tween.tween_property(visual, "position:y", -height * RUBBLE_SINK, GameConfig.COLLAPSE_SECONDS)
+	else:
+		tween.tween_property(visual, "position:y", -height, GameConfig.COLLAPSE_SECONDS)
 	tween.tween_callback(queue_free)
 
 
@@ -136,12 +153,27 @@ func add_build(points: float) -> void:
 	if is_complete():
 		return
 	var before := progress
-	progress = minf(progress + points, build_points)
+	progress = minf(progress + points * Economy.speed_factor(player), build_points)
 	hp = minf(max_hp, hp + (progress - before) / build_points * max_hp * (1.0 - FOUNDATION_HP_FACTOR))
 	visual.set_progress(percent())
 	if is_complete():
 		hp = max_hp
+		_open_field()
 		completed.emit(self)
+
+
+func _open_field() -> void:
+	if field_site:
+		return
+	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
+	var unit_types: Variant = proto.get("unittype", [])
+	var listed: Array = unit_types if unit_types is Array else [unit_types]
+	if proto.get("initialresource") == null or not listed.has("Resource"):
+		return
+	field_site = FieldSite.new()
+	field_site.name = "Field"
+	add_child(field_site)
+	field_site.attach_to(self)
 
 
 func train_cost(trained_name: String) -> Dictionary:
@@ -152,11 +184,47 @@ func train_time(trained_name: String) -> float:
 	return maxf(float(AssetCache.unit(trained_name).get("proto", {}).get("trainpoints", 20.0)), 1.0)
 
 
+func apply_state(health: float, built: float, elapsed: float, queued: Array) -> void:
+	if not is_equal_approx(health, hp) and is_complete() and health > 0.0:
+		visual.set_health(health / maxf(max_hp, 1.0))
+	hp = health
+	train_elapsed = elapsed
+	queue.clear()
+	for entry: Variant in queued:
+		queue.append(str(entry))
+	if not is_equal_approx(built, progress):
+		var was_complete := is_complete()
+		progress = built
+		visual.set_progress(percent())
+		if is_complete() and not was_complete:
+			_open_field()
+			completed.emit(self)
+
+
+func apply_event(kind: String, args: Array) -> void:
+	match kind:
+		"destroyed":
+			if not dying:
+				hp = 0.0
+				_destroy()
+		"defend_shot":
+			var scene := get_tree().current_scene
+			Effects.muzzle(scene, args[0], args[1])
+			Effects.impact(scene, args[2], true)
+			Sfx.play_at("MusketShot", args[0])
+
+
 func train(trained_name: String) -> String:
+	if puppet:
+		Net.request_train(self, trained_name)
+		return ""
 	if not is_complete() or not trains.has(trained_name):
 		return "cannot train here"
 	if queue.size() >= QUEUE_LIMIT:
 		return "the queue is full"
+	var too_early := Economy.age_problem(player, trained_name)
+	if too_early != "":
+		return too_early
 	var proto: Dictionary = AssetCache.unit(trained_name).get("proto", {})
 	var needed := int(float(proto.get("populationcount", 1)))
 	if Economy.population(player) + needed > Economy.population_cap(player):
@@ -169,6 +237,9 @@ func train(trained_name: String) -> String:
 
 
 func cancel_last() -> void:
+	if puppet:
+		Net.request_cancel(self)
+		return
 	if queue.is_empty():
 		return
 	var name_removed: String = queue.pop_back()
@@ -200,13 +271,13 @@ func set_selected(value: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if dying:
+	if dying or puppet:
 		return
 	if ranged_damage > 0.0 and is_complete():
 		_defend(delta)
 	if queue.is_empty() or not is_complete():
 		return
-	train_elapsed += delta
+	train_elapsed += delta * Economy.speed_factor(player)
 	if train_elapsed >= train_time(queue[0]):
 		train_elapsed = 0.0
 		var finished: String = queue.pop_front()
@@ -236,6 +307,7 @@ func _defend(delta: float) -> void:
 	Effects.muzzle(scene, origin, direction)
 	Effects.impact(scene, _defend_target.chest_position(), true)
 	Sfx.play_at("MusketShot", origin)
+	Net.unit_event(self, "defend_shot", [origin, direction, _defend_target.chest_position()])
 	_defend_target.take_damage(ranged_damage * multiplier, "Ranged", self)
 
 
@@ -244,7 +316,7 @@ func _nearest_enemy() -> Unit:
 	var best_distance := ranged_reach + radius
 	for node in get_tree().get_nodes_in_group("units"):
 		var other := node as Unit
-		if other == null or other.player == player or not other.is_targetable():
+		if other == null or not GameConfig.is_enemy(player, other.player) or not other.is_targetable():
 			continue
 		var distance := other.global_position.distance_to(global_position)
 		if distance <= best_distance:

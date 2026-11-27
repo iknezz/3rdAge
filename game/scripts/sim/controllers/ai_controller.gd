@@ -36,6 +36,10 @@ func command(order: Command, append := false) -> void:
 	queue.append(order)
 
 
+func is_idle() -> bool:
+	return queue.is_empty() or (current().kind == Command.Kind.HOLD and _spotted == null)
+
+
 func current() -> Command:
 	return queue[0] if not queue.is_empty() else null
 
@@ -74,6 +78,8 @@ func intent(delta: float) -> UnitIntent:
 					queue.pop_front()
 				elif _spotted and unit.aggressive:
 					queue.push_front(Command.attack(_spotted, true))
+				elif unit.naval:
+					_naval_attack(structure, true, result)
 				else:
 					_raze_intent(structure, result)
 			else:
@@ -89,7 +95,7 @@ func intent(delta: float) -> UnitIntent:
 				result.face = order.facing
 		Command.Kind.GATHER:
 			var site := live as ResourceSite
-			if site == null or not site.is_available():
+			if site == null or not site.is_available() or not _can_reach(site):
 				site = _next_site(order)
 				order.target = site
 			if site == null:
@@ -149,13 +155,21 @@ func _next_site(order: Command) -> ResourceSite:
 	var best_distance := GameConfig.GATHER_SEARCH
 	for node in unit.get_tree().get_nodes_in_group("resources"):
 		var site := node as ResourceSite
-		if site == null or not site.is_available() or site.kind != order.resource_kind:
+		if site == null or not site.is_available() or site.kind != order.resource_kind or not _can_reach(site):
 			continue
 		var distance := site.global_position.distance_to(order.position)
 		if distance < best_distance:
 			best = site
 			best_distance = distance
 	return best
+
+
+func _can_reach(site: ResourceSite) -> bool:
+	if unit.gather_rate_for(site) <= 0.0:
+		return false
+	if unit.naval:
+		return WaterGrid.current != null and WaterGrid.current.connected(unit.global_position, site.global_position)
+	return true
 
 
 func _follow_intent(order: Command, result: UnitIntent) -> void:
@@ -223,7 +237,35 @@ func _move_intent(order: Command, delta: float, result: UnitIntent) -> void:
 		result.run = order.run
 
 
+func _naval_attack(target: Node3D, chase: bool, result: UnitIntent) -> void:
+	var offset := target.global_position - unit.global_position
+	offset.y = 0.0
+	var distance := offset.length()
+	var attack := Naval.choose_attack(unit, distance)
+	if attack == null:
+		return
+	unit.combat.naval_choice = attack
+	if distance > attack.reach * 0.95:
+		if chase:
+			result.move = unit.steer_towards(target.global_position)
+		return
+	if Naval.is_side_attack(attack):
+		result.face = Naval.broadside_heading(unit, target.global_position)
+		if not Naval.abeam(unit, target.global_position):
+			return
+	elif offset.length() > 0.01:
+		result.face = offset.normalized()
+	if unit.combat.can_attack(attack):
+		result.attack = UnitIntent.AttackKind.RANGED
+		result.target = target as Unit
+		result.target_building = target as Building
+		result.aim_point = target.global_position
+
+
 func _attack_intent(victim: Unit, chase: bool, result: UnitIntent) -> void:
+	if unit.naval:
+		_naval_attack(victim, chase, result)
+		return
 	var offset := victim.global_position - unit.global_position
 	offset.y = 0.0
 	var distance := offset.length()
@@ -262,7 +304,7 @@ func _nearest_enemy() -> Unit:
 	var best_distance := unit.line_of_sight
 	for node in unit.get_tree().get_nodes_in_group("units"):
 		var other := node as Unit
-		if other == null or other.player == unit.player or not other.is_targetable():
+		if other == null or not GameConfig.is_enemy(unit.player, other.player) or not other.is_targetable():
 			continue
 		var distance := other.global_position.distance_to(unit.global_position)
 		if distance <= best_distance:
