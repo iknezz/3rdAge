@@ -1,0 +1,6 @@
+3rdAge was created under Microsoft's "Game Content Usage Rules" using assets from Age of Empires III, and it is not endorsed by or affiliated with Microsoft.
+
+Game Content Usage Rules: https://www.xbox.com/en-US/developers/rules
+
+3rdAge is free and non-commercial. It is not sold, has no ads, and accepts no donations.
+It contains no Age of Empires III files. It reads the models, textures, animations and sounds from the player's own installed copy of Age of Empires III and converts them into a local cache on the player's PC.

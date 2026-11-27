@@ -1,0 +1,51 @@
+class_name Placement
+extends RefCounted
+
+const CHECK_HEIGHT := 2.0
+const CHECK_LIFT := 0.3
+const FIELD_MARGIN := 4.0
+const RING_STEP := 3.0
+const ANGLE_STEPS := 16
+
+
+static func footprint(unit_name: String) -> float:
+	return float(AssetCache.unit(unit_name).get("proto", {}).get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
+
+
+static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float, player: int, check_cost := true) -> String:
+	var radius := footprint(unit_name)
+	var half := GameConfig.FIELD_SIZE * 0.5 - FIELD_MARGIN - radius
+	if absf(point.x) > half or absf(point.z) > half:
+		return "too close to the edge"
+	if check_cost:
+		var price := Economy.cost_of(AssetCache.unit(unit_name).get("proto", {}))
+		if not Economy.can_afford(player, price):
+			return "need %s" % Economy.missing(player, price)
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(radius * 2.0, CHECK_HEIGHT, radius * 2.0)
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = shape
+	query.transform = Transform3D(Basis(Vector3.UP, yaw), point + Vector3.UP * (CHECK_LIFT + CHECK_HEIGHT * 0.5))
+	query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+	var hits: Array[Dictionary] = world.get_world_3d().direct_space_state.intersect_shape(query, 4)
+	for hit: Dictionary in hits:
+		var collider: Object = hit.get("collider")
+		if collider is Building or collider is ResourceSite:
+			return "something is in the way"
+		if collider is Unit:
+			return "units are in the way"
+	return ""
+
+
+static func find_spot(world: Node3D, unit_name: String, center: Vector3, yaw: float, player: int, min_distance: float, max_distance: float, random: RandomNumberGenerator) -> Variant:
+	var offset := random.randf() * TAU
+	var distance := min_distance
+	while distance <= max_distance:
+		for step in ANGLE_STEPS:
+			var angle := offset + TAU * step / ANGLE_STEPS
+			var point := center + Vector3(cos(angle), 0.0, sin(angle)) * distance
+			point = Vector3(snappedf(point.x, GameConfig.BUILD_SNAP), 0.0, snappedf(point.z, GameConfig.BUILD_SNAP))
+			if problem(world, unit_name, point, yaw, player, false) == "":
+				return point
+		distance += RING_STEP
+	return null

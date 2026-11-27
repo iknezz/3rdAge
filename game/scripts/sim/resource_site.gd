@@ -1,0 +1,73 @@
+class_name ResourceSite
+extends StaticBody3D
+
+signal depleted(site: ResourceSite)
+
+const MIN_HEIGHT := 1.0
+
+var unit_name := ""
+var kind := "Wood"
+var amount := 0.0
+var initial := 0.0
+var radius := 0.5
+var types: Array[String] = []
+var visual: ObjectVisual = null
+var display_name := ""
+
+
+func setup(name_in_cache: String) -> bool:
+	unit_name = name_in_cache
+	visual = ObjectVisual.new()
+	visual.name = "Visual"
+	add_child(visual)
+	if not visual.build(unit_name, 0):
+		return false
+	var proto: Dictionary = visual.manifest.get("proto", {})
+	display_name = str(visual.manifest.get("display_name", unit_name))
+	var resource: Variant = proto.get("initialresource", {})
+	if resource is Dictionary:
+		kind = str(resource.get("@resourcetype", kind))
+		initial = float(resource.get("#text", 0.0))
+	amount = initial
+	radius = float(proto.get("obstructionradiusx", 0.5)) * GameConfig.AOE3_UNIT_SCALE
+	types.append(str(proto.get("@name", unit_name)))
+	var unit_types: Variant = proto.get("unittype", [])
+	for entry: Variant in (unit_types if unit_types is Array else [unit_types]):
+		types.append(str(entry))
+	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+	collision_mask = 0
+	var shape := CylinderShape3D.new()
+	shape.radius = maxf(radius * GameConfig.RESOURCE_COLLIDER_FACTOR, 0.2)
+	shape.height = maxf(visual.bounds().size.y, MIN_HEIGHT)
+	var collider := CollisionShape3D.new()
+	collider.shape = shape
+	collider.position.y = shape.height * 0.5
+	add_child(collider)
+	add_to_group("resources")
+	add_to_group(GameConfig.NAVIGATION_GROUP)
+	return true
+
+
+func take(want: float) -> float:
+	if amount <= 0.0:
+		return 0.0
+	var got := minf(want, amount)
+	amount -= got
+	if amount <= 0.0:
+		amount = 0.0
+		depleted.emit(self)
+		remove_from_group("resources")
+		remove_from_group(GameConfig.NAVIGATION_GROUP)
+		queue_free()
+	return got
+
+
+func is_available() -> bool:
+	return amount > 0.0 and is_inside_tree() and not is_queued_for_deletion()
+
+
+func work_anim() -> String:
+	for entry: String in GameConfig.GATHER_ANIMS:
+		if types.has(entry):
+			return GameConfig.GATHER_ANIMS[entry]
+	return str(GameConfig.GATHER_ANIMS.get(kind, ""))

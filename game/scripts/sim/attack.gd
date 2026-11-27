@@ -1,0 +1,113 @@
+class_name Attack
+extends RefCounted
+
+const RANGED_NAMES := ["VolleyRangedAttack", "RangedAttack", "DefendRangedAttack", "StaggerRangedAttack"]
+const MELEE_NAMES := ["HandAttack", "VolleyHandAttack", "MeleeHandAttack", "DefendHandAttack"]
+const SPECIAL_WORDS := ["building", "sharpshoot", "crackshot", "swashbuckler", "heal", "convert"]
+const DEFAULT_HIT_TIME := 0.4
+
+var name := ""
+var ranged := false
+var damage := 0.0
+var damage_type := "Hand"
+var reach := 1.5
+var rate := 1.5
+var anim := ""
+var reload_anim := ""
+var hit_time := DEFAULT_HIT_TIME
+
+
+static func from_manifest(manifest: Dictionary, want_ranged: bool) -> Attack:
+	var tactics: Variant = manifest.get("tactics")
+	var data: Dictionary = tactics.get("data", {}) if tactics is Dictionary else {}
+	var actions := _as_array(data.get("action", []))
+	var proto: Dictionary = manifest.get("proto", {})
+	var protos := _as_array(proto.get("protoaction", []))
+	var chosen := _choose(actions, want_ranged)
+	if chosen.is_empty():
+		return null
+	return _build(manifest, chosen, protos, want_ranged)
+
+
+static func named(manifest: Dictionary, action_name: String) -> Attack:
+	var tactics: Variant = manifest.get("tactics")
+	var data: Dictionary = tactics.get("data", {}) if tactics is Dictionary else {}
+	var protos := _as_array(manifest.get("proto", {}).get("protoaction", []))
+	for action: Variant in _as_array(data.get("action", [])):
+		if action is Dictionary and _text(action.get("name")).to_lower() == action_name.to_lower():
+			return _build(manifest, action, protos, false)
+	return null
+
+
+static func _build(manifest: Dictionary, chosen: Dictionary, protos: Array, want_ranged: bool) -> Attack:
+	var attack := Attack.new()
+	attack.name = _text(chosen.get("name"))
+	attack.ranged = want_ranged
+	var proto_action: Dictionary = {}
+	for entry: Variant in protos:
+		if entry is Dictionary and _text(entry.get("name")).to_lower() == attack.name.to_lower():
+			proto_action = entry
+	attack.damage = _number(proto_action.get("damage", chosen.get("damage")), 10.0)
+	attack.damage_type = _text(proto_action.get("damagetype", "Ranged" if want_ranged else "Hand"))
+	var reach_units := _number(proto_action.get("maxrange", chosen.get("maxrange")), 12.0 if want_ranged else 1.75)
+	attack.reach = reach_units * GameConfig.AOE3_UNIT_SCALE
+	attack.rate = _number(proto_action.get("rof", chosen.get("rof")), 3.0 if want_ranged else 1.5)
+	var anims: Dictionary = manifest.get("anims", {})
+	attack.anim = _anim_name(anims, _text(chosen.get("anim")))
+	attack.reload_anim = _anim_name(anims, _text(chosen.get("reloadanim")))
+	attack.hit_time = _attack_tag(anims.get(attack.anim, {}))
+	return attack
+
+
+static func _choose(actions: Array, want_ranged: bool) -> Dictionary:
+	var by_name: Dictionary = {}
+	for action: Variant in actions:
+		if action is Dictionary:
+			by_name[_text(action.get("name")).to_lower()] = action
+	for candidate: String in (RANGED_NAMES if want_ranged else MELEE_NAMES):
+		if by_name.has(candidate.to_lower()):
+			return by_name[candidate.to_lower()]
+	var logic := "rangedlogic" if want_ranged else "handlogic"
+	for action: Variant in actions:
+		if not action is Dictionary or _text(action.get(logic)) != "1":
+			continue
+		var lowered := _text(action.get("name")).to_lower()
+		if SPECIAL_WORDS.all(func(word: String) -> bool: return not lowered.contains(word)):
+			return action
+	return {}
+
+
+static func _anim_name(anims: Dictionary, wanted: String) -> String:
+	if wanted == "" or anims.has(wanted):
+		return wanted
+	for key: String in anims:
+		if key.to_lower() == wanted.to_lower():
+			return key
+	return ""
+
+
+static func _attack_tag(definition: Dictionary) -> float:
+	var variants: Array = definition.get("variants", [])
+	if variants.is_empty():
+		return DEFAULT_HIT_TIME
+	for tag: Dictionary in variants[0].get("tags", []):
+		if str(tag.get("type", "")).to_lower() == "attack" and tag.get("time") != null:
+			return clampf(float(tag["time"]), 0.05, 0.95)
+	return DEFAULT_HIT_TIME
+
+
+static func _as_array(value: Variant) -> Array:
+	if value is Array:
+		return value
+	return [] if value == null or (value is String and value == "") else [value]
+
+
+static func _text(value: Variant) -> String:
+	if value is Dictionary:
+		return str(value.get("#text", ""))
+	return "" if value == null else str(value)
+
+
+static func _number(value: Variant, fallback: float) -> float:
+	var text := _text(value)
+	return float(text) if text.is_valid_float() else fallback

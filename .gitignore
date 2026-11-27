@@ -1,0 +1,17 @@
+# Never commit game files or anything converted from them
+*.bar
+*.gr2
+*.grn
+*.ddt
+*.xmb
+*.wav
+*.mp3
+*.bik
+aoe3_cache/
+extracted/
+importer/out/
+
+__pycache__/
+*.pyc
+game/.godot/
+game/.import/

@@ -1,0 +1,107 @@
+importer/granny/ — explanations for the code in this folder (the code itself carries no comments).
+Format background: docs/formats.md section 6.
+
+
+grn_helper.c
+============
+32-bit Windows console program that loads the player's own granny2.dll (Granny 2.5.0.10 in the legacy
+game) and turns Granny files into JSON for importer/gr2.py. It has to be 32-bit because granny2.dll is.
+No Granny header or code is used: the few functions it calls are declared here from their export names,
+and struct layouts are read at runtime from the type descriptions the DLL itself exports.
+
+Usage:
+    grn_helper GRANNY2_DLL version
+        Prints GrannyGetVersionString().
+    grn_helper GRANNY2_DLL types
+        Prints the member layout of the FileInfo, Model, Skeleton, Bone and Animation types (debugging).
+    grn_helper GRANNY2_DLL dump IN.gr2 OUT.json
+        Generic dump of the whole file: everything reachable from the file info, following the type
+        descriptions. Shared objects are written once with "$id" and referenced afterwards as {"$ref": id}.
+        Variant arrays (vertex data) are written as {"$layout": [[name, type, width], ...], "rows": [[...], ...]}
+        so the vertex format is known. Arrays of a one-member scalar type (index lists) become plain lists.
+    grn_helper GRANNY2_DLL tracks ANIM.gr2 ANIM_INDEX OUT.json
+        Name, duration and art tool of one animation, plus the track names of each of its track groups.
+        Cheap (no sampling); used to pick which model to sample a clip with.
+    grn_helper GRANNY2_DLL sample MODEL.gr2 ANIM.gr2 MODEL_INDEX ANIM_INDEX FPS OUT.json
+        Binds animation ANIM_INDEX of ANIM.gr2 to model MODEL_INDEX of MODEL.gr2 and samples every bone's
+        local transform at FPS from 0 to the animation's duration (last sample exactly at the end).
+        Output: model and animation names, duration, time step, both files' ArtToolInfo (basis and units),
+        the track group used and whether it matched the model by name, the skeleton's bone names, the
+        animation's track names, the sample times and frames[frame][bone] = 16 floats
+        (position xyz, orientation xyzw, scale/shear 3x3 row-major). Values are in each file's own basis;
+        gr2.py converts them.
+Exit codes: 0 ok, 2 usage or Granny error (message on stderr), 3 crash caught by structured exception
+handling (also on stderr).
+
+TypeDef / Transform
+    granny_data_type_definition as laid out in 2.5 (32 bytes: type, name, reference type, array width,
+    three extra ints, one ignored word) and granny_transform (flags, position, orientation, scale/shear).
+    The 32-byte stride was verified by walking GrannyFileInfoType and getting sensible member names.
+
+M_* enum
+    Granny member types. The ones that matter here: inline, reference, reference-to-array (count, pointer),
+    array-of-references (count, pointer to pointers), variant reference (type, pointer),
+    reference-to-variant-array (type, count, pointer), string, transform, and the scalar kinds.
+
+Function pointer typedefs / load_granny()
+    All Granny functions are __stdcall and exported with decorated names (_Name@argbytes); the argument byte
+    counts match these declarations. The *Type exports are pointer variables, so need_type() dereferences
+    the exported address once. Missing exports stop the helper with a clear error.
+
+member_size() / struct_size() / check_size_convention()
+    GrannyGetMemberTypeSize returns a member's full size including its array width; a struct's size is the
+    sum of its members. GrannyGetTotalTypeSize is NOT the struct size in 2.5 (it returns the size of the
+    definition array), so it is only printed by the types command. check_size_convention() stops the helper
+    if a future DLL reports a 16-float member as anything but 64 bytes.
+
+member_offset(type, name)
+    Byte offset of a named member, by summing the sizes of the members before it. Lets the sample command
+    read Models, Skeleton, Bones, Duration and so on without hard-coded offsets.
+
+was_seen()
+    Remembers every object already written, so shared objects (a vertex data referenced by a mesh and by the
+    file info, a skeleton referenced by a model) are dumped once and referenced afterwards.
+
+write_string / write_float / write_scalar
+    JSON output helpers. Non-ASCII bytes are written as \u00XX (the strings are 8-bit paths and names).
+    NaN and infinity become null because JSON cannot hold them.
+
+write_referenced / write_inline_array / write_rows / write_one / write_member / write_struct
+    The generic walker. write_struct visits members in order, advancing by member_size(); write_member
+    handles fixed-size arrays (ArrayWidth > 1); write_one dispatches on the member type.
+
+read_file / open_granny / open_output
+    Read a .gr2 into memory and hand it to GrannyReadEntireFileFromMemory (which also decompresses
+    compressed sections); open the output file with a 1 MB buffer.
+
+command_tracks
+    Walks Animations[index].TrackGroups[*].TransformTracks[*].Name using offsets from the DLL's type
+    descriptions.
+
+command_dump / command_sample / array_item / write_art_tool
+    The dump and sample commands. Sampling uses Granny's own animation system: InstantiateModel,
+    BeginControlledAnimation + SetTrackGroupTarget + EndControlledAnimation (so a specific track group can
+    be chosen; FindTrackGroupForModel picks the one named after the model, else group 0), then for each
+    frame SetModelClock + SampleModelAnimations + GetLocalPoseTransform. This means Granny decompresses
+    its own curves and we never reimplement any curve format.
+
+print_type / run / main
+    The types command, argument dispatch, and a __try/__except wrapper so a crash inside Granny is reported
+    instead of killing the importer silently.
+
+
+build.py
+========
+Builds grn_helper.c into importer/out/granny/grn_helper.exe (gitignored) with MSVC targeting x86.
+Run: python importer/granny/build.py [--force]. gr2.py calls build() automatically.
+
+find_vcvars32()
+    Asks vswhere.exe for the latest Visual Studio / Build Tools installation that has the C++ x86/x64 tools
+    and returns its vcvars32.bat; falls back to scanning the usual Program Files folders.
+
+is_current() / build(force, quiet)
+    Rebuilds only when the exe is missing or older than the source. The compile runs through
+    `cmd /d /s /c "call vcvars32.bat && cl ..."` as one string, because passing a list makes Python escape
+    the inner quotes in a way cmd does not understand. Flags: /O2 /W3, /MT (static runtime, so the exe has
+    no MSVC runtime dependency), /EHa (structured exceptions for the crash guard), /MACHINE:X86.
+    Raises RuntimeError with the compiler output if the build fails or no build tools are installed.

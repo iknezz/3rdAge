@@ -1,0 +1,292 @@
+class_name RtsControls
+extends Node
+
+signal selection_changed(units: Array[Unit])
+signal box_changed(rect: Rect2, visible: bool)
+
+const CLICK_PIXELS := 6.0
+const RAY_LENGTH := 2000.0
+const UNIT_SCREEN_HEIGHT := 0.9
+
+var rig: CameraRig = null
+var placer: BuildPlacer = null
+var selected_building: Building = null
+var player := GameConfig.LOCAL_PLAYER
+var selected: Array[Unit] = []
+var active := false:
+	set(value):
+		active = value
+		if not active:
+			_dragging = false
+			box_changed.emit(Rect2(), false)
+var _dragging := false
+var _drag_start := Vector2.ZERO
+var _drag_now := Vector2.ZERO
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not active or rig == null or GameConfig.ignore_player_input:
+		return
+	if placer and placer.active():
+		_placement_input(event)
+		return
+	if event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			if button.pressed:
+				_dragging = true
+				_drag_start = button.position
+				_drag_now = button.position
+			elif _dragging:
+				_dragging = false
+				box_changed.emit(Rect2(), false)
+				_finish_selection(button.shift_pressed)
+		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
+			order_at_screen(button.position, button.shift_pressed)
+	elif event is InputEventMouseMotion and _dragging:
+		_drag_now = (event as InputEventMouseMotion).position
+		box_changed.emit(_drag_rect(), _drag_rect().size.length() >= CLICK_PIXELS)
+
+
+func select_building(building: Building) -> void:
+	if selected_building and is_instance_valid(selected_building):
+		selected_building.set_selected(false)
+	selected_building = building
+	if building:
+		select([], false)
+		building.set_selected(true)
+
+
+func builders() -> Array:
+	return selected.filter(func(unit: Unit) -> bool: return is_instance_valid(unit) and unit.can_build() and unit.is_alive())
+
+
+func placement_yaw() -> float:
+	return rig.rts_yaw + PI
+
+
+func select(units: Array, additive := false, announce := false) -> void:
+	if not units.is_empty() and selected_building:
+		select_building(null)
+	var next: Array[Unit] = []
+	if additive:
+		next.assign(selected)
+	for item in units:
+		var unit := item as Unit
+		if unit and is_instance_valid(unit) and not next.has(unit):
+			next.append(unit)
+	for unit in selected:
+		if is_instance_valid(unit) and not next.has(unit):
+			unit.set_selected(false)
+	for unit in next:
+		unit.set_selected(true)
+	selected = next
+	selection_changed.emit(selected)
+	if announce:
+		speak(selected, "Select")
+
+
+func select_in_rect(rect: Rect2, additive := false, announce := false) -> void:
+	select(units_in_rect(rect), additive, announce)
+
+
+static func speak(units: Array, sound_type: String) -> bool:
+	var speaker: Unit = null
+	for item in units:
+		var unit := item as Unit
+		if unit == null or not is_instance_valid(unit) or not unit.is_alive():
+			continue
+		if speaker == null or (unit.is_hero and not speaker.is_hero):
+			speaker = unit
+	return speaker != null and speaker.visual != null and speaker.visual.sounds.voice(sound_type)
+
+
+func units_in_rect(rect: Rect2) -> Array[Unit]:
+	var result: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or unit.player != player or unit.life == Unit.Life.DEAD:
+			continue
+		var point := unit.global_position + Vector3.UP * UNIT_SCREEN_HEIGHT
+		if rig.camera.is_position_behind(point):
+			continue
+		if rect.has_point(rig.camera.unproject_position(point)):
+			result.append(unit)
+	return result
+
+
+func pick_object(screen: Vector2) -> Node3D:
+	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
+	var collider: Object = hit.get("collider") if not hit.is_empty() else null
+	return collider as Node3D if collider is Building or collider is ResourceSite else null
+
+
+func pick_unit(screen: Vector2) -> Unit:
+	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_UNITS))
+	return hit.get("collider") as Unit if not hit.is_empty() else null
+
+
+func ground_point(screen: Vector2) -> Variant:
+	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
+	return hit["position"] if not hit.is_empty() else null
+
+
+func order_at_screen(screen: Vector2, queue := false) -> void:
+	_prune()
+	if selected.is_empty():
+		return
+	var clicked := pick_unit(screen)
+	if clicked and clicked.player != player and clicked.is_targetable():
+		order_attack(clicked, queue)
+		return
+	var object := pick_object(screen) if clicked == null else null
+	if object is ResourceSite:
+		order_gather(object as ResourceSite, queue)
+		return
+	if object is Building and (object as Building).player == player and not (object as Building).is_complete():
+		order_build(object as Building, queue)
+		return
+	if object is Building and (object as Building).player != player and (object as Building).is_targetable():
+		order_attack_building(object as Building, queue)
+		return
+	if clicked and clicked.player == player and not selected.has(clicked):
+		for unit in selected:
+			_command(unit, Command.follow(clicked), queue)
+		_marker(clicked.global_position)
+		speak(selected, "Acknowledge")
+		return
+	var point: Variant = ground_point(screen)
+	if point is Vector3:
+		order_move(point, queue)
+		speak(selected, "Acknowledge")
+
+
+func order_attack(victim: Unit, queue := false) -> void:
+	_prune()
+	for unit in selected:
+		_command(unit, Command.attack(victim), queue)
+	_marker(victim.global_position, GameConfig.player_color(victim.player))
+	speak(selected, "Attack")
+
+
+func order_attack_building(structure: Building, queue := false) -> void:
+	_prune()
+	for unit in selected:
+		_command(unit, Command.attack(structure), queue)
+	_marker(structure.global_position, GameConfig.player_color(structure.player))
+	speak(selected, "Attack")
+
+
+func order_gather(site: ResourceSite, queue := false) -> void:
+	_prune()
+	for unit in selected:
+		if unit.can_gather():
+			_command(unit, Command.gather(site), queue)
+	_marker(site.global_position, GameConfig.ORDER_COLOR)
+	speak(selected, "Acknowledge")
+
+
+func order_build(building: Building, queue := false) -> void:
+	_prune()
+	for unit in selected:
+		if unit.can_build():
+			_command(unit, Command.build(building), queue)
+	_marker(building.global_position, GameConfig.ORDER_COLOR)
+	speak(selected, "Acknowledge")
+
+
+func order_move(point: Vector3, queue := false) -> void:
+	_prune()
+	if selected.is_empty():
+		return
+	var slots := formation(point, selected.size())
+	for pair: Array in Formation.assign(selected, slots, point):
+		_command(pair[0], Command.move_to(pair[1]), queue)
+	_marker(point)
+
+
+func formation(point: Vector3, count: int) -> Array[Vector3]:
+	var local := Formation.local_slots(count, Formation.columns_for(count), GameConfig.FORMATION_SPACING)
+	return Formation.world_slots(point, _formation_forward(point), local)
+
+
+func _formation_forward(point: Vector3) -> Vector3:
+	var center := Vector3.ZERO
+	for unit in selected:
+		center += unit.global_position
+	center /= maxf(1.0, selected.size())
+	var forward := Vector3(point.x - center.x, 0.0, point.z - center.z)
+	if forward.length() < 0.5:
+		forward = -rig.camera.global_basis.z
+		forward.y = 0.0
+	return forward.normalized()
+
+
+func _command(unit: Unit, command: Command, queue: bool) -> void:
+	var ai := unit.controller as AIController
+	if ai:
+		ai.command(command, queue)
+
+
+func _marker(point: Vector3, color := GameConfig.ORDER_COLOR) -> void:
+	MoveMarker.spawn(get_tree().current_scene, point, color)
+
+
+func _finish_selection(additive: bool) -> void:
+	var rect := _drag_rect()
+	if rect.size.length() < CLICK_PIXELS:
+		var unit := pick_unit(_drag_now)
+		var object := pick_object(_drag_now) if unit == null else null
+		if unit and unit.player == player and unit.life != Unit.Life.DEAD:
+			select([unit], additive, true)
+		elif object is Building and (object as Building).player == player and not additive:
+			select_building(object as Building)
+		elif not additive:
+			select([], false)
+			select_building(null)
+	else:
+		select_in_rect(rect, additive, true)
+
+
+func _drag_rect() -> Rect2:
+	return Rect2(_drag_start, _drag_now - _drag_start).abs()
+
+
+func _ray(screen: Vector2, mask: int) -> Dictionary:
+	var origin := rig.camera.project_ray_origin(screen)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + rig.camera.project_ray_normal(screen) * RAY_LENGTH, mask)
+	return rig.get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _prune() -> void:
+	var before := selected.size()
+	selected.assign(selected.filter(func(unit: Unit) -> bool: return is_instance_valid(unit) and unit.life != Unit.Life.DEAD))
+	if selected.size() != before:
+		selection_changed.emit(selected)
+
+
+func _placement_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var point: Variant = ground_point((event as InputEventMouseMotion).position)
+		if point is Vector3:
+			placer.update(point, placement_yaw())
+	elif event is InputEventMouseButton and event.pressed:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT:
+			var point: Variant = ground_point(button.position)
+			if point is Vector3:
+				placer.update(point, placement_yaw())
+			placer.confirm(builders(), button.shift_pressed)
+			get_viewport().set_input_as_handled()
+		elif button.button_index == MOUSE_BUTTON_RIGHT:
+			placer.cancel()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("release_mouse"):
+		placer.cancel()
+
+
+func _process(_delta: float) -> void:
+	if not selected.is_empty():
+		_prune()
+	if selected_building and not is_instance_valid(selected_building):
+		selected_building = null

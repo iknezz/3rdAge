@@ -1,0 +1,658 @@
+game/ — explanations for the GDScript code (the code itself carries no comments).
+Godot 4.7. Architecture follows 3rdAge.md section 5.1: the simulation (sim/) knows nothing about cameras;
+every unit is driven by a controller; commands are data. Asset cache format: docs/cache.md.
+
+
+project.godot
+=============
+config/name "3rdAge" decides where user:// points: %APPDATA%\Godot\app_userdata\3rdAge on Windows, which is
+where importer/main.py writes the cache. Changing the name or enabling a custom user dir moves user:// and
+must be mirrored in importer/main.py (GODOT_PROJECT_NAME / default_cache_dir).
+Autoloads: GameConfig (constants, input map), AssetCache (cache loading), Music (soundtrack). Physics runs at
+60 Hz with physics interpolation on, so units move smoothly at any frame rate.
+After a fresh checkout run `godot --headless --path game --import` once (or open the project in the editor)
+so Godot registers the class_name scripts in game/.godot (gitignored).
+The *.gd.uid files next to each script are Godot 4.4+ resource IDs written by that import; Godot's guidance
+is to keep them under version control with the scripts. They contain no game data.
+If the editor has the project open while project.godot changes on disk (e.g. a new autoload), reload it
+(Project > Reload Current Project) so the editor does not save its stale copy over the change.
+
+
+scenes/main.tscn
+================
+Just the root Node3D with scripts/main.gd. Everything else is built in code.
+
+
+scripts/main.gd
+===============
+Builds the scene: environment (procedural sky, sun with shadows, light fog), the 256 x 256 m field, the
+Explorer (hero), 10 blue Musketeers holding position 14 m to the hero's right (out of the firing lane),
+5 red training dummies 18 m ahead (passive, respawn 6 s after dying), 3 red aggressive enemy Musketeers
+60 m ahead, the camera rig, RtsControls, the PlayerSession and the HUD; then starts the gameplay music.
+If the asset cache is missing or broken it shows AssetCache.error instead.
+spawn(unit_name, at, selectors, owner_player)
+    Creates a Unit for a player (1 = you, 2 = enemy); selectors override GameConfig.DEFAULT_SELECTORS.
+spawn_dummy(at)
+    An enemy Musketeer with aggressive = false and a Hold order: it never fights. When it dies, a new one
+    appears at the same spot after DUMMY_RESPAWN_SECONDS.
+_grass_texture()
+    First extra texture in the manifest whose path contains "grass" and has no alpha.
+--autotest=DIR [--scenario=m1|m2|m3] (after "--" on the Godot command line)
+    Sets GameConfig.ignore_player_input before anything is built (so the session leaves the mouse free and
+    real keys/mouse cannot disturb the test), skips the music, and adds AutoTest.
+The Microsoft notice is deliberately not shown on screen (the user's choice); its text is in
+legaldisclaimer.txt at the repo root. Brief rule 5 still wants it in the in-game credits, so a future
+credits/menu screen should show that file's text.
+
+
+shaders/team_color.gdshader
+===========================
+Team colors. AoE3 unit textures carry a player-color mask in their alpha channel: alpha 0 marks the areas
+(coats, cuffs, trim) that take the player's color, and those pixels are near-white so they tint well
+(verified on musketeer_2age and b_explorer). The shader blends texture x team color by (1 - alpha).
+Applied by UnitVisual only to materials whose glTF extras say aoe3_alpha = "player_color".
+
+
+scripts/core/game_config.gd (autoload GameConfig)
+=================================================
+AOE3_UNIT_SCALE = 0.85: AoE3 models are oversized (the Explorer is 2.14 units tall); 0.85 makes him about
+1.8 m. Applied to every unit visual, to the proto speeds (walk 3.8 m/s, run 5.5 m/s), weapon ranges and
+lines of sight, so animation, movement and combat stay in step.
+Direct-mode camera numbers are the brief's (5.2): 3rd person 3.5 m (2-6 m), 1.7 m up, 0.5 m shoulder,
+FOV 70, 0.35 s blends; 1st person FOV 80 (70-100 with [ and ]), near 0.05 m.
+FIRST_PERSON_EYE = (0.1, 0.12, -0.05): where the first-person camera sits relative to the head bone, in the
+camera's own frame (right, up, back). The Biped head bone's origin is at the top of the neck, level with the
+shoulders, so a camera there looks straight across the collar and the raised left arm in the firing pose.
+12 cm up is roughly where the eyes are, and 10 cm right puts the musket at the lower right of the view
+instead of along the horizon. Measured with the autotest's fp_probe.
+Aiming (right mouse) narrows the FOV to 70 %.
+RTS camera: pitch 50 degrees and height 40 m (20-80 m) are the brief's; FOV 40 is ours.
+Players: 1 local (blue), 2 enemy (red). Hero ring gold.
+Combat tuning (brief 5.4: hitscan with some spread, damage falls off with distance):
+    full musket damage within the weapon's AoE3 range, falling linearly to 30 % at 4x that range, nothing
+    beyond 6x (Explorer: 13.6 m full, 54 m at 30 %, 82 m max); player spread 0.6 degrees standing, 2.5
+    moving, halved while aiming; AI spread 1.2 degrees with the same damage numbers; melee hit capsule 0.6 m
+    radius at chest height; hero knockout 30 s, revive within 2.5 m of a friendly unit, back at 50 % HP;
+    corpses stay 8 s; AI thinks 5 times a second.
+Physics layers: 1 world (the camera collides with this only), 2 units. Render layer 2: hidden in first
+person (the hero's hat).
+Firing from 1st/3rd person: FIRE_FACE_HOLD 1.2 s of facing the aim after an attack starts, turning at
+TURN_RATE_FAST 25 (instead of 10), and the upper body may lead the legs by at most AIM_MAX_TWIST 70
+degrees while they catch up.
+Sound: SFX bus at -3 dB, Voice bus at 0 dB. FOOTSTEP_GAIN 2.5 on top of AoE3's own 0.1 for footsteps (AoE3
+mixes for a camera far above; next to the unit its footsteps were inaudible, about -55 dB in a recording).
+Grunts on half the hits that land, at most every 1.2 s per unit. A bullet passing within 2.5 m of the
+listener plays a zing, unless the shooter is within 4 m of it (your own shots). In RTS view the listener
+sits 14 m above the ground point the camera looks at (RTS_LISTENER_HEIGHT) instead of 40 m up in the
+camera.
+Squad orders (brief 5.5): they reach your units within SQUAD_RADIUS 30 m when there is no squad yet. Follow
+me puts them in rows of FOLLOW_COLUMNS 4 starting FOLLOW_FIRST_ROW 2.5 m behind the hero; Hold here forms
+a line of up to HOLD_LINE_MAX 8 per row on the hero. Attack my target and Charge take the enemy under the
+crosshair, or failing that the enemy closest to the crosshair within SQUAD_TARGET_CONE 4 degrees (and
+SQUAD_TARGET_RANGE 150 m of the hero); Charge with nothing near the crosshair takes the enemy nearest the
+hero within CHARGE_RANGE 40 m.
+INPUT_KEYS / _ready()
+    Input actions with physical key codes: WASD, Shift, V, Tab, C, Q/E, Space, [ ], M, N, 1 musket, 2 sword,
+    Q squad menu (the same key as RTS rotate left; each mode only listens to its own action), F1-F5 the five
+    squad orders.
+    The mouse buttons are read directly (left attack, right aim).
+ignore_player_input
+    Set by the autotest. Every input handler and the keyboard/mouse reads check it.
+
+
+scripts/core/asset_cache.gd (autoload AssetCache)
+=================================================
+Reads user://aoe3_cache/manifest.json and loads cache files at runtime.
+reload()                   tells apart the three ways the manifest can fail (missing, unreadable, invalid
+                           JSON or wrong layout) and puts the reason, with the real folder, into `error`.
+unit(name)                 units/<unit>.json (case-insensitive name), cached.
+instantiate(gltf)          loads a model glTF once as a template and returns a duplicate (meshes, skins and
+                           materials are shared between instances).
+animation(gltf)            the single Animation of an anim glTF, cached and shared.
+texture(png)               PNG as ImageTexture with mipmaps (terrain, selection circles, portraits).
+sound(wav)                 a cache WAV as AudioStreamWAV (AudioStreamWAV.load_from_file at runtime), cached.
+soundset(name)             manifest "sounds"."soundsets" entry, case-insensitive (anim tags spell "bulletZing").
+impact_set(effect, material) the first soundset of an impact effect for a material ("gun", "flesh").
+generic_set(key)           "footsteps" or "near_miss" soundset names from the manifest.
+_load_gltf
+    Two things are required for runtime glTF loading in Godot 4.7, found by testing:
+    - GLTFState.handle_binary_image must be HANDLE_BINARY_EMBED_AS_UNCOMPRESSED. The default tries to extract
+      and import textures through the editor's import system and crashes at runtime.
+    - generate_scene() returns ImporterMeshInstance3D nodes at runtime; _convert_importer_meshes replaces them
+      with MeshInstance3D (keeping skin and skeleton path).
+    Material glTF extras survive as material metadata ("extras"), which the team-color code relies on.
+    _prepare_materials turns on anisotropic mipmapped filtering and generates mipmaps for embedded textures.
+_exit_tree frees the templates (they are never in the scene tree).
+
+
+scripts/core/music.gd (autoload Music)
+======================================
+Plays the AoE3 soundtrack copied into the cache by the importer (manifest "music": gameplay, battle,
+interface). play_category(name) shuffles that category (Fisher-Yates) and plays it end to end, reshuffling
+when it runs out without repeating the last track first. Each track fades in over 1.5 s at -10 dB.
+MP3s are loaded at runtime by giving the file bytes to AudioStreamMP3.data. M toggles mute, N skips.
+title_of() turns file names into readable titles; track_started(title) feeds the HUD.
+
+
+scripts/core/sfx.gd (autoload Sfx)
+==================================
+Plays AoE3 soundsets. Each play picks a random file of the set, uses the set's volume times the file's,
+and a pitch within +-4 % so repeated shots don't sound identical.
+play_at(set, position, gain): an AudioStreamPlayer3D that frees itself when done (inverse-distance falloff,
+unit size 6 m, inaudible beyond 90 m; sounds farther than that from the listener are not started at all).
+A set's maxnum caps how many of its sounds play at once, as in AoE3.
+play_flat(set, gain): the same without position.
+voice(set): unit voice lines on their own player and bus: one at a time, a new line replaces the old one
+unless it started less than 0.25 s ago (so one click doesn't stack ten Musketeers talking).
+near_miss(set, from, to): plays the zing at the point of a shot's path closest to the listener.
+played: how often each soundset played (the audio self-test prints it).
+The SFX and Voice buses are created at startup if the project has none.
+
+scripts/sim/command.gd (Command)
+================================
+Commands are data (brief 5.1): MOVE_TO, ATTACK, GATHER, BUILD, FOLLOW, HOLD, CHARGE with a position, a target
+node, a run flag and `automatic` (true for attacks the AI started itself on spotting an enemy). RTS
+right-clicks create MOVE_TO (ground), ATTACK (enemy) and FOLLOW (own unit); squad orders create the same
+objects.
+FOLLOW can carry a formation slot: `offset` in the leader's frame (x right, z back) with use_offset true.
+HOLD can carry `facing`, the direction to turn to while nothing is in range. charge(victim) is CHARGE with
+run set.
+
+scripts/sim/formation.gd (Formation)
+====================================
+Formation slots shared by RTS moves and squad orders.
+local_slots(count, columns, spacing, first_row_back): rows of up to `columns`, each row centred, rows going
+back (+z). line_with_gap: a front line with the middle left free (for Hold here, so the hero stands in the
+line instead of behind someone), an even number of units in it, the rest in rows behind.
+world_slots(point, forward, local): places local slots at a point facing a direction.
+assign(units, slots, point): the unit farthest from the point picks its nearest free slot first (so early
+picks never wall off later ones; the M2 lesson).
+
+scripts/sim/unit_intent.gd (UnitIntent)
+=======================================
+What a controller wants this tick: move (world direction, length <= 1), run, face (direction to face;
+zero = face the movement direction), attack (NONE / RANGED / MELEE) with aim_point, target and spread
+(degrees), and a speed factor `slow`.
+
+scripts/sim/attack.gd (Attack)
+==============================
+One weapon of a unit, read from its manifest instead of hard-coded:
+- which action: the tactics file's actions, preferring VolleyRangedAttack / RangedAttack (ranged) and
+  HandAttack / VolleyHandAttack (melee), else any action with rangedlogic/handlogic that is not a special
+  ability (building, sharpshoot, crackshot, swashbuckler, heal, convert);
+- damage, damage type, max range and rate of fire from the proto's ProtoAction of the same name (the proto
+  is authoritative: the Musketeer's tactics still say 13 ranged damage, its proto says 23, AoE3's value);
+- the animation and reload animation names from the tactics action, matched case-insensitively to the anim
+  XML ("charge_attack" vs "Charge_attack");
+- hit_time: the anim's own "Attack" tag (fraction of the clip when the blow lands or the shot fires:
+  Explorer musket 0.39, sword 0.29, Musketeer volley 0.48).
+Ranges are converted to metres with AOE3_UNIT_SCALE.
+
+scripts/sim/combat.gd (Combat)
+==============================
+A unit's fighting state, shared by player and AI so both use the same numbers (brief 5.4).
+start(attack, aim_point, target, spread): refuses if the unit is not alive, another attack is still
+waiting to land, or that weapon is cooling down (musket and sword cool down separately, so you can draw
+the sword while reloading). Plays the attack animation (upper body only for a ranged shot while moving),
+lands the hit after clip length x hit_time, then plays the reload animation stretched over the rest of
+the rate of fire. busy blocks most movement until the hit lands.
+_fire(): a ray from eye height toward the aim point (or the target's chest for AI) with a random spread
+inside a cone; the first unit or piece of world it meets is hit. Enemy units take damage x falloff
+(distance); friends block the shot without damage. The visual shows muzzle smoke and an impact puff.
+retarget(aim_point): updates a pending ranged shot's aim point (the player's crosshair while the shot winds
+up); AI shots at a target unit are left alone.
+_strike(): a horizontal capsule from the chest forward over the weapon's reach; the nearest enemy inside
+it and within 70 degrees of where the unit faces takes the damage.
+hit_landed(target, amount) drives the HUD's hit marker.
+
+scripts/sim/unit.gd (Unit)
+==========================
+CharacterBody3D with a 1.8 m capsule, a NavigationAgent3D, its UnitVisual, a Combat, an owning player, an
+is_hero flag and an aggressive flag. From the proto: walk/run speed, hit points, armor per damage type
+(Explorer 10 % vs ranged, Musketeer 20 % vs hand) and line of sight.
+Life: ALIVE -> DEAD (non-heroes at 0 HP: death animation chosen by damage type, collision off, removed after
+8 s) or, for the hero, ALIVE -> KNOCKED_OUT -> RECOVERING -> ALIVE (brief 5.3): knocked out at 0 HP; revived
+when a friendly non-hero unit is within 2.5 m (checked twice a second) or after 30 s; recovering plays the
+Recover animation and returns with 50 % HP. take_damage() applies armor ((1 - armor) like AoE3), plays a hit
+reaction, and handles the 0 HP cases. Bonus damage against unit types (proto damagebonus) is not applied yet.
+Each physics tick while alive: ask the controller for an intent, start its attack if any, accelerate
+(slowed while an attack is landing or reloading), hand the velocity to the NavigationAgent3D for avoidance
+(ignored for player-controlled units), move, turn (at TURN_RATE_FAST when the intent says turn_fast).
+Unit._ready builds the visual, reads the proto, sets up Combat, lets the visual register the combat clips
+(prepare_combat) and then calls visual.finish(walk, run), which builds the AnimationTree once every clip is
+known.
+_process: for a unit under the player's DirectController, tells the visual how much to hold the weapon ready
+(1 in first person or while aiming with the right mouse button, else 0), with which weapon, and the rotation
+from where the body faces to where the camera looks (yaw lag plus pitch). This runs every rendered frame with
+the interpolated body transform, so the arms stay locked to the camera even when the legs are still turning.
+The yaw part is clamped to 70 degrees so a fast half-turn never twists the spine backwards; the legs close
+the rest within about 0.2 s. AI units get 0.
+
+scripts/sim/controllers/unit_controller.gd (UnitController)
+===========================================================
+Base class: attach/detach to a unit, intent() returns "do nothing".
+
+scripts/sim/controllers/direct_controller.gd (DirectController)
+===============================================================
+The player's controller. Owns the aim (yaw/pitch from the mouse) and aim_point (set by the camera rig to
+whatever is under the crosshair). WASD moves relative to the aim; holding the left mouse button attacks with
+the current weapon as soon as it is ready (spread: standing/moving, halved while aiming); holding the right
+button aims (slower, body faces the aim, narrower FOV). select_weapon() switches musket/sword (keys 1/2).
+scripted_* fields let the autotest drive it. input_locked (set while the squad menu is open) stops mouse
+look, aiming and attacking, so the mouse moves the menu's cursor instead.
+fire_hold: starting an attack keeps the hero facing the aim for 1.2 s, with a fast turn. Before this the
+facing was asked for only on the frame the attack started, so in 3rd person without right-click he fired
+the 0.4 s wind-up sideways. holding_ready() (1st person, aiming or fire_hold) is also what raises the
+weapon into the ready pose, so a shot from the hip still points the musket at the crosshair. Each tick it
+also hands the current crosshair point to Combat.retarget, so a pending shot goes where the crosshair is at
+the moment it fires.
+
+scripts/sim/controllers/ai_controller.gd (AIController)
+=======================================================
+Follows a queue of Commands and thinks 5 times a second (staggered randomly per unit) about enemies: an
+aggressive unit with nothing to do attacks the nearest enemy within its line of sight (an automatic ATTACK
+order); on HOLD it shoots enemies in range but does not chase.
+ATTACK: melee if the target is within reach + 0.4 m, else musket within range, else walk toward it; turn to
+face it and attack when facing and the weapon is ready (spread 1.2 degrees, same damage as the player). The
+order ends when the target is dead or knocked out.
+MOVE_TO / HOLD as before (navigation path, "close enough" rules for blocked formation slots). HOLD turns to
+its facing when it has one and no enemy is in range.
+FOLLOW: walks to the leader, or with a slot to the slot point in the leader's current frame (arrived within
+0.7 m, then faces where the leader faces). Runs when more than 4 m off or when the leader runs. A follower
+within 3 m of its place shoots enemies in musket range without leaving the formation; one that has fallen
+behind keeps walking. Stops when the leader is dead (a knocked-out hero keeps his followers, who then revive
+him).
+CHARGE: runs at the target and fights with the melee weapon only (the musket is never fired). When the
+target falls it takes the nearest enemy in its line of sight, and the order ends when there is none.
+Units without a melee weapon attack normally instead.
+A spotted enemy that was freed or died between two thinks is dropped before use.
+
+
+scripts/view/player_session.gd (PlayerSession)
+==============================================
+The local player's side: owns the hero's DirectController and AIController and switches between them on
+Tab (see the M2 notes in 3rdAge.md). Forces the RTS view when the hero is knocked out and refuses Tab until
+he is back on his feet; sends notices for both events to the HUD. Keys 1/2 select musket or sword. Owns the
+SquadOrders node and forwards its notices. The hero's KnockOut and KnockOutRevived voice lines play from
+here when he goes down and when he is revived.
+
+scripts/view/rts_controls.gd (RtsControls)
+==========================================
+RTS mouse handling: box/click selection of your own living units (Shift adds); right click on an enemy ->
+ATTACK it (red marker), on one of your units -> FOLLOW, on the ground -> MOVE_TO in formation (farthest unit
+picks the nearest slot first); Shift queues. Dead units drop out of the selection automatically.
+Voices: a selection made with the mouse plays the Select line, a move or follow order Acknowledge, an
+attack order Attack. speak(units, type) lets the hero answer when he is among them, otherwise the first
+living unit. SquadOrders uses it too, with a random squad member.
+
+scripts/view/move_marker.gd (MoveMarker)
+========================================
+A flat ring in the order's color that grows and fades over 0.6 s, then frees itself. spawn(parent, point,
+color) creates one on the ground.
+
+scripts/view/squad_orders.gd (SquadOrders)
+==========================================
+The five squad orders of brief 5.5, given from 1st/3rd person (owned by PlayerSession).
+Who answers (members()): your units selected in RTS view (not the hero), if any; else the current squad,
+which is whoever answered the last order; else your units within 30 m of the hero. So once nearby units have
+been ordered they stay one squad, even after walking or holding far away, until Return to work dismisses
+them. The HUD line says which of the three it is.
+Orders, each building the same Command objects RTS clicks use:
+- Follow me: formation slots behind the hero, assigned farthest-first; FOLLOW with the slot.
+- Hold here: a line on the hero facing where you look; MOVE_TO the slot, then HOLD with that facing.
+- Attack my target: ATTACK the enemy under or near the crosshair, put in front of whatever the unit was doing
+  (other attacks and charges dropped), so it goes back to following or holding when the target is dead.
+- Charge: CHARGE the same way.
+- Return to work: there is no work before M5, so each unit walks back to where it stood before its first
+  squad order and takes up the orders it had then (minus automatic attacks). In M5 that becomes gathering.
+  The squad is cleared.
+Input: hold Q opens the radial menu (mouse motion moves a virtual cursor; release Q or left-click picks the
+highlighted order, right-click or the dead zone cancels); F1-F5 give the orders directly. Only in 1st/3rd
+person with the hero on his feet; Tab and RTS view close the menu.
+menu_choice(): wedge 0 (Follow me) at the top, clockwise, 72 degrees each; nothing within 28 px of the centre.
+status_text(): "Squad: 10 in squad — 7 following, 3 attacking", from each member's current command.
+
+scripts/view/radial_menu.gd (RadialMenu)
+========================================
+Draws the squad menu: five wedges around the screen centre with the order names and hotkeys, the highlighted
+wedge in gold, the number of units that would answer in the middle, and a dot for the cursor.
+
+scripts/view/unit_visual.gd (UnitVisual)
+========================================
+Builds what a unit looks like from its manifest:
+- body model for the variant matching the selectors (Civ, Tech, LowPoly), scaled and turned to face -Z,
+  team-colored (player_color materials get a per-player ShaderMaterial, shared between units);
+- attachments, keyed by attachment name and target bone ("muskets|23" is the musket on Bip01 Prop1,
+  "muskets|18" the same musket on Prop2 in the sword stance). Each sits on a BoneAttachment3D, hidden until
+  needed (new holders are visible by default, which showed every musket at once). _refresh_attachments picks
+  one set per frame, in this order: the playing action's set (attack, reload, hit reaction) until its clip
+  ends; the death/knockout/recover clip's set when not alive; the ready stance's set while aiming; else the
+  set of the current locomotion clip (idle/walk/run). The body variant's attachments (the hat) are always
+  shown. Head attachments go to render layer 2 (hidden in first person).
+  The attachment's from_bone is placed on the unit's to_bone. When the attachment model has no bone of that
+  name (the musket asks for Bip01_AttachRt, its bones are bone_gun and explorer_musket) its root bone is used
+  instead: every attachment model's root bone (bone_hat, bone_sword, bone_gun) is its grip frame, and
+  bone_gun's 90 degree turn is what keeps the musket upright with the stock under the barrel. Without it the
+  musket lay on its side.
+- every animation the unit needs, each variant composed separately ("recoil_0".."recoil_3") so actions,
+  hit reactions and deaths pick a random variant;
+- the AnimationTree, built by finish() after prepare_combat() has registered every clip:
+      loco (BlendSpace1D idle/walk/run by speed)
+        -> aim (Blend2 filtered to the upper body: loco below, the ready pose above, by aim amount)
+        -> upper (OneShot filtered to the upper body: shooting/reloading while walking)
+        -> full (OneShot, whole body: melee, standing shots)
+        -> life (Transition: alive | dead (death clip, held on its last frame) | down (Knockout one-shot over
+           a looping KnockoutIdle) | recover (Recover clip))
+  The upper body is Bip01 Spine and everything under it. In the Biped the legs hang off Bip01 Pelvis, a
+  sibling of the spine under Bip01, so the filter never touches the legs.
+  _build_tree requests the "alive" state right after activating the tree. An AnimationNodeTransition has no
+  current state (index -1) until a transition is requested, and then outputs nothing: every unit stood in
+  its rest pose.
+  play_action() sets the clip of the upper or full one-shot, stretches it to a given duration (reload) and
+  fires it. With start > 0 it starts the clip there (custom timeline on the AnimationNodeAnimation).
+  play_death/play_knockout/play_recover/play_alive switch the life state.
+- the ready stance (the first-person arms): ranged = the ranged attack clip frozen at its hit frame
+  (_make_pose samples every track at that time into a one-key looping clip "ready_ranged"); melee =
+  CombatIdle. set_aim(amount, rotation, ranged) sets the target; _process eases the aim amount at 6/s.
+  ready_lead(attack): when the ranged pose is already up, Combat starts the attack clip just before the hit
+  frame (0.06 s) so the shot leaves at once instead of replaying the whole raise.
+- AimOffset (see below) gets three inputs each frame in _update_aim_offset: the reference correction target
+  (the ready pose's Bip01 rotation, or the playing upper-body clip's Bip01 rotation at its current time), its
+  weight, and the aim rotation scaled by the aim amount. Without the correction a volley shot played on the
+  upper body over a walk cycle points the musket sideways: the clip turns the whole body with Bip01, which
+  the upper-body filter leaves out.
+  The weight is the aim amount, or the upper one-shot's fade times (1 - the full one-shot's fade), whichever
+  is larger. So a full-body action (the sword swing, a standing shot) plays exactly as authored in third
+  person when not aiming, but while the weapon is held ready (first person, right-click) the upper body
+  keeps the ready stance's root rotation. That matters for the sword: AoE3's HandAttack turns the whole body
+  a further 34 degrees at the strike (root yaw 44 -> 78 -> 44 against CombatIdle's 44, measured with
+  root_probe), which in first person puts the blade outside the view. With the correction the slash crosses
+  the lower right of the view.
+- first-person camera during full-body actions: head_global_position() follows only 30 % of the head's
+  movement while the full one-shot plays (FULL_ACTION_HEAD_FOLLOW) and holds the rest at the head position
+  from just before the action (_head_anchor, skeleton space, updated every frame while no full action plays;
+  the hold fades in and out with the one-shot over 0.15 s). The sword lunge drops the head 19 cm and tips it
+  45 degrees forward; following it fully put the camera behind the coat collar. Now the camera dips about
+  6 cm and the collar stays below the view.
+- weapon push: the musket's anims hold it too far forward for first person (the butt 23 cm in front of the
+  shoulder, the right hand on the very end of the stock). While the ranged ready stance is up the musket
+  slides 0.35 m back along its own barrel, so the butt sits in the shoulder and the right hand is at the
+  grip. The slide is done in the holder's frame along the model's longest axis (toward its long end is
+  forward), and it stays on through firing and reloading: an earlier version switched it off during the
+  reload and the musket visibly slid forward and back on every shot. With the slide the reload holds the
+  musket by the upper barrel with the rammer at the muzzle, which reads fine. It eases in and out at 6/s
+  with the aim amount. The off-hand musket in the sword stance (an attachment of the ranged weapon on
+  another bone, found by _find_weapon_keys) is pushed 0.25 m backwards in the body's frame so it rests on
+  the shoulder instead of crossing the face, and is drawn on render layer 2 so first person never shows it.
+- head_global_position() and muzzle positions go through _posed_origin, which applies the AimOffset rotation
+  by hand: Skeleton3D restores the unmodified poses after the modifiers run, so get_bone_global_pose outside
+  a modifier never includes them. Without this the first-person camera stayed where the unbent head was
+  and looked down at the arms when pitching.
+- sounds: show_shot also plays the gun impact for flesh or grass at the end point and a near-miss zing;
+  show_strike(point) plays the melee hit (Combat._strike calls it). play_action and every life state
+  hand their clip to UnitSounds.schedule; play_death adds the death cry, play_knockout a grunt.
+  loco_state(), is_alive_visual() and clip_length() let UnitSounds time footsteps.
+- muzzle_position(direction): the tip of the visible ranged attachment (the corner of its mesh bounds that
+  lies furthest along the shot) plus 5 cm; falls back to the hand prop bone + 0.9 m.
+- the selection ring, the portrait, and the first-person head hiding.
+compose(anim_name, loop, variant_index): merges a variant's layers into one Animation re-pointed at this
+skeleton, dropping tracks for bones it lacks.
+
+scripts/view/unit_sounds.gd (UnitSounds)
+========================================
+One per UnitVisual. Picks a unit's soundsets by sound type and civ (manifest "sounds", the selectors' Civ,
+"*" as fallback).
+voice(type): the unit's voice line through Sfx.voice (Select, Acknowledge, Attack, KnockOut,
+KnockOutRevived). play(type): a positional sound at the unit's chest (Death, Grunt). damaged(): a grunt
+now and then (GRUNT_CHANCE, GRUNT_COOLDOWN).
+schedule(anim, key, start, length, speed): queues the clip variant's SpecificSoundSet tags. A tag at
+fraction t plays (t x length - start) / speed seconds from now, so clips started part-way (the ready-pose
+shot starts just before its hit frame) or stretched (reloads) stay in sync; tags before the start are
+skipped. clear() drops the queue (death and knockout).
+Footsteps: the walk/run clips loop inside the blend space without a readable clock, so UnitSounds keeps its
+own phase per loop (1 / clip length per second) and plays GenericFootsteps whenever it passes a
+FootstepLeft/Right tag. The rhythm matches the clip; the exact foot contact may drift a little.
+
+scripts/view/head_hider.gd (HeadHider)
+======================================
+SkeletonModifier3D that collapses the head bone while active (first person). Not saved into the pose.
+
+scripts/view/aim_offset.gd (AimOffset)
+======================================
+SkeletonModifier3D on the upper-body root (Bip01 Spine). It rotates that bone's global pose about its own
+origin, so everything above it (arms, head, the weapon on the hand prop bones) turns with it, by:
+- a reference correction: reference_target * inverse(current global rotation of the parent bone, Bip01),
+  slerped by `weight`. This rebuilds the upper body as the clip authored it relative to the root, whatever
+  the legs are doing;
+- then aim_rotation, a world-space rotation (from where the body faces to where the camera looks),
+  converted into skeleton space. Pitching the chest this way keeps the musket on the crosshair when looking
+  up and down.
+offset_rotation() computes the rotation from the current (unmodified) poses; apply_to(point) applies it to a
+skeleton-space point, which UnitVisual uses for the camera and the muzzle.
+
+scripts/view/effects.gd (Effects) and scripts/view/puff.gd (Puff)
+=================================================================
+Shot effects: a 0.06 s orange muzzle flash light and three small, fairly transparent smoke puffs drifting
+along the shot (kept small so first-person aiming stays readable), plus a dust puff (miss) or a dark red
+puff (hit) at the impact. A Puff is an unshaded transparent sphere that grows (x2.8), drifts and fades.
+
+scripts/view/camera_rig.gd (CameraRig)
+======================================
+View only. THIRD_PERSON, FIRST_PERSON and RTS as before. In the direct modes it also casts a ray from the
+screen centre each frame and stores the hit point as the controller's aim_point, so a shot from the hero's
+eye goes exactly where the crosshair points even with the 3rd-person shoulder offset. FOV eases toward its
+target (aiming), except during mode blends.
+First person: camera at the posed head plus FIRST_PERSON_EYE in the camera's frame. process_priority 10 makes
+the rig run after the units, so it reads this frame's aim rotation.
+crosshair_unit: the unit the crosshair ray hit this frame (or null), used by Attack my target and Charge.
+listener: an AudioListener3D that follows the camera in 1st/3rd person and sits 14 m above the RTS focus
+point in RTS view.
+
+scripts/view/hud.gd (Hud) and scripts/view/hud_bars.gd (HudBars)
+================================================================
+Hud: mode, FPS, speed and controls (top left), track title (top right), crosshair that turns into a red x for
+0.2 s when the hero's attack lands, the hero line (name, HP, weapon state: loaded / firing / reloading x s /
+sword, or knocked out with the countdown), centered notices (knockout, recovery), RTS drag box and selection
+panel. HudBars draws in screen space every frame: health bars over damaged units in their team color (a gold
+countdown bar over a knocked-out hero; not your own bar in first person), the hero's health bar (green to
+red), and a reload bar under the crosshair. No legal notice on screen (see main.gd).
+In 1st/3rd person a squad line sits above the hero line (SquadOrders.status_text), and the radial menu is
+shown while Q is held (the crosshair is hidden then). The controls help is two lines now.
+
+
+scripts/world/field.gd (Field)
+==============================
+The flat 256 x 256 m field: ground box and walls (world layer), a one-polygon navigation mesh, and the AoE3
+grass texture tiled every 4 m.
+
+
+scripts/dev/autotest.gd (AutoTest)
+==================================
+Scripted self-tests with screenshots (--scenario=):
+  m1: idle, walk, run, side walk, 1st person (mid-blend shot), look down, walk, back to 3rd, measure.
+  m2: decode every music track, Tab to RTS, box-select, right-click move through the real screen-ray code,
+      unit report, rotate/zoom, Tab back while units walk (the hero must stop under direct control), walk,
+      RTS again, measure.
+  m3: print every weapon read from the data; in 1st person aim at a dummy and fire (damage with falloff),
+      reload shot, kill a dummy (HP lowered first), switch to the sword next to a dummy (damage minus 20 %
+      hand armor), let an aggressive enemy shoot the hero at 25 HP (knockout, forced RTS), place a friendly
+      Musketeer next to him (revive, then the AI fight starts by itself), box-select and order an attack on
+      another enemy from RTS, measure.
+  m4: squad orders through the same SquadOrders.issue() the keys use: Follow me while the hero walks and after
+      he stops, Hold here and walk away, the radial menu with Charge highlighted, Attack my target on an
+      enemy moved 26 m in front (aimed in 3rd person, so the cone assist is what finds it), Charge, Return to
+      work, then Follow me for three units selected the RTS way. squad_report prints the status line and each
+      member's order, position and distance; top_shot takes a picture from 30 m above.
+  turn_fire: the hero faces away, a dummy 9 m to his side; fire in 3rd person without aiming and print body
+      yaw, aim yaw, hold, ready amount and the dummy's HP at 0, 0.1, 0.25 and 0.45 s (turned in 0.25 s, hit).
+  audio: records the game's output (AudioEffectRecord on the Master bus) into audio.wav while the hero
+      walks, fires at a dummy, swings the sword, gives a squad order, and selects, moves and attacks in RTS
+      view; prints a time mark per event and how often each soundset played. Check the WAV's loudness per
+      mark (the M4 sound pass did it with a short numpy script: shots about -13 dB, voices -15 to -18 dB,
+      footsteps around -37 dB, no clipping).
+  charge: four Musketeers charge one enemy; prints distance, facing, cooldowns and order for each every 0.25 s.
+  sword: 1st person sword stance, then one swing with fp_probe and a screenshot every 0.15-0.5 s and two
+      side views; root_probe prints the root bone's yaw through Idle, CombatIdle, HandAttack, RangedAttack
+      and Reload (relative values matter: the axis is arbitrary).
+  pose: animation and attachment checks with screenshots: idle and walk in 3rd person (life state, arm angle
+      vs rest, which attachments are visible: exactly one musket), walking while aiming, 1st person ready
+      pose, fire, reload, look down 45 and up 30 degrees, the sword stance, firing while walking in 3rd
+      person. fp_probe prints the camera, posed bones and the visible attachments' mesh corners in the hero's
+      frame (x right, y up, -z forward); side_shot takes a picture from a temporary camera 2.6 m to the
+      hero's right, for checking the musket against the shoulder.
+  Some steps move units or set HP directly to keep the test short; everything else goes through the same
+  code a player uses. Real input is ignored and vsync is off during tests.
+Run: godot --path game -- --autotest=C:/some/folder --scenario=m3
+
+
+M5: economy
+===========
+scripts/core/economy.gd (autoload Economy)
+    Food, wood and coin per player (AoE3 calls coin Gold internally), what each player has gathered in
+    total, costs read from a proto's <cost resourcetype> entries, and population: units count their proto's
+    populationcount (the hero none), queued units count too, the cap is the sum of finished buildings'
+    populationcapaddition up to 200. There is no drop-off: as in AoE3, gathered resources go straight into
+    the stockpile.
+
+scripts/sim/resource_site.gd (ResourceSite)
+    A tree, berry bush or mine: an ObjectVisual, the proto's InitialResource (kind and amount), its
+    obstruction radius, and its proto name plus unit types (TreeNewEngland, Tree, Wood, ...), which is what
+    a villager's Gather rates are keyed by. take(amount) hands out what is left and frees the site when
+    empty (the navmesh is rebaked). Trees get a narrower collider (half the obstruction radius) so the
+    forest stays walkable between trunks; other sites use 90 %. work_anim(): GatherChop, GatherBush or
+    GatherMine by type.
+
+scripts/sim/building.gd (Building)
+    Hit points, build points, population, cost and footprint from the proto; a square collider of the
+    obstruction size, and the visual. A placed building starts at 0 build points with 10 % HP and gains HP
+    as it is built; set_progress swaps the construction stage models (scaffold at 0, 33 and 66 %, the house
+    at 100 %). Training: train(name) checks the building is finished, the queue (5), population and cost,
+    spends, queues; the first queued unit trains for its proto's trainpoints seconds, then "trained" asks
+    the world to spawn it in front of the building. cancel_last() refunds. Only units in
+    GameConfig.TRAINABLE (Settler) are offered.
+
+scripts/view/object_visual.gd (ObjectVisual)
+    Model of a building or resource: picks the body variant (following a submodel), with the construction
+    stage from BuildingCompletion and Destruction at 100. The Variation (house style, tree shape) is drawn
+    once so it doesn't change between stages. make_ghost() gives every mesh a see-through green or red
+    material for placement previews. bounds() measures the model for collider heights; set_selected draws a
+    ring.
+
+scripts/view/variants.gd (Variants)
+    The one variant picker for units and objects: exact matches on selectors, pNN branches as thresholds
+    (largest one not above the selector value), and a random pick among equally good matches (villager
+    bodies, tree shapes, hats). selectors_for() adds Culture from the manifest's civ table.
+
+scripts/view/build_placer.gd (BuildPlacer)
+    The building ghost shared by RTS view (mouse ground point) and 1st/3rd person (crosshair point, at
+    most 30 m away). update() snaps to 0.5 m, faces the camera, and checks: inside the field, affordable,
+    and a box of the footprint (lifted off the ground) touching no building, resource or unit. confirm()
+    spends, places a foundation through the world, and orders the given builders (the RTS selection) or up
+    to three settlers within 40 m (idle ones first) to build it.
+
+AI and units
+    Command.gather(site) / Command.build(building). AIController GATHER walks to the site and works it; an
+    empty site is replaced by the nearest site of the same kind within 20 m of the old one. BUILD works the
+    building until it is finished, then the order ends (villagers go idle, as in AoE3). _work_intent walks
+    to the edge of the target from the unit's own side (two woodcutters at one tree no longer queue at the
+    same point), then faces it and reports the work target and anim. Buildings use their square's corner
+    (radius x 1.42) for reach.
+    Unit reads Gather rates (by target type) and the Build rate from its proto; units that can gather are
+    not aggressive (villagers don't charge enemies on their own). _do_work adds gathered resources to the
+    owner's stockpile or build points to the building every tick.
+    UnitVisual: bodies that pick a submodel switch the visual's anims and attachments to that submodel. A
+    "work" Blend2 between locomotion and the aim pose loops GatherChop/GatherBush/GatherMine/Build while
+    working and shows that anim's tool (axe, pickaxe, hammer). Locomotion names match case-insensitively
+    (the villager's clips are "run" and "jog"). UnitSounds plays a work loop's sound tags on every loop.
+
+scripts/world/field.gd (Field)
+    The navigation mesh is baked now: static colliders in the "navigation_geometry" group (the field,
+    buildings, resources), agent radius 0.5 m, height 2 m, climb 0.25 m, 0.25 m cells (all whole voxels).
+    bake_now() at start; request_rebake() debounces 0.4 s and bakes on a thread when buildings are placed
+    or resources run out.
+
+scripts/main.gd: the town
+    A finished Town Center (36 m left and 16 m behind the hero), a finished Manor next to it (so the 10
+    Musketeers from earlier milestones don't fill the population at once), five Settlers, five berry bushes,
+    a gold mine and a forest of 70 New England trees (fixed seed). Starting stock: 300 food, 300 wood, 100
+    coin. place_building / place_resource / spawn_settler are what the placer, training and tests use.
+
+RTS, session and HUD
+    RtsControls: clicking one of your buildings selects it (units are deselected). Right-click with
+    villagers on a resource gathers it, on your unfinished building builds it. While placing, the ghost
+    follows the mouse, left-click places (Shift keeps placing), right-click or Esc cancels.
+    PlayerSession owns the BuildPlacer; B in 1st/3rd person cycles Manor -> Town Center -> off, and while a
+    ghost is up left-click places it and firing/aiming is locked (DirectController.attack_locked).
+    Hud: resource bar (food, wood, coin, population) at the top; build buttons under the selection when
+    villagers are selected (with cost, greyed out when unaffordable); a building panel (HP, construction
+    progress or training queue with a progress bar, Train and Cancel buttons); a placement hint with the
+    reason a spot is invalid.
+    AssetCache: materials the importer tagged aoe3_alpha "transparency" (tree leaves, bushes) get alpha
+    scissor with alpha-to-coverage and no backface culling; without it the leaf cards were solid squares.
+    culture_of(civ) reads the manifest's culture table.
+    GameConfig: STARTING_RESOURCES, WORK_REACH 1 m, GATHER_SEARCH 20 m, BUILD_RANGE 30 m, BUILDER_SEARCH
+    40 m, BUILD_SNAP 0.5 m, GATHER_ANIMS, WORK_ANIMS, TRAINABLE, BUILDABLE, the B key.
+
+autotest m5
+    Town from above and close up, five settlers sent to berries, trees and gold, then a Manor placed in RTS
+    view by two selected settlers, two Settlers trained at the Town Center, and a Manor placed in 3rd person
+    with B (nearby settlers build it). Long waits run with Engine.time_scale 4; waits are in game time.
+
+
+M6: enemy AI
+============
+scripts/sim/enemy_ai.gd (EnemyAI)
+    One AI player (player 2, red), thinking once a second, with the same rules, costs and commands as the
+    player (no cheats beyond knowing where your buildings are; there is no fog of war yet).
+    Economy: idle Settlers go to the resource kind furthest below a 50 % food / 30 % wood / 20 % coin share
+    of all Settlers, at the nearest site within 70 m of its Town Center.
+    Building: a Manor when the population is within 4 of the cap, a Barracks once it has 6 Settlers, a
+    second Barracks at 12 Settlers and 450 wood. Spots come from Placement.find_spot (rings around the Town
+    Center, at least 7 m from it). Two Settlers are pushed to build each unfinished building; the build
+    order goes in front of their gathering, so they go back to work afterwards.
+    Training: Settlers up to 14 (Town Center queue of 2), Musketeers from each finished Barracks once it has
+    10 Settlers (earlier it spent all its food on soldiers and its economy stalled at 8 Settlers).
+    Army (non-villagers): enemies within 40 m of any of its buildings are attacked at once. Otherwise a wave
+    goes out when the timer has run out (first after 240 s, then every 150 s) and it has 6 soldiers: every
+    soldier attacks your nearest building; when a target falls, soldiers far from home take the next
+    building; between waves they gather at a rally point 14 m in front of the Town Center. Practice dummies
+    are ignored. log_lines and the decided signal record each decision (the autotest prints them).
+
+scripts/sim/placement.gd (Placement)
+    The building placement check shared by the player's ghost and the AI: inside the field, affordable
+    (optional), and a footprint box lifted off the ground touching no building, resource or unit.
+    find_spot searches rings (3 m apart, 16 angles) between a minimum and maximum distance.
+
+Buildings in combat (Building)
+    Armor from the proto (Siege 0 for all buildings so far), take_damage, and destruction: the building
+    leaves the groups and the navmesh, smoke rises (Effects.collapse), its death sound plays, and it sinks
+    into the ground over 4 s before it is freed. Buildings with a RangedAttack (the Town Center: 9 damage,
+    27 m, every 3 s, x2 against villagers by the proto's damage bonus) shoot the nearest enemy unit with
+    muzzle smoke and a musket shot sound. Unit.unit_types (from the proto) feeds the damage bonus.
+
+Units against buildings
+    Attack.named(manifest, "BuildingAttack"): the torch attack from the tactics (anim Raze_attack, reach 6
+    AoE3 units ~ 5 m from the building's edge) with the proto's Siege damage (Musketeer 20, Explorer 15,
+    Settler 5, every 3 s). Combat.siege and in_raze_reach(); the blow lands at the clip's attack tag.
+    AIController ATTACK on a building walks into torch range from the unit's own side and razes it; an
+    aggressive unit that spots an enemy unit on the way fights it first (an automatic attack goes in front
+    of the order) and then goes back to the building. RTS right-click on an enemy building attacks it;
+    "Attack my target" accepts a building under the crosshair; the hero uses the torch when you click while
+    close to an enemy building (the crosshair ray hands the building to the DirectController).
+    Every AI command reads its target through is_instance_valid first: casting a freed corpse or tree
+    errors in Godot 4.
+
+main.gd
+    Both towns are built by _build_town_for: yours (left, behind the hero) and the enemy's (Town Center at
+    (40, -96), facing you, with a Manor, five Settlers, berries, a gold mine and a forest). Trained
+    soldiers get an AIController. Victory or defeat is checked every 2 s: a player is out when it has no
+    buildings and no Settlers left. "The enemy is attacking with N soldiers!" and "Your X is under attack!"
+    (at most every 15 s) are shown as notices.
+
+autotest m6
+    Plays about six game minutes at 8x speed, reporting the AI's stock, population, Settlers, army, waves,
+    buildings and decisions every minute and your Town Center's HP; then your Musketeers counterattack its
+    Town Center through the RTS attack order, then every enemy building and Settler is destroyed to check
+    that the collapse and the victory are detected. Other scenarios switch the AI off so they stay
+    reproducible.
+

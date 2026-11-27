@@ -1,0 +1,955 @@
+class_name UnitVisual
+extends Node3D
+
+const LOCOMOTION := {
+	"idle": ["Idle", "Volley_standing_idle", "Defend_idle", "CombatIdle"],
+	"walk": ["Walk", "Volley_walk", "Jog"],
+	"run": ["Run", "Volley_run", "Jog", "Walk"],
+}
+const HEAD_BONES := ["Bip01 Head", "HEAD", "Head"]
+const UPPER_BODY_BONES := ["Bip01 Spine", "SPINE", "Spine"]
+const MUZZLE_BONES := ["Bip01 Prop1", "Bip01 R Hand"]
+const MUZZLE_FORWARD := 0.9
+const HIT_REACTION := "Recoil"
+const DEATH_MELEE := "Death_by_melee"
+const DEATH_RANGED := "Death_by_range"
+const DEATH := "Death"
+const KNOCKOUT := "Knockout"
+const KNOCKOUT_IDLE := "KnockoutIdle"
+const RECOVER := "Recover"
+const COMBAT_IDLE := "CombatIdle"
+const AIM_POSE_RANGED := "ready_ranged"
+const AIM_BLEND_SPEED := 6.0
+const READY_FIRE_DELAY := 0.06
+const UPPER_FADE := 0.15
+const FULL_FADE := 0.15
+const FULL_ACTION_HEAD_FOLLOW := 0.3
+const READY_WEAPON_PUSH := 0.35
+const STOWED_WEAPON_PUSH := 0.25
+const PUSH_SPEED := 6.0
+const MUZZLE_CLEARANCE := 0.05
+const LIBRARY := "aoe3"
+const FALLBACK_HEAD_HEIGHT := 1.6
+const HIT_REACTION_COOLDOWN := 0.8
+const TEAM_SHADER := preload("res://shaders/team_color.gdshader")
+
+static var _team_materials: Dictionary = {}
+
+var manifest: Dictionary = {}
+var model: Node3D = null
+var skeleton: Skeleton3D = null
+var tree: AnimationTree = null
+var head_bone := -1
+var head_hider: HeadHider = null
+var locomotion_names: Dictionary = {}
+var player := GameConfig.LOCAL_PLAYER
+var _selectors: Dictionary = {}
+var submodel := ""
+var _ring: MeshInstance3D = null
+var _library := AnimationLibrary.new()
+var _root: AnimationNodeBlendTree = null
+var _blend: AnimationNodeBlendSpace1D = null
+var _variants: Dictionary = {}
+var _attachments: Dictionary = {}
+var _attach_models: Dictionary = {}
+var _ranged_keys: Array = []
+var _stowed_keys: Array = []
+var _ready_push := 0.0
+var _anim_attach: Dictionary = {}
+var _body_keys: Array[String] = []
+var _loco_keys: Dictionary = {}
+var _ready_keys: Dictionary = {}
+var _ready_clips: Dictionary = {}
+var _ready_reference: Dictionary = {}
+var _action_keys: Array = []
+var _state_keys: Array = []
+var _shown: Array = [null]
+var _life := "alive"
+var _loco_state := "idle"
+var _walk_speed := 3.8
+var _run_speed := 5.5
+var aim_offset: AimOffset = null
+var sounds: UnitSounds = null
+var _aim_target := 0.0
+var _aim_amount := 0.0
+var _aim_rotation := Quaternion.IDENTITY
+var _aim_ranged := true
+var _work_anim := ""
+var _work_target := 0.0
+var _work_amount := 0.0
+var _work_keys: Array = []
+var _upper_key := ""
+var _upper_clock := 0.0
+var _upper_speed := 1.0
+var _upper_weight := 0.0
+var _full_weight := 0.0
+var _head_anchor := Vector3.ZERO
+var _attach_timer := 0.0
+var _hit_cooldown := 0.0
+var _random := RandomNumberGenerator.new()
+
+
+func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.LOCAL_PLAYER) -> bool:
+	player = owner_player
+	manifest = AssetCache.unit(unit_name)
+	if manifest.is_empty():
+		push_error("unit %s is not in the asset cache" % unit_name)
+		return false
+	_selectors = Variants.selectors_for(selectors)
+	_random.randomize()
+	Variants.choose_variation(manifest.get("body", []), _selectors, _random)
+	var variant := pick_variant(manifest.get("body", []))
+	if variant.has("submodel"):
+		submodel = variant["submodel"]
+		var scope: Dictionary = manifest.get("submodels", {}).get(submodel, {})
+		manifest = manifest.duplicate()
+		manifest["anims"] = scope.get("anims", {})
+		manifest["attachments"] = scope.get("attachments", {})
+		variant = pick_variant(scope.get("body", []))
+	sounds = UnitSounds.new()
+	sounds.name = "Sounds"
+	add_child(sounds)
+	sounds.setup(self, manifest, _selectors)
+	var models: Dictionary = manifest.get("models", {})
+	if variant.is_empty() or variant.get("models", []).is_empty() or not models.has(variant["models"][0]):
+		push_error("unit %s has no usable body model" % unit_name)
+		return false
+	model = AssetCache.instantiate(models[variant["models"][0]]["gltf"])
+	if model == null:
+		return false
+	model.name = "Model"
+	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE
+	model.rotation.y = PI
+	add_child(model)
+	apply_team_color(model, player)
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	skeleton = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	if skeleton == null:
+		return true
+	head_bone = _first_bone(HEAD_BONES)
+	if head_bone >= 0:
+		head_hider = HeadHider.new()
+		head_hider.bone = head_bone
+		head_hider.active = false
+		skeleton.add_child(head_hider)
+	var upper_root := _first_bone(UPPER_BODY_BONES)
+	if upper_root >= 0:
+		aim_offset = AimOffset.new()
+		aim_offset.bone = upper_root
+		aim_offset.reference = skeleton.get_bone_parent(upper_root)
+		skeleton.add_child(aim_offset)
+	for spec: Dictionary in variant.get("attach", []):
+		_body_keys.append_array(_attach(spec))
+	_choose_locomotion()
+	for state: String in locomotion_names.keys():
+		var anim_name: String = locomotion_names[state]
+		_loco_keys[state] = _attach_for(anim_name)
+		var animation := compose(anim_name, true)
+		if animation:
+			_library.add_animation(state, animation)
+		else:
+			locomotion_names.erase(state)
+	return true
+
+
+func prepare_combat(combat: Combat) -> void:
+	var names: Array[String] = [HIT_REACTION, DEATH_MELEE, DEATH_RANGED, DEATH, KNOCKOUT, KNOCKOUT_IDLE, RECOVER, COMBAT_IDLE]
+	for attack: Attack in [combat.ranged, combat.melee, combat.siege]:
+		if attack:
+			names.append(attack.anim)
+			names.append(attack.reload_anim)
+	for anim_name in names:
+		if anim_name != "":
+			_register(anim_name)
+	if combat.ranged and _variants.has(combat.ranged.anim):
+		var source: String = _variants[combat.ranged.anim][0]
+		var length := _library.get_animation(source).length
+		_library.add_animation(AIM_POSE_RANGED, _make_pose(source, length * combat.ranged.hit_time))
+		_add_ready("ranged", AIM_POSE_RANGED, _anim_attach.get(combat.ranged.anim, []))
+	if _variants.has(COMBAT_IDLE):
+		_add_ready("melee", _variants[COMBAT_IDLE][0], _anim_attach.get(COMBAT_IDLE, []))
+	_find_weapon_keys(combat)
+
+
+func _find_weapon_keys(combat: Combat) -> void:
+	if combat.ranged == null:
+		return
+	_ranged_keys = _anim_attach.get(combat.ranged.anim, []).duplicate()
+	var ranged_names := _ranged_keys.map(func(key: String) -> String: return key.get_slice("|", 0))
+	var melee_anims: Array = [COMBAT_IDLE]
+	if combat.melee:
+		melee_anims.append(combat.melee.anim)
+	for anim_name: String in melee_anims:
+		for key: String in _anim_attach.get(anim_name, []):
+			if ranged_names.has(key.get_slice("|", 0)) and not _ranged_keys.has(key) and not _stowed_keys.has(key):
+				_stowed_keys.append(key)
+	for key: String in _stowed_keys:
+		for entry: Array in _attach_models.get(key, []):
+			for visual: VisualInstance3D in (entry[0] as Node).find_children("*", "VisualInstance3D", true, false):
+				visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
+
+
+func finish(walk_speed: float, run_speed: float) -> void:
+	_walk_speed = walk_speed
+	_run_speed = run_speed
+	for anim_name: String in GameConfig.WORK_ANIMS:
+		if manifest.get("anims", {}).has(anim_name):
+			_register(anim_name, true)
+	_build_tree()
+	configure_locomotion(walk_speed, run_speed)
+	_refresh_attachments()
+
+
+func set_work(anim_name: String) -> void:
+	if anim_name == _work_anim:
+		return
+	_work_anim = anim_name
+	if anim_name == "" or not _variants.has(anim_name) or tree == null:
+		_work_target = 0.0
+		sounds.set_loop("", "", 0.0)
+		return
+	var names: Array = _variants[anim_name]
+	var key: String = names[_random.randi() % names.size()]
+	(_root.get_node("work_clip") as AnimationNodeAnimation).animation = "%s/%s" % [LIBRARY, key]
+	_work_target = 1.0
+	_work_keys = _anim_attach.get(anim_name, [])
+	sounds.set_loop(anim_name, key, _library.get_animation(key).length)
+
+
+func is_working() -> bool:
+	return _work_target > 0.0
+
+
+func set_aim(amount: float, rotation: Quaternion, ranged: bool) -> void:
+	_aim_target = amount if _ready_clips.has("ranged" if ranged else "melee") else 0.0
+	_aim_rotation = rotation
+	if ranged != _aim_ranged and tree:
+		_aim_ranged = ranged
+		_set_aim_clip()
+	_aim_ranged = ranged
+
+
+func pick_variant(variants: Array) -> Dictionary:
+	return Variants.pick(variants, _selectors, _random)
+
+
+static func find_bone(target: Skeleton3D, bone_name: String) -> int:
+	if target == null or bone_name == "":
+		return -1
+	var index := target.find_bone(bone_name)
+	if index >= 0:
+		return index
+	var wanted := bone_name.to_lower()
+	for bone in target.get_bone_count():
+		if target.get_bone_name(bone).to_lower() == wanted:
+			return bone
+	return -1
+
+
+func configure_locomotion(walk_speed: float, run_speed: float) -> void:
+	if _blend == null:
+		return
+	while _blend.get_blend_point_count() > 0:
+		_blend.remove_blend_point(0)
+	var points := {"idle": 0.0, "walk": walk_speed, "run": run_speed}
+	if run_speed <= walk_speed + 0.01:
+		points.erase("run")
+	for state: String in points:
+		if locomotion_names.has(state):
+			var node := AnimationNodeAnimation.new()
+			node.animation = "%s/%s" % [LIBRARY, state]
+			_blend.add_blend_point(node, points[state], -1, StringName(state))
+	_blend.min_space = 0.0
+	_blend.max_space = maxf(maxf(walk_speed, run_speed), 0.1)
+
+
+func set_locomotion_speed(speed: float) -> void:
+	if sounds:
+		sounds.speed = speed
+	if tree:
+		tree.set("parameters/loco/blend_position", speed)
+	if speed < _walk_speed * 0.5:
+		_loco_state = "idle"
+	elif speed < (_walk_speed + _run_speed) * 0.5 or not _loco_keys.has("run"):
+		_loco_state = "walk"
+	else:
+		_loco_state = "run"
+
+
+func locomotion_blend() -> float:
+	return float(tree.get("parameters/loco/blend_position")) if tree else -1.0
+
+
+func action_length(anim_name: String) -> float:
+	var names: Array = _variants.get(anim_name, [])
+	if names.is_empty():
+		return 1.0
+	return _library.get_animation(names[0]).length
+
+
+func ready_lead(attack: Attack) -> float:
+	if attack == null or not attack.ranged or not _aim_ranged or _aim_amount < 0.5 or not _ready_clips.has("ranged"):
+		return 0.0
+	return maxf(0.0, action_length(attack.anim) * attack.hit_time - READY_FIRE_DELAY)
+
+
+func play_action(anim_name: String, upper_body: bool, duration := -1.0, start := 0.0) -> void:
+	var names: Array = _variants.get(anim_name, [])
+	if names.is_empty() or tree == null:
+		return
+	var key: String = names[0] if start > 0.0 else names[_random.randi() % names.size()]
+	var animation := _library.get_animation(key)
+	start = clampf(start, 0.0, animation.length * 0.95)
+	var remaining := animation.length - start
+	var speed := remaining / duration if duration > 0.0 else 1.0
+	var prefix := "upper" if upper_body else "full"
+	var clip := _root.get_node(prefix + "_clip") as AnimationNodeAnimation
+	clip.animation = "%s/%s" % [LIBRARY, key]
+	clip.use_custom_timeline = start > 0.0
+	clip.start_offset = start
+	clip.timeline_length = remaining
+	clip.stretch_time_scale = false
+	if upper_body:
+		_upper_key = key
+		_upper_clock = start
+		_upper_speed = speed
+	sounds.schedule(anim_name, key, start, animation.length, speed)
+	tree.set("parameters/%s_speed/scale" % prefix, speed)
+	tree.set("parameters/%s/request" % prefix, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	var keys: Array = _anim_attach.get(anim_name, [])
+	if not keys.is_empty():
+		_action_keys = keys
+		_attach_timer = remaining / speed
+	_refresh_attachments()
+
+
+func cancel_upper_action() -> void:
+	if tree:
+		tree.set("parameters/upper/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func play_hit() -> void:
+	if _hit_cooldown > 0.0 or not _variants.has(HIT_REACTION) or tree == null:
+		return
+	if tree.get("parameters/full/active") or tree.get("parameters/upper/active"):
+		return
+	_hit_cooldown = HIT_REACTION_COOLDOWN
+	play_action(HIT_REACTION, true)
+
+
+func play_death(damage_type: String) -> void:
+	var anim_name := DEATH
+	if damage_type.to_lower() == "hand" and _variants.has(DEATH_MELEE):
+		anim_name = DEATH_MELEE
+	elif _variants.has(DEATH_RANGED):
+		anim_name = DEATH_RANGED
+	_enter_state("dead", "dead_clip", anim_name)
+	sounds.play("Death")
+
+
+func play_knockout() -> void:
+	if not _variants.has(KNOCKOUT_IDLE):
+		play_death("Ranged")
+		return
+	_enter_state("down", "down_idle", KNOCKOUT_IDLE)
+	sounds.play("Grunt")
+	if _variants.has(KNOCKOUT):
+		var key: String = _variants[KNOCKOUT][0]
+		(_root.get_node("down_fall") as AnimationNodeAnimation).animation = "%s/%s" % [LIBRARY, key]
+		tree.set("parameters/down/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+		sounds.schedule(KNOCKOUT, key, 0.0, _library.get_animation(key).length, 1.0)
+
+
+func play_recover() -> float:
+	if not _variants.has(RECOVER):
+		play_alive()
+		return 0.5
+	_enter_state("recover", "recover_clip", RECOVER)
+	return action_length(RECOVER)
+
+
+func play_alive() -> void:
+	_life = "alive"
+	if tree:
+		tree.set("parameters/life/transition_request", "alive")
+	_refresh_attachments()
+
+
+func show_shot(direction: Vector3, end: Vector3, hit_unit: bool) -> void:
+	var scene := get_tree().current_scene
+	var muzzle := muzzle_position(direction)
+	Effects.muzzle(scene, muzzle, direction)
+	Effects.impact(scene, end, hit_unit)
+	Sfx.play_at(AssetCache.impact_set("gun", "flesh" if hit_unit else "terraingrass"), end)
+	Sfx.near_miss(AssetCache.generic_set("near_miss"), muzzle, end)
+
+
+func show_strike(point: Vector3) -> void:
+	Sfx.play_at(AssetCache.impact_set("melee", "flesh"), point)
+
+
+func loco_state() -> String:
+	return _loco_state
+
+
+func is_alive_visual() -> bool:
+	return _life == "alive"
+
+
+func clip_length(clip: String) -> float:
+	return _library.get_animation(clip).length if _library.has_animation(clip) else 0.0
+
+
+func muzzle_position(direction: Vector3) -> Vector3:
+	var best := -INF
+	var tip := Vector3.ZERO
+	for key: String in _ranged_keys:
+		var holder := _attachments.get(key) as Node3D
+		if holder == null or not holder.visible:
+			continue
+		for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+			var box := mesh.get_aabb()
+			for corner in 8:
+				var point := mesh.global_transform * box.get_endpoint(corner)
+				if point.dot(direction) > best:
+					best = point.dot(direction)
+					tip = point
+	if best > -INF:
+		return tip + direction * MUZZLE_CLEARANCE
+	var bone := _first_bone(MUZZLE_BONES)
+	if bone >= 0:
+		return skeleton.global_transform * _posed_origin(bone) + direction * MUZZLE_FORWARD
+	return global_position + Vector3.UP * 1.3 + direction * MUZZLE_FORWARD
+
+
+func set_selected(selected: bool, color: Color) -> void:
+	if selected and _ring == null:
+		_ring = _make_ring()
+	if _ring:
+		_ring.visible = selected
+		(_ring.material_override as StandardMaterial3D).albedo_color = color
+
+
+func portrait() -> Texture2D:
+	var ui: Dictionary = manifest.get("ui", {})
+	var relative: String = ui.get("portrait", ui.get("icon", ""))
+	return AssetCache.texture(relative) if relative != "" else null
+
+
+func set_first_person(enabled: bool) -> void:
+	if head_hider:
+		head_hider.active = enabled
+
+
+func head_global_position() -> Vector3:
+	var owner_node := get_parent() as Node3D
+	if skeleton == null or head_bone < 0 or owner_node == null:
+		return global_position + Vector3.UP * FALLBACK_HEAD_HEIGHT
+	var raw := skeleton.get_bone_global_pose(head_bone).origin
+	var hold := _full_weight * (1.0 - FULL_ACTION_HEAD_FOLLOW)
+	if hold > 0.0:
+		raw = raw.lerp(_head_anchor, hold)
+	var head := skeleton.global_transform * (aim_offset.apply_to(raw) if aim_offset else raw)
+	var local := owner_node.global_transform.affine_inverse() * head
+	return owner_node.get_global_transform_interpolated() * local
+
+
+func _process(delta: float) -> void:
+	_hit_cooldown = maxf(0.0, _hit_cooldown - delta)
+	_attach_timer = maxf(0.0, _attach_timer - delta)
+	_aim_amount = move_toward(_aim_amount, _aim_target if _life == "alive" else 0.0, AIM_BLEND_SPEED * delta)
+	var upper_active := tree != null and _upper_key != "" and bool(tree.get("parameters/upper/active"))
+	if upper_active:
+		_upper_clock += delta * _upper_speed
+	_upper_weight = move_toward(_upper_weight, 1.0 if upper_active else 0.0, delta / UPPER_FADE)
+	var full_active := tree != null and bool(tree.get("parameters/full/active"))
+	_full_weight = move_toward(_full_weight, 1.0 if full_active else 0.0, delta / FULL_FADE)
+	if _full_weight <= 0.0 and skeleton and head_bone >= 0:
+		_head_anchor = skeleton.get_bone_global_pose(head_bone).origin
+	_work_amount = move_toward(_work_amount, _work_target if _life == "alive" else 0.0, AIM_BLEND_SPEED * delta)
+	if tree:
+		tree.set("parameters/aim/blend_amount", _aim_amount)
+		tree.set("parameters/work/blend_amount", _work_amount)
+	if aim_offset:
+		_update_aim_offset()
+	_refresh_attachments()
+	_push_weapons(delta)
+
+
+func _push_weapons(delta: float) -> void:
+	var target := _aim_amount if _aim_ranged and _life == "alive" else 0.0
+	_ready_push = move_toward(_ready_push, target, PUSH_SPEED * delta)
+	for key: String in _ranged_keys:
+		_slide(key, READY_WEAPON_PUSH * _ready_push)
+	for key: String in _stowed_keys:
+		_push(key, STOWED_WEAPON_PUSH)
+
+
+func ready_push() -> float:
+	return _ready_push
+
+
+func _slide(key: String, distance: float) -> void:
+	var holder := _attachments.get(key) as Node3D
+	if holder == null or not holder.visible:
+		return
+	var scale := maxf(holder.global_basis.get_scale().x, 0.001)
+	for entry: Array in _attach_models.get(key, []):
+		var base: Transform3D = entry[1]
+		var forward: Vector3 = entry[2]
+		(entry[0] as Node3D).transform = Transform3D(base.basis, base.origin - forward * (distance / scale))
+
+
+func _push(key: String, distance: float) -> void:
+	var holder := _attachments.get(key) as Node3D
+	if holder == null or not holder.visible:
+		return
+	var back := global_basis.z.normalized()
+	if aim_offset:
+		back = aim_offset.aim_rotation * back
+	var local := holder.global_basis.inverse() * (back * distance)
+	for entry: Array in _attach_models.get(key, []):
+		var base: Transform3D = entry[1]
+		(entry[0] as Node3D).transform = Transform3D(base.basis, base.origin + local)
+
+
+func _long_axis(node: Node3D) -> Vector3:
+	var box := AABB()
+	var found := false
+	for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+		var relative := Transform3D.IDENTITY
+		var current: Node = mesh
+		while current != node and current is Node3D:
+			relative = (current as Node3D).transform * relative
+			current = current.get_parent()
+		var part := relative * mesh.get_aabb()
+		box = box.merge(part) if found else part
+		found = true
+	if not found:
+		return Vector3.ZERO
+	var axis := box.get_longest_axis_index()
+	var direction := Vector3.ZERO
+	direction[axis] = 1.0 if box.end[axis] >= -box.position[axis] else -1.0
+	return direction
+
+
+func _update_aim_offset() -> void:
+	var target: Quaternion = _ready_reference.get("ranged" if _aim_ranged else "melee", Quaternion.IDENTITY)
+	if _upper_weight > 0.0 and aim_offset.reference >= 0 and _library.has_animation(_upper_key):
+		var upper := _pose_rotation(_library.get_animation(_upper_key), aim_offset.reference, _upper_clock)
+		target = target.slerp(upper, _upper_weight) if _aim_amount > 0.0 else upper
+	aim_offset.reference_target = target
+	aim_offset.weight = maxf(_aim_amount, _upper_weight * (1.0 - _full_weight))
+	aim_offset.aim_rotation = Quaternion.IDENTITY.slerp(_aim_rotation, _aim_amount)
+
+
+func _posed_origin(bone: int) -> Vector3:
+	var origin := skeleton.get_bone_global_pose(bone).origin
+	if aim_offset and _is_under(bone, aim_offset.bone):
+		origin = aim_offset.apply_to(origin)
+	return origin
+
+
+func _enter_state(state: String, clip_node: String, anim_name: String) -> void:
+	if tree == null:
+		return
+	var names: Array = _variants.get(anim_name, [])
+	sounds.clear()
+	if not names.is_empty():
+		var key: String = names[_random.randi() % names.size()]
+		(_root.get_node(clip_node) as AnimationNodeAnimation).animation = "%s/%s" % [LIBRARY, key]
+		sounds.schedule(anim_name, key, 0.0, _library.get_animation(key).length, 1.0)
+	tree.set("parameters/upper/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_ABORT)
+	tree.set("parameters/life/transition_request", state)
+	_life = state
+	var keys: Array = _anim_attach.get(anim_name, [])
+	_state_keys = keys if not keys.is_empty() else _loco_keys.get("idle", [])
+	_attach_timer = 0.0
+	_refresh_attachments()
+	if _ring:
+		_ring.visible = _ring.visible and state != "dead"
+
+
+func _register(anim_name: String, loop := false) -> void:
+	if _variants.has(anim_name):
+		return
+	var definition: Dictionary = manifest.get("anims", {}).get(anim_name, {})
+	var variants: Array = definition.get("variants", [])
+	var keys: Array[String] = []
+	for index in variants.size():
+		var animation := compose(anim_name, loop or anim_name == KNOCKOUT_IDLE, index)
+		if animation:
+			var key := "%s_%d" % [anim_name.to_lower(), index]
+			_library.add_animation(key, animation)
+			keys.append(key)
+	if not keys.is_empty():
+		_variants[anim_name] = keys
+		_anim_attach[anim_name] = _attach_for(anim_name)
+
+
+func _attach_for(anim_name: String) -> Array[String]:
+	var definition: Dictionary = manifest.get("anims", {}).get(anim_name, {})
+	var specs: Array = definition.get("attach", []).duplicate()
+	var variants: Array = definition.get("variants", [])
+	if not variants.is_empty():
+		specs.append_array(_heaviest(variants).get("attach", []))
+	var keys: Array[String] = []
+	for spec: Dictionary in specs:
+		for key in _attach(spec):
+			if not keys.has(key):
+				keys.append(key)
+	return keys
+
+
+func _refresh_attachments() -> void:
+	var keys: Array
+	if _attach_timer > 0.0:
+		keys = _action_keys
+	elif _life != "alive":
+		keys = _state_keys
+	elif _work_amount > 0.5:
+		keys = _work_keys
+	elif _aim_amount > 0.5:
+		keys = _ready_keys.get("ranged" if _aim_ranged else "melee", [])
+	else:
+		keys = _loco_keys.get(_loco_state, _loco_keys.get("idle", []))
+	if keys == _shown:
+		return
+	_shown = keys.duplicate()
+	for key: String in _attachments:
+		(_attachments[key] as Node3D).visible = keys.has(key) or _body_keys.has(key)
+
+
+func visible_attachments() -> Array[String]:
+	var names: Array[String] = []
+	for key: String in _attachments:
+		if (_attachments[key] as Node3D).visible:
+			names.append(key)
+	return names
+
+
+func aim_amount() -> float:
+	return _aim_amount
+
+
+func _add_ready(kind: String, clip: String, keys: Array) -> void:
+	_ready_clips[kind] = clip
+	_ready_keys[kind] = keys
+	if aim_offset and aim_offset.reference >= 0:
+		_ready_reference[kind] = _pose_rotation(_library.get_animation(clip), aim_offset.reference, 0.0)
+
+
+func _set_aim_clip() -> void:
+	var kind := "ranged" if _aim_ranged else "melee"
+	if _root == null or not _ready_clips.has(kind):
+		return
+	(_root.get_node("aim_clip") as AnimationNodeAnimation).animation = "%s/%s" % [LIBRARY, _ready_clips[kind]]
+
+
+func _make_pose(source_key: String, time: float) -> Animation:
+	var source := _library.get_animation(source_key)
+	var pose := Animation.new()
+	pose.length = 1.0
+	pose.loop_mode = Animation.LOOP_LINEAR
+	for track in source.get_track_count():
+		var kind := source.track_get_type(track)
+		var target := pose.add_track(kind)
+		pose.track_set_path(target, source.track_get_path(track))
+		match kind:
+			Animation.TYPE_POSITION_3D:
+				pose.position_track_insert_key(target, 0.0, source.position_track_interpolate(track, time))
+			Animation.TYPE_ROTATION_3D:
+				pose.rotation_track_insert_key(target, 0.0, source.rotation_track_interpolate(track, time))
+			Animation.TYPE_SCALE_3D:
+				pose.scale_track_insert_key(target, 0.0, source.scale_track_interpolate(track, time))
+	return pose
+
+
+func _pose_rotation(animation: Animation, bone: int, time: float) -> Quaternion:
+	var skeleton_path := String(model.get_path_to(skeleton))
+	var result := Quaternion.IDENTITY
+	while bone >= 0:
+		var local := skeleton.get_bone_rest(bone).basis.get_rotation_quaternion()
+		var track := animation.find_track(NodePath("%s:%s" % [skeleton_path, skeleton.get_bone_name(bone)]), Animation.TYPE_ROTATION_3D)
+		if track >= 0:
+			local = animation.rotation_track_interpolate(track, time)
+		result = local * result
+		bone = skeleton.get_bone_parent(bone)
+	return result
+
+
+func _first_bone(candidates: Array) -> int:
+	for candidate: String in candidates:
+		var bone := find_bone(skeleton, candidate)
+		if bone >= 0:
+			return bone
+	return -1
+
+
+func _choose_locomotion() -> void:
+	var anims: Dictionary = manifest.get("anims", {})
+	var lowered: Dictionary = {}
+	for key: String in anims:
+		lowered[key.to_lower()] = key
+	for state: String in LOCOMOTION:
+		for candidate: String in LOCOMOTION[state]:
+			if lowered.has(candidate.to_lower()):
+				locomotion_names[state] = lowered[candidate.to_lower()]
+				break
+
+
+func _heaviest(variants: Array) -> Dictionary:
+	var best: Dictionary = variants[0]
+	var best_weight := -1.0
+	for variant: Dictionary in variants:
+		var weight: float = variant["weight"] if variant.get("weight") != null else 1.0
+		if weight > best_weight:
+			best = variant
+			best_weight = weight
+	return best
+
+
+func _is_under(bone: int, ancestor: int) -> bool:
+	while bone >= 0:
+		if bone == ancestor:
+			return true
+		bone = skeleton.get_bone_parent(bone)
+	return false
+
+
+func _attach(spec: Dictionary) -> Array[String]:
+	var keys: Array[String] = []
+	var attachment_name: String = spec.get("attachment", "")
+	var to_bone := find_bone(skeleton, spec.get("to_bone", ""))
+	var definition: Dictionary = manifest.get("attachments", {}).get(attachment_name, {})
+	if definition.is_empty() or to_bone < 0:
+		return keys
+	var key := "%s|%d" % [attachment_name, to_bone]
+	keys.append(key)
+	if _attachments.has(key):
+		return keys
+	var holder := BoneAttachment3D.new()
+	holder.name = "Attach_%s_%d" % [attachment_name.validate_node_name(), to_bone]
+	skeleton.add_child(holder)
+	holder.bone_name = skeleton.get_bone_name(to_bone)
+	holder.visible = false
+	_attachments[key] = holder
+	_attach_models[key] = []
+	for component: Dictionary in definition.get("components", {}).values():
+		var chosen := pick_variant(component.get("variants", []))
+		for asset: Dictionary in chosen.get("assets", []):
+			if asset.get("type") != "GrannyModel":
+				continue
+			for file: String in asset.get("files", []):
+				var node := _add_attachment_model(holder, file, spec.get("from_bone", ""), _is_under(to_bone, head_bone))
+				if node:
+					_attach_models[key].append([node, node.transform, (node.transform.basis * _long_axis(node)).normalized()])
+	return keys
+
+
+func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_name: String, on_head: bool) -> Node3D:
+	var info: Dictionary = manifest.get("models", {}).get(file, {})
+	if info.is_empty():
+		return null
+	var node := AssetCache.instantiate(info["gltf"])
+	if node == null:
+		return null
+	var offset := Transform3D.IDENTITY
+	var inner := node.find_children("*", "Skeleton3D", true, false)
+	if not inner.is_empty():
+		var from_bone := find_bone(inner[0], from_bone_name)
+		if from_bone < 0:
+			from_bone = (inner[0] as Skeleton3D).get_parentless_bones()[0] if (inner[0] as Skeleton3D).get_bone_count() > 0 else -1
+		if from_bone >= 0:
+			offset = (inner[0] as Skeleton3D).get_bone_global_rest(from_bone).affine_inverse()
+	node.transform = offset
+	holder.add_child(node)
+	apply_team_color(node, player)
+	if on_head:
+		for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
+			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
+	return node
+
+
+static func apply_team_color(root: Node, owner_player: int) -> void:
+	var color := GameConfig.player_color(owner_player)
+	for mesh_instance: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.mesh.surface_get_material(surface) as BaseMaterial3D
+			if material == null:
+				continue
+			var extras: Variant = material.get_meta("extras", {})
+			if extras is Dictionary and extras.get("aoe3_alpha") == "player_color":
+				mesh_instance.set_surface_override_material(surface, _team_material(material, color))
+
+
+static func _team_material(material: BaseMaterial3D, color: Color) -> ShaderMaterial:
+	var key := "%d:%s" % [material.get_instance_id(), color.to_html()]
+	if not _team_materials.has(key):
+		var shader_material := ShaderMaterial.new()
+		shader_material.shader = TEAM_SHADER
+		shader_material.set_shader_parameter("albedo_texture", material.albedo_texture)
+		shader_material.set_shader_parameter("team_color", color)
+		_team_materials[key] = shader_material
+	return _team_materials[key]
+
+
+func _upper_body_paths() -> Array[NodePath]:
+	var paths: Array[NodePath] = []
+	var root_bone := _first_bone(UPPER_BODY_BONES)
+	if root_bone < 0:
+		return paths
+	var skeleton_path := String(model.get_path_to(skeleton))
+	for bone in skeleton.get_bone_count():
+		if _is_under(bone, root_bone):
+			paths.append(NodePath("%s:%s" % [skeleton_path, skeleton.get_bone_name(bone)]))
+	return paths
+
+
+func _build_tree() -> void:
+	if _library.get_animation_list().is_empty():
+		return
+	tree = AnimationTree.new()
+	tree.name = "AnimationTree"
+	model.add_child(tree)
+	tree.add_animation_library(LIBRARY, _library)
+	_root = AnimationNodeBlendTree.new()
+	_blend = AnimationNodeBlendSpace1D.new()
+	_root.add_node("loco", _blend)
+	var fallback := "%s/%s" % [LIBRARY, _library.get_animation_list()[0]]
+	for clip in ["upper_clip", "full_clip", "dead_clip", "down_idle", "down_fall", "recover_clip"]:
+		var node := AnimationNodeAnimation.new()
+		node.animation = fallback
+		_root.add_node(clip, node)
+	_root.add_node("work_clip", AnimationNodeAnimation.new())
+	_root.add_node("work", AnimationNodeBlend2.new())
+	_root.add_node("aim_clip", AnimationNodeAnimation.new())
+	var aim := AnimationNodeBlend2.new()
+	aim.filter_enabled = true
+	_root.add_node("aim", aim)
+	_root.add_node("upper_speed", AnimationNodeTimeScale.new())
+	_root.add_node("full_speed", AnimationNodeTimeScale.new())
+	var upper := AnimationNodeOneShot.new()
+	upper.fadein_time = 0.1
+	upper.fadeout_time = 0.2
+	upper.filter_enabled = true
+	for path in _upper_body_paths():
+		upper.set_filter_path(path, true)
+		aim.set_filter_path(path, true)
+	_root.add_node("upper", upper)
+	var full := AnimationNodeOneShot.new()
+	full.fadein_time = 0.08
+	full.fadeout_time = 0.25
+	_root.add_node("full", full)
+	var down := AnimationNodeOneShot.new()
+	down.fadein_time = 0.05
+	down.fadeout_time = 0.3
+	_root.add_node("down", down)
+	var life := AnimationNodeTransition.new()
+	life.xfade_time = 0.2
+	for state in ["alive", "dead", "down", "recover"]:
+		life.add_input(state)
+	_root.add_node("life", life)
+	_root.connect_node("upper_speed", 0, "upper_clip")
+	_root.connect_node("work", 0, "loco")
+	_root.connect_node("work", 1, "work_clip")
+	_root.connect_node("aim", 0, "work")
+	_root.connect_node("aim", 1, "aim_clip")
+	_root.connect_node("upper", 0, "aim")
+	_root.connect_node("upper", 1, "upper_speed")
+	_root.connect_node("full_speed", 0, "full_clip")
+	_root.connect_node("full", 0, "upper")
+	_root.connect_node("full", 1, "full_speed")
+	_root.connect_node("down", 0, "down_idle")
+	_root.connect_node("down", 1, "down_fall")
+	_root.connect_node("life", 0, "full")
+	_root.connect_node("life", 1, "dead_clip")
+	_root.connect_node("life", 2, "down")
+	_root.connect_node("life", 3, "recover_clip")
+	_root.connect_node("output", 0, "life")
+	(_root.get_node("aim_clip") as AnimationNodeAnimation).animation = fallback
+	(_root.get_node("work_clip") as AnimationNodeAnimation).animation = fallback
+	tree.tree_root = _root
+	_set_aim_clip()
+	tree.active = true
+	tree.set("parameters/life/transition_request", "alive")
+	tree.set("parameters/aim/blend_amount", 0.0)
+	tree.set("parameters/work/blend_amount", 0.0)
+
+
+func compose(anim_name: String, loop: bool, variant_index := -1) -> Animation:
+	var definition: Dictionary = manifest.get("anims", {}).get(anim_name, {})
+	var variants: Array = definition.get("variants", [])
+	if variants.is_empty() or skeleton == null:
+		return null
+	var variant: Dictionary = _heaviest(variants) if variant_index < 0 else variants[variant_index]
+	var clips: Dictionary = manifest.get("clips", {})
+	var skeleton_path := String(model.get_path_to(skeleton))
+	var result: Animation = null
+	var covered: Dictionary = {}
+	for layer: String in variant.get("layers", []):
+		var clip: Dictionary = clips.get(layer, {})
+		if clip.is_empty():
+			continue
+		var source := AssetCache.animation(clip["gltf"])
+		if source == null or source.length <= 0.0:
+			continue
+		if result == null:
+			result = Animation.new()
+			result.length = source.length
+		var time_scale := result.length / source.length
+		for track in source.get_track_count():
+			var bone := find_bone(skeleton, String(source.track_get_path(track).get_concatenated_subnames()))
+			var kind := source.track_get_type(track)
+			if bone < 0 or kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
+				continue
+			var key := "%d:%d" % [bone, kind]
+			if covered.has(key):
+				continue
+			covered[key] = true
+			var target := result.add_track(kind)
+			result.track_set_path(target, NodePath("%s:%s" % [skeleton_path, skeleton.get_bone_name(bone)]))
+			result.track_set_interpolation_type(target, source.track_get_interpolation_type(track))
+			for index in source.track_get_key_count(track):
+				var time := source.track_get_key_time(track, index) * time_scale
+				var value: Variant = source.track_get_key_value(track, index)
+				match kind:
+					Animation.TYPE_POSITION_3D:
+						result.position_track_insert_key(target, time, value)
+					Animation.TYPE_ROTATION_3D:
+						result.rotation_track_insert_key(target, time, value)
+					Animation.TYPE_SCALE_3D:
+						result.scale_track_insert_key(target, time, value)
+	if result:
+		result.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
+	return result
+
+
+func _make_ring() -> MeshInstance3D:
+	var ui: Dictionary = manifest.get("ui", {})
+	var size: Array = ui.get("decal_size", [1.0, 1.0])
+	var diameter := maxf(float(size[0]), float(size[1])) * GameConfig.AOE3_UNIT_SCALE * GameConfig.SELECTION_RING_SCALE
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ring := MeshInstance3D.new()
+	ring.name = "SelectionRing"
+	var texture: Texture2D = AssetCache.texture(ui["selection"]) if ui.has("selection") else null
+	if texture:
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(diameter, diameter)
+		ring.mesh = plane
+		material.albedo_texture = texture
+	else:
+		var torus := TorusMesh.new()
+		torus.inner_radius = diameter * 0.42
+		torus.outer_radius = diameter * 0.5
+		ring.mesh = torus
+		ring.scale = Vector3(1.0, 0.05, 1.0)
+	ring.material_override = material
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position.y = 0.04
+	add_child(ring)
+	return ring

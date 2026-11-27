@@ -1,0 +1,749 @@
+importer/ — explanations for the code in this folder (the code itself carries no comments).
+
+
+locate.py
+=========
+Finds the Age of Empires III (legacy) install folder and reports which products are present.
+Run: python importer/locate.py [folder]
+
+REGISTRY_PRODUCTS
+    Registry subkey names under "Microsoft Games" for the base game, The WarChiefs ("Expansion Pack")
+    and The Asian Dynasties ("Expansion Pack 2"). Each has a "1.0" subkey with SetupPath, version, LangID.
+    Product keys (PID, DigitalProductID) live there too and are deliberately never read.
+
+REGISTRY_ROOTS
+    The game is 32-bit, so on 64-bit Windows its keys sit under WOW6432Node. The non-WOW path covers 32-bit Windows.
+
+STEAM_GAME_DIRS
+    Where the Steam legacy release is expected inside a library. Not verified on a real Steam install yet.
+
+CONTENT_MARKERS
+    Files whose presence means a product is installed. Exe names are certain; the Data2/Data3 and
+    DataPX/DataPY mapping to WarChiefs/Asian Dynasties is an assumption to be confirmed from archive contents.
+
+is_install(path)
+    A folder counts as an install if it has one of the age3 exes and an art/ folder with at least one .bar.
+
+_read_registry_value(hive, key, name)
+    Reads one value, trying the 32-bit registry view first, then the 64-bit view. Returns None if absent
+    or if winreg is unavailable (non-Windows).
+
+registry_info()
+    Returns {product: {setup_path, version, lang_id}} for every product found in the registry.
+
+registry_candidates()
+    SetupPath of every registered product, as install candidates.
+
+steam_libraries()
+    Steam root from HKCU\Software\Valve\Steam\SteamPath plus the default Program Files locations,
+    then every extra library listed in steamapps/libraryfolders.vdf (paths there use escaped backslashes).
+
+steam_candidates()
+    Every library combined with every STEAM_GAME_DIRS entry.
+
+ancestor_candidates()
+    The folders above this file. Covers the dev setup where the repo lives inside the install folder.
+
+find_install(explicit)
+    An explicit folder wins and must be valid. Otherwise tries, in order: AOE3_DIR environment variable,
+    registry, Steam, ancestors. Returns the first valid folder or None.
+
+detect_content(root)
+    For each product, which marker files exist and whether all of them do.
+
+main(argv)
+    Prints the found folder and a yes/no line per product. Exit code 1 if nothing was found.
+
+
+inventory.py
+============
+Milestone 0 first task (brief section 4.2). Lists the install's top-level folders, every .bar archive with
+its parsed header, the architecture, version and exports of granny2.dll and the game exes, and loose file
+counts by extension. Reads only headers; extracts nothing.
+Run: python importer/inventory.py [folder] [--docs]
+Writes importer/out/inventory.json and importer/out/inventory.md (both gitignored). With --docs it also
+replaces section "## 1. Install inventory" in docs/formats.md, leaving every other section untouched.
+The markdown has no timestamps, so re-running on an unchanged install gives an identical file.
+
+REPO / OUT_DIR / FORMATS_MD / INVENTORY_HEADING
+    Paths are relative to the repo so the script works from any current directory.
+    INVENTORY_HEADING is the heading write_docs() looks for in formats.md.
+
+PE_MACHINES
+    IMAGE_FILE_HEADER.Machine values. 0x14C = i386, the answer to "is granny2.dll 32-bit".
+
+PE_FILES
+    The binaries worth reporting: granny2.dll (model decoding), the three game exes, the deformer DLL
+    (vertex skinning, may hint at the bone limit) and the Bink video DLL.
+
+GRANNY_KEY_EXPORTS
+    The Granny API calls the 32-bit helper (plan A) will need. Checked against the DLL's export table.
+
+BAR_HEADER / BAR_MAGIC / BAR_MARKER
+    BAR v2 header layout, verified on all 23 archives: "ESPN", version, 0x44332211, 264 zero bytes,
+    checksum, entry count, table offset, unknown (always 0). 292 bytes total. See docs/formats.md section 2.1.
+
+human(size)
+    Byte count to a short B/KB/MB/GB string for the markdown tables.
+
+scan_folder(path)
+    Recursive file count and total size.
+
+top_level_folders(root)
+    One record per folder directly under the install root, skipping this repo when it lives inside the install.
+
+read_bar_header(path)
+    Parses the 292-byte header. "valid" means: magic and marker match, padding is all zero and the table
+    offset lies inside the file. table_bytes (file size minus table offset) divided by the entry count
+    gives bytes per table entry, which is a cheap sanity check on the parse.
+
+bar_files(root)
+    Every .bar under the root (case-insensitive extension), sorted by path, outside this repo.
+
+read_pe(path)
+    Minimal PE reader using only the standard library.
+    - e_lfanew at 0x3C points to the "PE\0\0" signature, followed by IMAGE_FILE_HEADER
+      (machine, section count, link timestamp, optional header size).
+    - Optional header magic 0x10B = PE32, 0x20B = PE32+. The data directories start 96 or 112 bytes
+      into it; entry 0 is the export table.
+    - The section table maps RVAs to file offsets (file_offset()).
+    - Export directory: the uint32 fields at +12 are Name, Base, NumberOfFunctions, NumberOfNames,
+      AddressOfFunctions, AddressOfNames, AddressOfNameOrdinals. Only the name list is read.
+    - File version: VS_FIXEDFILEINFO is found by its signature 0xFEEF04BD inside the .rsrc section;
+      dwFileVersionMS/LS follow 8 bytes later. granny2.dll has no version resource, so it shows "—".
+    Returns the raw bytes under "data" too, so the caller can search for strings; pe_report() drops it.
+
+undecorate(name)
+    "_GrannyReadEntireFile@4" -> "GrannyReadEntireFile". 32-bit __stdcall exports are decorated with a
+    leading underscore and @<argument bytes>.
+
+pe_report(root)
+    Per binary: present, size, machine, PE type, link date, file version and export count. For granny2.dll
+    also which GRANNY_KEY_EXPORTS exist, every NUL-delimited "a.b.c.d" string in the binary (gives
+    2.5.0.10) and the calling convention.
+
+extension_counts(root)
+    Loose files by extension across the install (outside BARs and this repo). ".xml.xmb" is counted as one
+    extension so the binary XML twins of the loose XML files show up separately.
+
+build_inventory(root)
+    Gathers everything into one dict. Registry setup_path is left out (it duplicates install_root),
+    and product keys are never read in the first place.
+
+to_markdown(inv)
+    Renders the inventory as the "## 1. Install inventory" section. The 30 numeric language (LCID)
+    folders are collapsed into one table row.
+
+write_docs(markdown)
+    Replaces the text from INVENTORY_HEADING up to the next "## " heading in docs/formats.md, or appends
+    the section if the heading is missing. Creates the file if needed.
+
+main()
+    Exit codes: 0 ok, 1 install not found, 2 at least one BAR header failed validation.
+
+
+bar.py
+======
+Reader for legacy (version 2) BAR archives, plus a merged view of all archives in game load order.
+Format details: docs/formats.md sections 2.1–2.4. Other importer modules import ArchiveSet and read files
+straight from the archives; extracting to disk is only for looking at files by hand.
+
+Commands (all accept --install FOLDER before the command):
+    python importer/bar.py verify [archives...]
+        Structural checks and a first-4-bytes census per extension. With no archives it checks all of them,
+        including Sound1.bar. Writes importer/out/bar_verify.json. Exit 1 if any archive has an error.
+    python importer/bar.py stats [archives...] [--top N]
+        Entry count, size and top extensions per archive, then the merged file count.
+    python importer/bar.py list [archives...] [--glob PATTERN] [--history]
+        Merged files matching the pattern: winning archive, size, timestamp, path.
+        --history also shows the older versions each file overrides.
+    python importer/bar.py extract [archives...] [--glob PATTERN] [--out DIR] [--force]
+        Writes the merged files to DIR (default <repo>/extracted, gitignored) at their virtual paths.
+        Skips files that already exist with the same size unless --force.
+    python importer/bar.py diff A B [--full]
+        Names only in A, only in B, and same-name files whose size or SHA-1 differ.
+Archive arguments can be a path to a .bar file, a path relative to the install ("art/Art1.bar") or a bare
+file name ("Art1.bar" or "Art1"), all case-insensitive. Giving archives limits the merged view to them,
+still in load order. Glob patterns match the lower-cased virtual path; "*" also matches "/".
+
+HEADER / HEADER_MAGIC / HEADER_MARKER / SUPPORTED_VERSIONS
+    292-byte v2 header: magic, version, marker, 264 zero bytes, checksum, entry count, table offset, unknown.
+    Only version 2 (AoE3 2005–2007) is accepted. DE archives (version 4+, 64-bit offsets) are rejected
+    with a clear error instead of being misread.
+
+ENTRY_FIXED
+    The fixed 32-byte part of a table entry: offset, size, size2, SYSTEMTIME (8 x uint16), name length.
+
+LOAD_ORDER
+    Archive order for the merged view, lower-case paths relative to the install. Later wins.
+    Base, then WarChiefs, then Asian Dynasties, each product's DataP* patch archive last. The product order
+    is backed by the timestamps; the order inside a product is an assumption (docs/formats.md 2.3).
+    Archives not in the list (mods, unknown files) are appended in alphabetical order.
+
+EXCLUDED_BY_DEFAULT
+    Sound1.bar duplicates Sound.bar, and every file where it differs is overridden later anyway
+    (DataP.bar, Sound3.bar). Left out unless named explicitly or verify runs over everything.
+
+KNOWN_MAGICS / COMPRESSED_MAGICS
+    Expected first bytes per extension, used by verify to flag misnamed files (e.g. two .cur cursors named
+    .ddt). The compressed magics come from later AoE3 versions; none occur in the legacy archives, and
+    verify would report them if a modded archive had any.
+
+BarError
+    Raised for anything that makes an archive unreadable: bad magic, unsupported version, table offset
+    outside the file, truncated table, entry past the end of the file.
+
+system_time(values)
+    SYSTEMTIME to datetime. Returns None for invalid dates such as the uninitialized 0xCCCC years.
+
+virtual_path(root, name)
+    Joins root and name as Windows paths, drops "." parts, returns a forward-slash path with the original case.
+
+is_safe(path)
+    False for empty, absolute or drive-qualified paths and paths containing "..". Archive names are
+    untrusted input, so extract refuses unsafe ones (none exist in the real archives).
+
+extension(path)
+    Lower-case last suffix, except that .xmb keeps the suffix before it (".xml.xmb", ".particle.xmb"),
+    because that inner suffix says what kind of XML it is.
+
+BarEntry
+    One table entry. path is the virtual path, key its lower-case lookup form. read() returns the bytes.
+    eq=False because two entries with identical fields in different archives are still different entries.
+
+BarArchive(path, label)
+    Parses the header and the whole file table at construction (reads the table in one go, then walks it).
+    The data is read lazily: one file handle per archive, opened on first read() and kept open until close().
+    read(entry, limit) reads the entry's bytes, or only the first `limit` bytes (used for magic checks).
+    table_leftover counts bytes after the last entry; it is 0 in every real archive.
+
+discover_archives(root)
+    Every .bar under the install, keyed by lower-case relative path, skipping this repo.
+
+ordered_archives(root, include, everything)
+    The archives in LOAD_ORDER, then unknown ones. everything=True returns all of them; include limits to
+    the named ones; otherwise the default set (without EXCLUDED_BY_DEFAULT).
+
+match_archive(found, item)
+    Resolves one archive argument: existing file path, exact relative path, or bare file name with or
+    without ".bar".
+
+ArchiveSet(root, include, everything)
+    Loads the archives in order. history maps each lower-case virtual path to every entry with that path,
+    oldest first; files maps it to the winner (the last one). A duplicate inside one archive (Art5's
+    .xmb/.XMB pairs) also ends up in history, with the later table entry winning.
+    get(path) / read(path) look up a virtual path case-insensitively, with either slash.
+    glob(pattern) returns the winners matching a pattern, sorted by path.
+
+human(size) / stamp_text(stamp)
+    Formatting helpers for the command output. Missing timestamps print as dashes.
+
+verify_archive(archive)
+    Errors (the archive cannot be trusted): wrong marker, non-zero padding, table count != header count,
+    leftover table bytes, gaps or overlaps between entries, data not ending at the table, unsafe names,
+    duplicate names with different content.
+    Warnings (real data quirks): size != size2, invalid timestamps, duplicate names with identical content,
+    unexpected magic for the extension, compressed entries.
+    Also counts the first 4 bytes of every entry per extension, all of them (not just the most common), so
+    the census totals add up to the entry count. The console shows the top 3 per extension; the JSON has all.
+    Empty entries are not flagged as a mismatch.
+
+cmd_verify / cmd_stats / cmd_list / cmd_extract / cmd_diff
+    The commands above. cmd_extract double-checks that every target path resolves inside the output folder
+    before writing, and prints progress to stderr every 2000 files. cmd_diff compares same-name files by
+    size first and SHA-1 second.
+
+build_parser() / COMMANDS / main(argv)
+    Argument parsing and dispatch. main returns 1 if the install is not found or an archive cannot be read.
+
+
+xmb.py
+======
+Decoder for AoE3 binary XML (.xmb), version 8, with or without the l33t zlib wrapper.
+Format details: docs/formats.md section 3. Other importer modules call decode() on bytes from ArchiveSet
+and walk the resulting ElementTree; writing .xml files is only for reading them by hand.
+
+Commands (all accept --install FOLDER before the command):
+    python importer/xmb.py show TARGET
+        Prints one file as XML. TARGET is a file on disk, a virtual archive path
+        ("art/units/explorers/explorer.xml.xmb") or a glob that matches exactly one archive file.
+    python importer/xmb.py convert [--glob PATTERN] [--out DIR] [--force]
+        Decodes the merged archive files matching the pattern that end in .xmb and writes them as XML to DIR
+        (default <repo>/extracted, gitignored), dropping the .xmb suffix: explorer.xml.xmb -> explorer.xml,
+        foo.particle.xmb -> foo.particle. Existing files are kept unless --force.
+    python importer/xmb.py verify [--glob PATTERN]
+        Decodes every .xmb entry in every archive (overridden copies and Sound1.bar included) plus the loose
+        .xmb files in the install, writes each as XML and parses that again to prove it is well-formed.
+        Prints version and compression counts, node total, warnings and failures; writes
+        importer/out/xmb_verify.json. Exit 1 if anything failed.
+    python importer/xmb.py compare [--limit N]
+        For every loose X.xml.XMB in the install that has a plain X.xml next to it, decodes the XMB and
+        compares it with the parsed XML: tag and attribute names case-insensitively (the XMB stores them
+        lower-case), attribute values exactly, text with surrounding whitespace stripped. Texts that differ
+        only in whitespace are counted, not failed. Shows the first N differences per file.
+
+L33T_MAGIC / XMB_MAGIC / ROOT_MAGIC / NODE_MAGIC
+    "l33t" compression wrapper; "X1" file magic; "XR" root header; "XN" node header.
+
+SUPPORTED_HEADERS
+    The two uint32 values after "XR": (4, 8). Every legacy file has exactly these. Anything else is rejected,
+    not guessed at.
+
+INVALID_XML_CHARS
+    Characters XML 1.0 cannot represent even as character references (C0 controls except tab/LF/CR,
+    U+FFFE/U+FFFF, lone surrogates). verify counts them; none occur in the real files.
+
+XML_DECLARATION
+    Written at the top of every converted file.
+
+XmbError
+    Raised for anything that makes a file undecodable: bad magic, wrong lengths, truncation, index out of
+    range, bad UTF-16, unsupported header, broken l33t stream.
+
+unwrap(data)
+    Returns (raw XMB bytes, was_compressed). l33t: 4-byte magic, uint32 uncompressed size, zlib stream.
+    The decompressed size must equal the stated size.
+
+Reader
+    Cursor over the raw bytes with bounds checking. string() reads a uint32 count of UTF-16 code units and
+    then the text. surrogatepass keeps lone surrogates decodable so verify can report them instead of crashing.
+
+Document
+    Result of decode(): root (ElementTree Element), version, compressed flag, the element and attribute name
+    tables, lines (Element -> line number in the original source XML, as stored in the file) and warnings.
+
+decode(data)
+    Checks X1 length = file size - 6, the XR header, reads both name tables, then the root node, and
+    requires that the root node ends exactly at the end of the file.
+
+read_node(reader, element_names, attribute_names, lines, warnings, depth)
+    One "XN" node: length, inner text, name index, line number, attributes, children (recursive).
+    The length field counts everything after itself including the children, so after reading the node the
+    cursor must sit exactly at start + length; anything else is an error. Depth is capped at 256 to fail
+    cleanly on corrupt data. A repeated attribute (seen once, in waterBodies2) keeps the last value and adds
+    a warning that says whether the values were the same.
+
+invalid_characters(root)
+    Counts INVALID_XML_CHARS in all texts and attribute values.
+
+to_xml(root)
+    Indents with two spaces (ET.indent keeps non-whitespace text, so mixed content like
+    "<anim>Walk<assetreference>" survives) and returns the XML text with a declaration. Mutates the tree's
+    whitespace, so call it on a tree you are done with.
+
+xml_path(path)
+    Output name for a converted file: strip ".xmb", or add ".xml" if the name has no .xmb suffix.
+
+is_xmb(path) / loose_files(root)
+    .xmb test by extension (case-insensitive; every .xmb in the install starts with "X1"), and every loose
+    .xmb file in the install outside this repo, sorted.
+
+load_source(root, target)
+    Bytes and a label for show: an existing file on disk first, then an exact virtual path, then a glob
+    that must match exactly one file.
+
+cmd_show / cmd_convert / cmd_verify / cmd_compare
+    The commands above. check() is verify's per-file step. cmd_convert refuses output paths outside the
+    output folder, like bar.py extract.
+
+squeeze(text) / compare_trees(source, decoded, path, differences, limit, whitespace)
+    compare's tree walk. squeeze removes all whitespace so whitespace-only text differences can be told
+    apart from real ones. Stops collecting after `limit` differences.
+
+build_parser() / COMMANDS / main(argv)
+    Argument parsing and dispatch. XmbError and BarError become "error: ..." with exit code 1.
+
+
+ddt.py
+======
+Decoder for AoE3 "RTS3" textures (.ddt) to PIL images and PNG files. Format details: docs/formats.md
+section 5. DXT decoding uses Pillow's built-in BCn decoder (C speed); palette expansion uses numpy.
+Needs Pillow and numpy.
+
+Commands (all accept --install FOLDER before the command):
+    python importer/ddt.py show TARGET
+        Prints the parsed header and mip table of one file (virtual archive path or file on disk) as JSON.
+    python importer/ddt.py convert [--glob PATTERN] [--out DIR] [--force]
+        Decodes mip 0 of the merged archive textures matching the pattern and writes PNGs to DIR
+        (default <repo>/extracted, gitignored): name.ddt -> name.png. Also merges an entry per texture into
+        DIR/ddt_index.json (size, format, alpha meaning, usage, mips, faces, normal-map swizzle), because
+        PNG cannot say "this alpha is a player-color mask". Existing PNGs are kept unless --force.
+    python importer/ddt.py sample [--count N] [--seed S] [--out DIR]
+        Converts N randomly chosen textures (fixed seed, so the same set every time) into
+        <repo>/extracted/_sample and prints their paths. For the "spot-check 10 PNGs by eye" step of M0.
+    python importer/ddt.py verify
+        Decodes mip 0 of every .ddt entry in every archive plus the loose .ddt files, checking every mip
+        table entry on the way. Files that are not RTS3 data (one empty file, two cursors named .ddt) are
+        listed as skipped, not failed. Writes importer/out/ddt_verify.json. Exit 1 if anything failed.
+
+HEADER / PALETTE_HEADER / MIP_ENTRY
+    16-byte header (magic, usage, alpha, format, mip count, width, height); the 24-byte palette header that
+    only format 3 has (entry count, offsets of the 32-bit, RGB565 and ARGB1555 palettes, two unused);
+    one (offset, length) mip table entry.
+
+FORMATS / BCN_TYPES / BLOCK_BYTES / PIXEL_BYTES
+    Format codes to names: 1 BGRA, 3 8-bit palette, 4 DXT1, 7 8-bit grey, 8 DXT3, 9 DXT5. How each was
+    established is in docs/formats.md 5.2. BCN_TYPES are Pillow's "bcn" decoder numbers (1 = BC1/DXT1,
+    2 = BC2/DXT3, 3 = BC3/DXT5). Block formats use 8 or 16 bytes per 4x4 block; the others bytes per pixel.
+
+ALPHA_TYPES / USAGE_CUBE
+    Meanings of the alpha byte (player-color mask is an assumption) and the cube-map usage bit (verified:
+    those files have a 6x mip table).
+
+DdtError
+    Raised for anything that makes a texture undecodable: wrong magic, unknown format, implausible size,
+    table or mip outside the file, a mip shorter than its format needs, palette index out of range.
+
+DdtInfo
+    Parsed header. mips is the flat table in stored order; mip(level, face) indexes it mip-major
+    (level * faces + face), which is how cube maps are laid out. expected_length(level) is the exact byte
+    count a mip needs (block formats round up to whole 4x4 blocks, so 2x2 and 1x1 mips are one block).
+    summary() is what goes into ddt_index.json.
+
+parse(data)
+    Reads the header, the palette header for format 3, the mip table, and checks every mip lies inside the
+    file and is at least as long as its format needs. Longer than needed is only a warning (never happens
+    in the real files).
+
+rgb565(values) / rgb1555(values)
+    Expand 16-bit palette entries to 8-bit RGB with full-range scaling (31 -> 255, 63 -> 255).
+    The 1555 alpha bit is ignored: it is 0 in every real palette.
+
+palette_colors(data, info)
+    The palette as an (N, 3) uint8 RGB array. Prefers the 32-bit palette (stored B G R X, alpha byte always
+    0 = unused), then RGB565, then ARGB1555. The water bump frames have no 32-bit palette.
+
+decode_face(data, info, level, face)
+    One face of one mip as a PIL image: RGBA for DXT and BGRA, L for grey, RGB for palette. Block formats
+    are decoded at the size rounded up to a multiple of 4 and then cropped, so sizes below 4 work.
+
+decode(data, level)
+    Parses and decodes one mip level (0 by default). Cube maps become a horizontal strip of the 6 faces in
+    stored order. An RGBA image whose alpha is 255 everywhere is converted to RGB: lossless and smaller.
+    Returns (info, image).
+
+png_path(path) / is_ddt(path) / loose_files(root)
+    name.ddt -> name.png; .ddt test by extension (case-insensitive); loose .ddt files in the install.
+
+write_png(image, target) / update_index(out, records)
+    PNG at compression level 6. The index is read, merged and written back sorted, so several convert runs
+    with different globs build one index.
+
+convert_entries(entries, out, force)
+    Shared by convert and sample: refuses paths outside the output folder, records every parsed texture in
+    the index (also when the PNG already exists), decodes and writes the PNG unless it exists.
+
+cmd_show / cmd_convert / cmd_sample / cmd_verify
+    The commands above. sample filters out non-RTS3 entries first so the random pick only contains
+    real textures.
+
+build_parser() / COMMANDS / main(argv)
+    Argument parsing and dispatch. DdtError, BarError and OSError become "error: ..." with exit code 1.
+
+
+gr2.py
+======
+Granny models and animations to glTF 2.0, using the 32-bit helper in importer/granny/ (which uses the
+player's granny2.dll). Format background: docs/formats.md section 6. Needs numpy (and Pillow via ddt.py).
+
+Commands (all accept --install FOLDER before the command):
+    python importer/gr2.py info PATH
+        Summary of one .gr2 from the archives: art tool, basis and units, counts, and per model the bones
+        and meshes (vertex and triangle counts, diffuse textures, whether the winding had to be flipped).
+    python importer/gr2.py gltf --model PATH --name NAME [--anim NAME=PATH[,PATH...]]... [--out DIR] [--fps F]
+        Writes DIR/NAME/NAME.gltf + NAME.bin + textures/*.png (default DIR = <repo>/extracted/gltf,
+        gitignored). Each --anim becomes one glTF animation; several paths in one --anim are layers
+        (see layered_clip). PATH may omit "art/" and ".gr2".
+
+STAGING / DEFAULT_GLTF_DIR / DEFAULT_FPS
+    The helper reads files from disk, so archive entries are staged in importer/out/granny/staging
+    (gitignored; names are a hash of the archive path plus the file name, so they never collide).
+    JSON from the helper lands there too.
+
+GrannyError
+    Anything that stops a conversion: helper build or run failure, missing granny2.dll, file not in the
+    archives, bad basis, a mesh binding bones the skeleton lacks.
+
+quaternion_to_matrix / matrix_to_quaternion
+    Standard conversions for (x, y, z, w) unit quaternions (column-vector rotation matrices, which is also
+    what glTF uses). matrix_to_quaternion uses the largest-diagonal branch for numerical stability.
+
+Conversion
+    Maps one Granny file's coordinates onto glTF's. linear = rows [Right; Up; Back] from the file's
+    ArtToolInfo: Granny's standard basis (Right +X, Up +Y, Back +Z, where Back points toward the viewer,
+    which is the way a model faces) is exactly glTF's. scale converts the file's units into the model's
+    units (reference_units / file units); 1 for the model itself. points() scales, directions() does not;
+    quaternions() conjugates the rotation matrix (L R L^T, correct also for mirrors); scale_shear()
+    likewise; inverse_bind() applies the change to a row-vector 4x4 (Granny layout, which is byte-identical
+    to a glTF column-major matrix): rotation part conjugated, translation scaled.
+
+granny_dll / stage / run_helper
+    Find granny2.dll in the install, stage an archive entry to disk, build the helper if needed and run it.
+    Helper errors (stderr) become GrannyError.
+
+resolve(document)
+    Replaces every {"$ref": id} in the dump by the object with that "$id", turning the JSON tree back into
+    the shared object graph the file has.
+
+dump(root, entry) / sample(root, model_entry, anim_entry, fps, model_index, anim_index)
+    Run the helper's dump / sample command on archive entries and return the parsed JSON.
+
+rest_transform(transform, conversion)
+    A Granny transform (flags say which parts are present) to converted translation, rotation and scale.
+    Shear is dropped (glTF has none); unit models have none.
+
+column(layout, rows, name)
+    One named column of a variant vertex array, as a float array, plus its Granny member type.
+
+diffuse_texture(material)
+    The artist path of a material's diffuse texture: its own Texture, else the "Diffuse Color" map, else
+    any map that has one.
+
+read_mesh(mesh, bone_lookup, conversion)
+    Vertices to arrays. Bone indices go through the mesh's BoneBindings to skeleton bone indices; weights
+    (normalized uint8) become floats summing to 1; meshes without weights are bound rigidly to their first
+    bone binding. Positions and normals are converted, then the triangle winding is checked against the
+    vertex normals and reversed if most faces disagree (a mirror flips winding). One primitive per
+    topology group, each with its diffuse texture.
+
+read_model(document, model_index)
+    The model's skeleton (bones with converted rest transforms and inverse binds) and meshes, plus the
+    declared units and basis.
+
+texture_archive_path / find_texture
+    Artist path -> archive path (everything after "\art\"), with a basename fallback if the folder moved.
+
+continuous_quaternions(quaternions)
+    Flips signs so consecutive keys stay in the same hemisphere; otherwise LINEAR (slerp) interpolation in
+    glTF would spin the long way round.
+
+Clip / clip_from_samples / layered_clip
+    clip_from_samples converts one sampled animation into per-bone channels (times, translation, rotation,
+    scale), only for bones the animation actually has tracks for, using the animation file's own basis and
+    units. layered_clip merges several clips into one animation: each bone takes its channel from the
+    first clip that tracks it, and later clips are time-scaled to the first clip's duration so the merged
+    loop is seamless. This is a preview of AoE3's upper/lower body layering; the game itself will layer
+    the clips separately in M1.
+
+GltfBuilder
+    Minimal glTF 2.0 writer: one external .bin buffer, one buffer view per accessor (4-byte aligned),
+    min/max on POSITION and animation inputs as the spec requires. save() drops empty top-level arrays.
+
+add_material(builder, source, texture_for, cache)
+    One material per distinct diffuse texture. The glTF image name is the bare file stem: a path-like name
+    ("Art/units/.../x.ddt") crashes Godot 4.7's runtime glTF loader. texture_for(artist_path) returns {uri, name, alpha} or None;
+    the alpha meaning goes into the material's extras because on unit textures alpha is the player-color
+    mask, not transparency (the material stays OPAQUE). Metallic 0, roughness 1.
+
+write_gltf(model, clips, gltf_path, texture_for, include_meshes)
+    Bone nodes with rest TRS and the parent hierarchy, one skin over all bones, one skinned mesh node per
+    mesh (scene roots: the mesh nodes and the root bones), and one animation per clip with LINEAR samplers
+    (scale channels only when not 1). Joint indices are uint8 for up to 256 bones. include_meshes=False
+    writes a skeleton-only file (used for the cache's anim files). The scene's extras keep the source file,
+    declared units and basis, and the rig ID.
+
+
+units.py
+========
+Unit recipes: looks a unit up by name in proto, decodes its anim XML (following includes) and turns it
+into a JSON manifest plus the list of models and clips to convert. Format background: docs/formats.md 4.1;
+manifest fields: docs/cache.md. main.py uses plan_unit(); run alone it writes the plans for inspection.
+Run: python importer/units.py Explorer Musketeer [--lod normal|all] [--out DIR]
+(default DIR <repo>/extracted/units, gitignored).
+
+PROTO_SOURCES / STRING_SOURCES
+    Newest first: Asian Dynasties files are supersets of the earlier ones. The first that exists is used.
+
+ASSET_EXTENSIONS / BODY_COMPONENT / LOWPOLY_LOGIC / LOWPOLY_BRANCH
+    Granny assets are referenced without extension. "ModelComp" is the unit body component (the first
+    component is used if a file has none). The LowPoly logic's "lowpoly" branch is dropped with --lod normal.
+
+ANIMFILE_KNOWN / COMPONENT_KNOWN / ANIM_KNOWN
+    Child tags the parser understands. Anything else is listed under "unhandled" in the output, so new
+    structures show up instead of being silently ignored.
+
+Sources
+    Reads a data file: loose file in the install first (case-insensitive path walk, cached directory
+    listings), then the merged archives. xml() decodes XMB (X1 or l33t) or parses plain XML.
+    first_xml() tries a list of candidates.
+
+text / number / element_to_json
+    element_to_json converts an element losslessly enough for data use: attributes as "@name", text as
+    "#text" when mixed with children, repeated child tags become lists, text-only leaves become strings.
+
+asset_path / include_path
+    "units\explorers\b_explorer" -> "art/units/explorers/b_explorer.gr2"; includes get ".xmb" appended.
+
+parse_asset / parse_attach / parse_branches / parse_component / parse_anim
+    parse_branches flattens nested <logic type="X"> elements: every leaf branch becomes one variant whose
+    "when" maps each logic type to the branch taken; asset references and attaches outside the logic are
+    inherited by every variant. In an anim, every asset reference becomes one variant (an alternative) and
+    its files become layers.
+    A <submodelref ref> leaf adds the submodel name to the variant's "submodels". Unnamed <data> branches
+    (Variation logic) are keyed data0, data1, ... in order, so the alternatives stay distinguishable.
+
+parse_animfile(sources, path, stack) / parse_scope / parse_attachment
+    One anim XML file; attachments with <include> recurse into the included file. stack guards against
+    include cycles. Duplicate component or anim names keep the first and add a warning.
+    parse_scope reads attachments, components and anims of one scope. The file itself is a scope, and so is
+    every <submodel>name...</submodel>: villagers have one submodel per body (we_Villager, we_Villager_Female,
+    ee_..., med_..., native and Asian ones), buildings one per construction stage and age. Each submodel is a
+    complete anim file of its own.
+
+Catalog
+    Proto (unit name -> element, case-insensitive) and, loaded on first use, the English string table
+    (_locid -> text) for display names.
+
+body_models / attachment_models / anim_files
+    Model variants of the body component (filtered by LOD), all GrannyModel files of an attachment
+    (including nested attachments), all GrannyAnim layer files of the anims.
+
+plan_unit(catalog, name, lod, filters)
+    Builds the manifest (see docs/cache.md) and the jobs: body models, the models of attachments that are
+    actually used by a body variant or an anim, and every clip file. Also attaches the unit's tactics file
+    and its full proto entry.
+    body_component(scope): ModelComp if present, else the component the scope's Idle anim uses, else the
+    first component.
+    When the top-level body component chooses submodels (Settler, TownCenter, Manor), the manifest's body
+    becomes a list of {when, submodel}, and "submodels" holds each referenced submodel planned like a unit
+    of its own (plan_scope: body, decal, used attachments, anims). Branches are filtered with
+    DEFAULT_FILTERS (Culture westerneurope, Tech none: the British in the first age) to keep the cache
+    small; a key missing from a branch always passes. The decal comes from the last body entry that has one
+    (the finished building, not a scaffold stage).
+
+civ_cultures(sources)
+    data/civs.xml: civ name -> culture (British -> westerneurope, Russians -> easterneurope, Spanish ->
+    mediterranean, ...), written to the manifest so the game can turn its Civ selector into Culture.
+
+cmd_plan / build_parser / main
+    The CLI. UnitError, BarError and XmbError become "error: ..." with exit 1.
+
+
+main.py
+=======
+The full import: converts the requested units (models, clips, textures) and extra textures into the cache
+and writes manifest.json, logging to importer/out/import.log. Cache layout and manifest fields:
+docs/cache.md.
+Run: python importer/main.py [--units Explorer Musketeer] [--textures GLOB ...] [--cache DIR]
+     [--lod normal|all] [--fps 30] [--no-music] [--no-sounds] [--clean] [-v]
+
+IMPORTER_VERSION / CACHE_LAYOUT
+    Part of every fingerprint: bumping the version rebuilds everything (do it whenever converter output
+    changes in a way old files should not survive).
+
+GODOT_PROJECT_NAME / CACHE_FOLDER / default_cache_dir()
+    The cache lives where Godot's user:// points for a project called "3rdAge" without a custom user dir:
+    %APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache on Windows (Linux/macOS equivalents in the code).
+    AOE3_CACHE or --cache override it.
+
+DEFAULT_UNITS / DEFAULT_TEXTURES
+    Explorer and Musketeer (M1-M4), Settler, TownCenter, Manor (the British house), TreeNewEngland,
+    BerryBush and MineGold (M5), and two terrain sets with grass.
+
+cache_path(art_path, folder, suffix)
+    "art/units/explorers/b_explorer.gr2" -> "models/units/explorers/b_explorer.gltf": drop "art/",
+    lower-case (Godot on Linux is case-sensitive and the archives mix cases), swap the extension.
+
+Cache
+    The previous manifest's file table (ignored if it came from another importer version) and the new one.
+    fingerprint() hashes importer version, job kind, input labels and their SHA-1, and options.
+    reusable() returns the previous meta when every file of a job still exists with the recorded SHA-1 and
+    the fingerprint matches; keep() carries the old records over; record() hashes new outputs.
+    .gltf/.bin pairs are one job: the .bin entry points back with "part_of".
+
+Importer.source / texture / load_model / model
+    source() reads an archive entry and returns its label and SHA-1 (missing sources are logged once).
+    texture() converts a DDT to PNG keeping alpha. model() converts a .gr2 to a model glTF whose texture URIs
+    point at the shared PNGs; when a model is reused, its recorded texture sources are re-registered so the
+    textures stay in the manifest. load_model() dumps and parses a model once per run, only when needed.
+
+Importer.tracks_of / clip
+    One anim glTF per clip, shared by every unit and model. The sampling model is the body model (among all
+    units that use the clip) whose bones cover most of the clip's tracks; ties go to the alphabetically
+    first path, so the choice is deterministic. Track names come from the previous manifest when the clip's
+    source SHA-1 is unchanged, otherwise from the helper's tracks command.
+
+Importer.plan / write_unit / unit_textures
+    plan() builds a unit's recipe with units.plan_unit and converts its models; write_unit() adds the model
+    and clip tables (paths, rigs, durations, tracks) and the "ui" entry, and writes units/<unit>.json.
+    unit_textures() converts the textures the game's UI needs per unit: the decal's selection circle
+    (selectedtexture; the Explorer has a special selection_hero_64x64) and fake shadow, and the proto's
+    icon and portrait; it also records the decal width/height (AoE3 units) for sizing the selection ring.
+
+MUSIC_FOLDERS / import_music(root, cache)
+    Copies the soundtrack (loose MP3s in the install, no conversion) into sounds/music/<category>/:
+    gameplay = Sound/music/standard + the expansions' Strategy folders, battle = Sound/music/battle,
+    interface = Sound/music/interface + the expansions' Interface folders. Identical files (two expansion
+    tracks exist in both packs) are stored once and listed in every category that has them. Each copy is
+    fingerprinted by its source SHA-1, so re-runs skip unchanged tracks. --no-music leaves music out.
+
+Importer.sound(filename) / import_sounds(importer, catalog, manifests)
+    Sound effects and voice lines (see sounds.py for where they come from). import_sounds collects every
+    soundset the units can use (their sound types for all civs, their anim tags, the gun and melee impact
+    effects for flesh and grass, footsteps and the near-miss zing), and Importer.sound copies each WAV into
+    sounds/sfx/<file name lower-cased> unchanged (all of them are plain PCM, which Godot loads at runtime),
+    fingerprinted by source SHA-1 like everything else. The manifest gets a "sounds" section and each unit
+    JSON a "sounds" table; layout in docs/cache.md. Missing soundsets are logged and skipped (melee on grass
+    asks for PlaceholderImpactDirt, which AoE3 never defined). --no-sounds leaves all of it out.
+    For Explorer + Musketeer: 97 soundsets, 279 files, about 25 MB.
+
+aoe3_info(root)
+    Products with registry versions, exe file versions (read from the PE resources) and the Granny version
+    reported by the helper. Product keys are never read.
+
+setup_logging(verbose)
+    Full log (DEBUG) to importer/out/import.log, overwritten each run; console shows warnings and the
+    summary, or everything with -v.
+
+safe_to_clean(directory)
+    --clean deletes the cache folder only if it is really named aoe3_cache and not near a drive root.
+
+run(args) / build_parser / main
+    Plan all units, convert models, then clips (they need all units' models to pick samplers), read the
+    units' sound tables, write unit manifests, convert extra textures, copy sounds, write manifest.json. Outputs of earlier runs that are no longer
+    produced are left on disk and only logged. Exit 1 if a unit failed.
+
+rig_id(model)
+    Short ID of a skeleton: hash of the sorted (bone name, parent name) pairs, so two models with the same
+    bones in a different order share an ID. Informational; clips are no longer stored per rig.
+
+tracks(root, anim_entry, anim_index)
+    Runs the helper's tracks command: animation name, duration, art tool and track names per track group,
+    without sampling. main.py uses it to choose the best model to sample a clip with.
+
+preview_textures(archive_set, out_dir)
+    Texture callback for the gltf command: writes RGB PNGs into out_dir/textures and returns their URIs.
+    main.py passes its own callback instead, which writes into the shared cache texture folder.
+
+entry_for / parse_anim_argument
+    Archive lookup that accepts paths with or without "art/" and ".gr2"; NAME=PATH[,PATH...] parsing.
+
+cmd_info / cmd_gltf / build_parser / COMMANDS / main
+    The commands above and dispatch. GrannyError, BarError and DdtError become "error: ..." with exit 1.
+
+
+sounds.py
+=========
+Reads AoE3's sound definitions (docs/formats.md section 9). Run: python importer/sounds.py show
+[Explorer Musketeer] [--sets RifleShot ...] prints the unit sound tables, the impact effects and any
+soundsets asked for.
+
+SoundCatalog
+    sets: every <soundset> of Sound/soundsets.xml, soundsetsx.xml and soundsetsy.xml (later files win on a
+    name clash), keyed by lower-case name: volume, maxnum (how many may play at once) and the sound files
+    with their own volumes. File names are relative to Sound/ and matched case-insensitively.
+    unit_types(name): Sound/<unit>_snds.xml, flattened into {sound type: {civ: soundset}}. civlogic choices
+    give the civ key (lower-case, "*" when the type has no civ logic); a targetlogic choice "enemy" is stored
+    as the type "Attack" (the voice for an attack order), "default" keeps the type's own name. So the
+    Explorer has Select, Acknowledge, Attack, Grunt, Death, KnockOut, KnockOutRevived, Claim, Ransomed,
+    Creation; the Musketeer the first five plus Creation.
+    impact_sets(): art/effects/impacts/gun and melee .impacteffect: material -> soundsets (the first one is
+    the hit itself; gun impacts also list Ricochet and BulletZing).
+
+resolve(element, civ, target)
+    Walks soundset / civlogic / targetlogic nesting and returns (civ, target, soundset) triples.
+
+anim_sets / wanted_sets / sound_path / cache_name
+    Soundsets named by the units' SpecificSoundSet anim tags; everything the import needs; archive path and
+    cache path of a sound file.
+
