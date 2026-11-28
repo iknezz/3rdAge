@@ -3,6 +3,7 @@ extends Control
 
 signal menu_requested
 
+const ACTIVE_MODE_TINT := Color(1.0, 0.95, 0.6)
 const REFRESH_INTERVAL := 0.15
 const ART := "art/ui/ingame/ingame/ingame_main"
 const BASE_SIZE := Vector2(1024, 256)
@@ -562,6 +563,30 @@ func _update_grid() -> void:
 				entries.append({"produce": kind, "label": Economy.LABELS[kind], "action": func() -> void:
 					building.set_option(Building.GATHER_CHOICE, kind)
 					session.notice.emit("%s now produces %s" % [building.display_name, str(Economy.LABELS[kind]).to_lower()])})
+		if Modes.has_modes(building.unit_name):
+			var current := str(building.tactic_entry().get("name", ""))
+			for tactic: Dictionary in Modes.choosable(building.unit_name):
+				var tactic_name := str(tactic["name"])
+				var reason := Modes.lock_reason(player, tactic)
+				if not Modes.enabled(player, tactic):
+					continue
+				entries.append({"tactic": tactic_name, "label": Modes.label(tactic_name), "active": tactic_name == current, "locked": reason,
+					"command": Modes.command_of(building.unit_name, tactic), "action": func() -> void:
+					var problem := Modes.lock_reason(player, tactic)
+					if problem != "":
+						session.notice.emit("Can't use %s: %s" % [Modes.label(tactic_name), problem])
+						return
+					building.set_option(Building.TACTIC_OPTION, tactic_name)
+					session.notice.emit("%s: %s" % [building.display_name, Modes.label(tactic_name)])})
+		if Powers.current:
+			for ability: Dictionary in Powers.abilities_of(building.unit_name):
+				var power_name := str(ability["name"])
+				entries.append({"power": power_name, "ability": ability, "label": str(ability["power"].get("display_name", power_name)), "action": func() -> void:
+					var left := Powers.current.cooldown_left(building, power_name)
+					if left > 0.0:
+						session.notice.emit("%s is ready in %d s" % [str(ability["power"].get("display_name", power_name)), ceili(left)])
+						return
+					building.set_option(Powers.CAST_OPTION, "%s%s%d" % [power_name, Powers.SEPARATOR, Time.get_ticks_msec()])})
 		if building.unit_name == Economy.MARKET_BUILDING:
 			for kind: String in Economy.MARKET_KINDS:
 				for buying: bool in [true, false]:
@@ -616,7 +641,7 @@ func _update_grid() -> void:
 		entries.append({"label": "More", "more": true, "action": func() -> void: _page += 1})
 	else:
 		_page = 0
-	var key := ",".join(entries.map(func(entry: Dictionary) -> String: return str(entry.get("unit", entry.get("tech", entry.get("label", entry.get("age", "")))))))
+	var key := ",".join(entries.map(func(entry: Dictionary) -> String: return str(entry.get("unit", entry.get("tech", entry.get("label", entry.get("age", ""))))) + ("*" if entry.get("active", false) else "")))
 	key += ":%d:%d" % [owner_id, _page]
 	if key != _grid_key:
 		_grid_key = key
@@ -640,6 +665,25 @@ func _update_grid() -> void:
 				cell.texture_normal = produce_icon if produce_icon else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "" if produce_icon else str(entry["label"])
 				cell.tooltip_text = "Produce %s (%.1f a second)" % [str(entry["label"]).to_lower(), float(building.gather_options[entry["produce"]])]
+			elif entry.has("tactic"):
+				var mode_icon := Techs.command_icon(entry["command"], bool(entry["active"]))
+				cell.texture_normal = mode_icon if mode_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if mode_icon else str(entry["label"]).left(8)
+				cell.tooltip_text = str(entry["label"]) + (" (current)" if entry["active"] else "")
+				if str(entry["command"].get("rollover", "")) != "":
+					cell.tooltip_text += "\n" + str(entry["command"]["rollover"])
+				if Modes.is_dance_building(building.unit_name) and Modes.current:
+					cell.tooltip_text += "\nDancers: %d" % Modes.current.dancers(building)
+				if str(entry.get("locked", "")) != "":
+					cell.tooltip_text += "\n" + str(entry["locked"]).capitalize()
+			elif entry.has("power"):
+				var power_data: Dictionary = entry["ability"]["power"]
+				var power_icon_path: Variant = power_data.get("icon")
+				var power_icon: Texture2D = AssetCache.texture(power_icon_path) if power_icon_path is String and power_icon_path != "" else null
+				cell.texture_normal = power_icon if power_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if power_icon else str(entry["label"]).left(8)
+				cell.tooltip_text = "%s\n%s\nLasts %d s, recharges in %d s" % [str(entry["label"]), str(power_data.get("rollover", "")),
+					roundi(Techs._number(power_data.get("activetime", Powers.DEFAULT_ACTIVE))), roundi(float(entry["ability"]["rof"]))]
 			elif entry.has("market"):
 				var art := "art/ui/command/trade_%s_%s" % ["buy" if entry["buying"] else "sell", str(entry["market"]).to_lower()]
 				var market_icon := UiArt.texture(art)
@@ -687,6 +731,22 @@ func _update_grid() -> void:
 			_cell_labels[index].text = "%d %%" % floori(aging * 100.0)
 			bar.visible = true
 			_set_bar(bar, aging)
+		elif entry.has("power") and Powers.current:
+			var charged := Powers.current.cooldown_fraction(building, entry["ability"])
+			_cells[index].modulate = Color.WHITE if charged >= 1.0 else Color(0.5, 0.5, 0.55)
+			if charged < 1.0:
+				bar.visible = true
+				_set_bar(bar, charged)
+				_cell_counts[index].text = str(ceili(Powers.current.cooldown_left(building, str(entry["power"]))))
+		elif entry.has("tactic"):
+			_cells[index].modulate = ACTIVE_MODE_TINT if entry["active"] else Color.WHITE
+			if entry["active"] and Modes.current:
+				var spawned := Modes.current.spawn_fraction(building)
+				if spawned >= 0.0:
+					bar.visible = true
+					_set_bar(bar, spawned)
+				if Modes.is_dance_building(building.unit_name):
+					_cell_counts[index].text = str(Modes.current.dancers(building))
 		elif entry.has("cost"):
 			_cells[index].modulate = Color.WHITE if Economy.can_afford(player, entry["cost"]) else Color(0.45, 0.4, 0.4)
 		if entry.get("train", false):

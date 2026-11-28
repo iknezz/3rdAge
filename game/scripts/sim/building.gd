@@ -51,6 +51,12 @@ var _defend_target: Unit = null
 var field_site: FieldSite = null
 var puppet := false
 var autogather: Dictionary = {}
+var boost: Dictionary = {}
+var _hp_boost := 1.0
+var _types_cache: Array = []
+const TACTIC_OPTION := "tactic"
+const ALL_BUILDINGS_TYPE := "Building"
+const HP_BOOST_STEP := 0.0005
 var gather_options: Dictionary = {}
 var heal_rate := 0.0
 var heal_range := 0.0
@@ -138,6 +144,8 @@ func _read_stats(proto: Dictionary) -> void:
 			for rate: Variant in _list(action.get("rate", [])):
 				if rate is Dictionary and Economy.KINDS.has(str(rate.get("@type", ""))) and float(rate.get("#text", 0.0)) > 0.0:
 					gather_options[str(rate["@type"])] = float(rate["#text"])
+	if Modes.has_modes(unit_name):
+		gather_options.clear()
 	_apply_gather_choice()
 
 
@@ -163,6 +171,52 @@ func set_option(key: String, value: String) -> void:
 	if key == GATHER_CHOICE:
 		_apply_gather_choice()
 	Net.unit_event(self, "option", [key, value])
+	if key == Powers.CAST_OPTION and Powers.current:
+		Powers.current.cast(self, value.get_slice(Powers.SEPARATOR, 0))
+	if key == TACTIC_OPTION and Modes.applies_to_all(unit_name, value):
+		for node in get_tree().get_nodes_in_group("buildings"):
+			var other := node as Building
+			if other and other != self and other.player == player and not other.dying and Modes.choosable(other.unit_name).any(func(tactic: Dictionary) -> bool: return str(tactic["name"]) == value):
+				other.set_meta(key, value)
+				Net.unit_event(other, "option", [key, value])
+
+
+func tactic_entry() -> Dictionary:
+	var choices := Modes.choosable(unit_name)
+	if choices.is_empty():
+		return {}
+	var wanted := str(get_meta(TACTIC_OPTION, ""))
+	var fallback: Dictionary = {}
+	for tactic: Dictionary in choices:
+		if not Modes.enabled(player, tactic) or Economy.age(player) < int(tactic["age"]):
+			continue
+		if str(tactic["name"]) == wanted:
+			return tactic
+		if fallback.is_empty():
+			fallback = tactic
+	return fallback
+
+
+func unit_types() -> Array:
+	if _types_cache.is_empty():
+		_types_cache = [ALL_BUILDINGS_TYPE]
+		for entry: Variant in Techs._list(AssetCache.unit(unit_name).get("proto", {}).get("unittype", [])):
+			_types_cache.append(Techs._text(entry))
+	return _types_cache
+
+
+func boost_of(key: String) -> float:
+	return float(boost.get(key, 1.0))
+
+
+func set_boost(values: Dictionary) -> void:
+	boost = values
+	var factor := float(values.get("hp", 1.0))
+	if absf(factor - _hp_boost) > HP_BOOST_STEP:
+		var share := hp / maxf(max_hp, 1.0)
+		max_hp = max_hp / _hp_boost * factor
+		_hp_boost = factor
+		hp = max_hp * share
 
 
 func refresh_from_techs() -> void:
@@ -171,6 +225,7 @@ func refresh_from_techs() -> void:
 	var share := hp / maxf(max_hp, 1.0)
 	var built_share := progress / maxf(build_points, 0.1)
 	_read_stats(Techs.proto(player, unit_name))
+	max_hp *= _hp_boost
 	hp = max_hp * share
 	progress = build_points * built_share
 	_maintain_check = 0.0
@@ -194,9 +249,9 @@ func chest_position() -> Vector3:
 
 
 func take_damage(amount: float, damage_type: String, source: Node) -> void:
-	if not is_targetable():
+	if not is_targetable() or (Powers.current and Powers.current.ceasefire()):
 		return
-	var resisted := amount * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
+	var resisted := amount * Unit.outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
 	if hp > 0.0 and is_complete():
 		visual.set_health(hp / maxf(max_hp, 1.0))
@@ -204,7 +259,7 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 	if hp <= 0.0:
 		var killer := int(source.get("player")) if source and is_instance_valid(source) and source.get("player") != null else 0
 		if killer > 0 and GameConfig.is_enemy(killer, player):
-			HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)))
+			HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)) * (Modes.current.bounty_factor(killer) if Modes.current else 1.0))
 		_destroy()
 
 
@@ -254,7 +309,7 @@ func add_build(points: float) -> void:
 		completed.emit(self)
 		Economy.wonder_built(self)
 		_spawn_on_complete()
-		HomeCity.add_xp(player, float(Techs.proto(player, unit_name).get("buildbounty", 0.0)))
+		HomeCity.add_xp(player, float(Techs.proto(player, unit_name).get("buildbounty", 0.0)) * (Modes.current.bounty_factor(player) if Modes.current else 1.0))
 
 
 func _spawn_on_complete() -> void:
@@ -278,7 +333,7 @@ static func makes_field(name_in_cache: String) -> bool:
 	var proto: Dictionary = AssetCache.unit(name_in_cache).get("proto", {})
 	var unit_types: Variant = proto.get("unittype", [])
 	var listed: Array = unit_types if unit_types is Array else [unit_types]
-	return proto.get("initialresource") != null and listed.has("Resource")
+	return (proto.get("initialresource") != null or Modes.is_dance_building(name_in_cache)) and listed.has("Resource")
 
 
 func _open_field() -> void:
@@ -450,7 +505,7 @@ func train_fraction() -> float:
 func spawn_point(index := 0) -> Vector3:
 	var forward := -global_basis.z
 	var side := global_basis.x
-	return global_position + forward * (radius + GameConfig.SPAWN_GAP) + side * (index % 5 - 2) * GameConfig.FORMATION_SPACING
+	return global_position + forward * (radius + GameConfig.SPAWN_GAP + floori(index / 5.0) * GameConfig.FORMATION_SPACING) + side * (index % 5 - 2) * GameConfig.FORMATION_SPACING
 
 
 func set_selected(value: bool) -> void:
@@ -470,7 +525,7 @@ func _physics_process(delta: float) -> void:
 	_maintain(delta)
 	if queue.is_empty():
 		return
-	train_elapsed += delta * Economy.speed_factor(player)
+	train_elapsed += delta * Economy.speed_factor(player) * (Modes.current.train_factor(player) if Modes.current else 1.0)
 	if train_elapsed >= train_time(queue[0]):
 		train_elapsed = 0.0
 		var finished: String = queue.pop_front()
@@ -511,7 +566,13 @@ func maintained_unit() -> String:
 		return _maintained
 	_maintain_check = 1.0
 	_maintained = ""
+	var in_mode := {}
+	if Modes.has_modes(unit_name):
+		for listed: Dictionary in tactic_entry().get("actions", []):
+			in_mode[Techs._text(listed.get("name")).to_lower()] = true
 	for action: Dictionary in Techs.tactic_actions(unit_name, "Maintain"):
+		if Modes.has_modes(unit_name) and not in_mode.has(Techs._text(action.get("name")).to_lower()):
+			continue
 		var rate: Variant = action.get("rate")
 		var spawned := str(rate.get("@type", "")) if rate is Dictionary else ""
 		if spawned == "" or AssetCache.unit(spawned).is_empty():
@@ -541,7 +602,7 @@ func _maintain(delta: float) -> void:
 	var needed := int(float(Techs.proto(player, spawned).get("populationcount", 1)))
 	if Economy.population(player) + needed > Economy.population_cap(player):
 		return
-	maintain_elapsed += delta * Economy.speed_factor(player)
+	maintain_elapsed += delta * Economy.speed_factor(player) * (Modes.current.train_factor(player) if Modes.current else 1.0)
 	if maintain_elapsed >= train_time(spawned):
 		maintain_elapsed = 0.0
 		trained.emit(self, spawned)

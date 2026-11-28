@@ -57,6 +57,7 @@ DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", 
                        "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
                        "RuinWall*", "FenceRock", "Rubble", "Skulls", "Graves", "BigProp*", "PropDeadTree", "Openbrush*",
                        "Nugget*", "Native*", "Socket*", "PropsNative*", "SM*"]
+EDITOR_ONLY_FLAG = "onlyineditor"
 DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
               "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt"]
 DEFAULT_FONTS = ["fonts/*.ttf"]
@@ -470,9 +471,13 @@ def generator_objects(catalog):
     return [str(entry.get("object")) for entry in data.get("objects", []) if entry.get("object") and str(entry["object"]).lower() in catalog.units]
 
 
+def editor_only(element):
+    return any(child.tag.lower() == "flag" and (child.text or "").strip().lower() == EDITOR_ONLY_FLAG for child in element)
+
+
 def map_object_protos(maps, patterns, catalog=None):
     names = set()
-    resources = {}
+    wanted = {}
     for item in maps.values():
         scripted = bool(getattr(item, "triggers", None))
         if scripted:
@@ -486,10 +491,10 @@ def map_object_protos(maps, patterns, catalog=None):
             if any(fnmatch.fnmatchcase(proto, pattern) for pattern in patterns):
                 names.add(proto)
             elif catalog is not None:
-                if proto not in resources:
+                if proto not in wanted:
                     element = catalog.units.get(proto.lower())
-                    resources[proto] = element is not None and any(child.tag.lower() == "initialresource" for child in element)
-                if resources[proto]:
+                    wanted[proto] = element is not None and not editor_only(element)
+                if wanted[proto]:
                     names.add(proto)
     return sorted(names)
 
@@ -784,7 +789,7 @@ def run(args):
         homecity_section, nugget_section = homecity.build(catalog, civ_section) if civ_section else ({}, {})
         card_techs = homecity.card_names(homecity_section)
         extra_units = homecity.shipped_units(techs.TechTree(catalog.sources), card_techs) + homecity.nugget_units(nugget_section)
-        extra_units += homecity.trade_units(catalog) if civ_section else []
+        extra_units += homecity.trade_units(catalog) + techs.alliance_units(catalog) if civ_section else []
         trade_section = homecity.read_trade_routes(catalog.sources) if civ_section else {}
         for name in extra_units:
             if name.lower() in catalog.units and name not in wanted_units and name not in civs.SKIPPED_UNITS:

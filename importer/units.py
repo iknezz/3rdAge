@@ -19,9 +19,9 @@ LOWPOLY_LOGIC = "LowPoly"
 LOWPOLY_BRANCH = "lowpoly"
 ANIMFILE_KNOWN = {"definebone", "attachment", "component", "anim", "submodel"}
 COMPONENT_KNOWN = {"assetreference", "logic", "attach", "decal", "submodelref"}
-DEFAULT_FILTERS = {"Culture": ["westerneurope"], "Tech": ["none"]}
 BUILDING_FILTERS = {"Culture": ["westerneurope", "easterneurope", "mediterranean", "iroquois", "sioux", "aztec",
                                 "japanese", "chinese", "indian"]}
+DEFAULT_FILTERS = {"Culture": BUILDING_FILTERS["Culture"], "Tech": ["none"]}
 UNIT_FALLBACK_FILTERS = {"Tech": ["none"]}
 BUILDING_TYPE = "Building"
 MAX_SYNCED_DEPTH = 2

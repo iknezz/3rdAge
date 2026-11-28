@@ -1411,3 +1411,53 @@ hold_sane(values) / SANE_TRANSLATION
     A translation that is not finite or beyond 500 units now holds the bone's last valid value. Why the
     sampling corrupts them is not found yet.
 
+M9 every nation
+scenario.py _trade_routes(data, width, height) / _route_name
+    Campaign scenarios store each trade route as a "Tr" chunk (inside a "Tm" chunk: version, route count)
+    in the world block: a version, a few counters, the route type as a UTF-16 string ("dirt", "water"),
+    a "QT" chunk listing the tiles the route covers (u32 0, u32 count, count x/z tile pairs), then the
+    waypoint count and that many x, y, z floats in scenario units (the same space as object positions),
+    then the route length. The reader looks for "Tr" chunks whose content has a "QT" chunk within
+    ROUTE_HEADER_LIMIT bytes and 2 to ROUTE_POINT_LIMIT waypoints inside the map; the editor snaps
+    waypoints to a 16-unit grid that can reach up to ROUTE_MARGIN past the map edge, so those are allowed
+    and clamped onto the map. 38 of the 145 scenarios have routes (all three campaigns); the Asian
+    Dynasties "water" routes run over land and are drawn like dirt roads, as traderoutes.xml defines.
+    Scenario.trade_routes goes into the map document like random maps' routes.
+main.py map_object_protos / editor_only()
+    Every Mother Nature object placed on a map is converted when the catalog has it and it is not flagged
+    OnlyInEditor, not only the DEFAULT_MAP_OBJECTS patterns and resources. That adds the native village
+    pieces (WallWoodNative palisades, Campfire, LeanTo, TanningRack), the Asian Dynasties native sockets
+    and temples (ypSocketZen, ypNativeTempleZen...) and other scenery. Protos the install has no art for
+    fail with a warning as before.
+units.py DEFAULT_FILTERS
+    Units now keep the submodels of every culture, like buildings (BUILDING_FILTERS["Culture"]). Before,
+    only West European villager bodies were converted, so Iroquois, Sioux, Aztec, East European,
+    Mediterranean and Asian villagers all wore the West European model.
+techs.py civ_rules(sources)
+    Also reads each civ's name, main flag, displaynameid, portrait, culture and multipleblocktrain
+    entries (banner armies: building, army unit, member units and counts). build() exports the armies
+    per civ ("armies").
+techs.py subcivs / native_civs / alliance_units
+    civs.xml lists every native tribe as a non-main civ (Caribs, Zen, Jesuit...) whose Age0 tech is its
+    alliance tech: NativeCarib, NativeAztec, NativeInca, NativeSeminole and ypNative<tribe> for the Asian
+    Dynasties, so "Native" + subciv missed seven tribes. native_civs() keeps the non-main civs whose name
+    is some proto's subciv and exports their alliance tech, display name, culture and portrait as
+    "natives"; their alliance techs are added to the export roots. alliance_units() lists every proto
+    those techs enable (warriors, houses, Asian temples) so main.py converts them too.
+techs.py wonder_techs
+    Nothing in the data links an Asian Wonder building to the tech it grants; the names do:
+    ypWC/ypWI/ypWJ + name + age digit matches YPWonder + Chinese/Indian/Japanese + name + digit, with the
+    names compared by prefix (ypWIAgraFort2 -> YPWonderIndianAgra2, ypWICharminarGate3 ->
+    YPWonderIndianCharminar3). All 60 Wonders match. Exported as "wonders".
+techs.py referenced_commands / tactic_commands / art_path
+    The icons and tooltips of building modes come from protounitcommands.xml, whose commands call
+    unitSetTactic("<mode>"). Mode names repeat (Normal is a ship mode, the Factory's coin mode and the
+    Shrine's XP mode), so commands are exported by command name with their tactic, for the commands
+    listed in the nation buildings' <command> lists or named by a tactic's protounitcommand. art_path
+    strips the leading "art\" that these files use.
+techs.py abilities / powers
+    abilities.xml maps buildings and units (lowercase names) to their powers with a recharge time (rof)
+    and castonself; powers.xml defines each power's type, display name, tooltip, icon, active time,
+    effects and other fields (radius, rate, hitpointstoheal...). Both are exported whole.
+TECHS_FORMAT 2
+    techs.json gains natives, wonders, commands, abilities and powers, and armies per civ.

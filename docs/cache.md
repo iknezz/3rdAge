@@ -104,6 +104,9 @@ Not converted yet: particle systems (`HealRays`), attachment animations for `syn
 object (`proto`, `player`, `at` in AoE3 units, `facing` as the x/z of the object's forward axis).
 When the map has cliffs or a cliff type can be guessed, `cliff_type` names it (data/clifftypes.xml)
 and `cliff_texture` is the cache path of that type's piece texture.
+`trade_routes` lists each route as `{"points": [[x, y, z], ...], "terrain": "dirt"}` (AoE3 units, the
+route type from traderoutes.xml): random maps get them from the generator, campaign scenarios from
+their `Tr` chunks (the editor's waypoints; 38 scenarios have routes).
 `maps/<id>.bin` holds, little-endian: vertex heights (float32, (w+1)·(h+1), x-major), water surface
 heights (same), water colour (RGBA8 per vertex), texture palette index (uint16 per tile, 65535 none)
 and water type (uint8 per tile, 255 dry).
@@ -139,7 +142,7 @@ Written by `importer/techs.py`; the manifest's `techs` field holds the file name
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "source": "loose:data/techtreey.xml.XMB",
   "techs": {
     "VeteranMusketeers": {
@@ -166,11 +169,30 @@ Written by `importer/techs.py`; the manifest's `techs` field holds the file name
       "blocktrain": [{"building": "TownCenter", "unit": "Settler", "count": 3}],
       "starting_units": ["Explorer"],
       "town_starting_units": ["Settler", "..."],
-      "building_efficiency": 0.3
+      "building_efficiency": 0.3,
+      "armies": []
+    },
+    "chinese": {
+      "armies": [{"building": "ypWarAcademy", "army": "ypStandardArmy", "units": [["ypChuKoNu", 3], ["ypSteppeRider", 2]]}]
     }
+  },
+  "natives": {
+    "Caribs": {"age_tech": "NativeCarib", "display_name": "Caribs", "culture": "Grass", "portrait": "textures/ui/native_allies/carib.png"}
+  },
+  "wonders": {"ypWCWhitePagoda2": "YPWonderChineseWhitePagoda2"},
+  "commands": {
+    "Tactic14": {"tactic": "FertilityDance", "icon": "textures/ui/fire_pit/fertility.png", "active_icon": "textures/ui/fire_pit/fertility_on.png",
+                 "rollover": "Perform a Fertility Dance to speed unit production."}
+  },
+  "abilities": {"ypwitajmahal2": [{"power": "ypPowerCeaseFire", "rof": 450.0, "cast_on_self": true}]},
+  "powers": {
+    "ypPowerCeaseFire": {"type": "CeaseFire", "display_name": "Cease Fire", "rollover": "...", "icon": "textures/ui/abilities/ability_ceasefire.png",
+                         "effects": [], "activetime": "20"}
   }
 }
 ```
+
+- Format 2 (M9) adds `armies` per civ (civs.xml's multipleblocktrain: a banner army trained at a building arrives as these units), `natives` (every native tribe's civ from civs.xml; its Age0 tech is the alliance a Trading Post on its socket grants), `wonders` (each Asian Wonder building and the tech it grants when built, matched by name), `commands` (icons and tooltips of building modes, by command name, from protounitcommands.xml), and `abilities` / `powers` (abilities.xml and powers.xml whole).
 
 - The exported techs are every nation's age techs, every tech in the `<Tech>` list of a building a nation can build, and everything they reach through prerequisites and `TechStatus` effects (477 on the Complete Collection).
 - `status` is the tech's starting status; nations change it with `TechStatus` effects (`Age0British` makes `VeteranMusketeers` obtainable).

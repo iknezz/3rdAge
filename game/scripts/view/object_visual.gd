@@ -22,6 +22,7 @@ const LOCKED_VARIATION := "variationlocked"
 const DISTANCE_FADE := 0.08
 const SCENERY_DISTANCE := 140.0
 const RESOURCE_DISTANCE := 260.0
+const DANCER_BONE := "dancer"
 
 var manifest: Dictionary = {}
 var model: Node3D = null
@@ -109,6 +110,8 @@ func set_progress(progress: float) -> bool:
 	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE
 	model.rotation.y = PI
 	add_child(model)
+	if not _ghost:
+		_add_scope_attachments()
 	if draw_distance > 0.0:
 		ObjectVisual.limit_distance(model, draw_distance)
 	animator = null
@@ -121,6 +124,61 @@ func set_progress(progress: float) -> bool:
 			_start_idle()
 			_update_fires()
 	return true
+
+
+func _add_scope_attachments() -> void:
+	var scope := _scope()
+	var variant := Variants.pick(scope.get("body", []), selectors, _random)
+	var definitions: Dictionary = scope.get("attachments", {})
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	var bones: Skeleton3D = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	for spec: Variant in variant.get("attach", []):
+		if not spec is Dictionary:
+			continue
+		var definition: Dictionary = definitions.get(str(spec.get("attachment", "")), {})
+		if definition.is_empty():
+			continue
+		var parent: Node3D = model
+		var bone := UnitVisual.find_bone(bones, str(spec.get("to_bone", ""))) if bones else -1
+		if bone >= 0:
+			var holder := BoneAttachment3D.new()
+			bones.add_child(holder)
+			holder.bone_name = bones.get_bone_name(bone)
+			parent = holder
+		_attach_definition(parent, definition)
+
+
+func _attach_definition(parent: Node3D, definition: Dictionary) -> void:
+	for component: Variant in definition.get("components", {}).values():
+		if not component is Dictionary:
+			continue
+		var chosen := Variants.pick(component.get("variants", []), selectors, _random)
+		for asset: Variant in chosen.get("assets", []):
+			if not asset is Dictionary or asset.get("type") != "GrannyModel":
+				continue
+			for file: String in asset.get("files", []):
+				var info: Dictionary = manifest.get("models", {}).get(file, {})
+				var node := AssetCache.instantiate(info.get("gltf", "")) if not info.is_empty() else null
+				if node:
+					parent.add_child(node)
+					UnitVisual.apply_team_color(node, player)
+	for file: String in UnitVisual._particle_files(definition):
+		AoeParticles.attach_file_loop(parent, file)
+	for nested: Variant in definition.get("attachments", {}).values():
+		if nested is Dictionary:
+			for file: String in UnitVisual._particle_files(nested):
+				AoeParticles.attach_file_loop(parent, file)
+
+
+func dancer_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	if model == null:
+		return points
+	for skeleton: Skeleton3D in model.find_children("*", "Skeleton3D", true, false):
+		for bone in skeleton.get_bone_count():
+			if skeleton.get_bone_name(bone).to_lower().contains(DANCER_BONE):
+				points.append((skeleton.global_transform * skeleton.get_bone_global_rest(bone)).origin)
+	return points
 
 
 func set_health(fraction: float) -> void:

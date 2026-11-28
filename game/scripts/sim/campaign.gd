@@ -73,11 +73,22 @@ static func configure(scenario: MapData) -> void:
 
 static func infer_civ(scenario: MapData, player: int) -> String:
 	var owned := {}
+	var tribes := {}
 	for obj: Dictionary in scenario.objects:
 		if int(obj.get("player", 0)) == player:
-			owned[str(obj.get("proto", "")).to_lower()] = true
+			var proto := str(obj.get("proto", ""))
+			owned[proto.to_lower()] = true
+			var tribe := Techs.native_name(str(AssetCache.unit(proto).get("proto", {}).get("subciv", "")))
+			if tribe != "":
+				var kinds: Dictionary = tribes.get(tribe, {})
+				kinds[proto.to_lower()] = true
+				tribes[tribe] = kinds
 	var best := ""
 	var best_score := 0
+	for tribe: String in tribes:
+		if (tribes[tribe] as Dictionary).size() > best_score:
+			best_score = (tribes[tribe] as Dictionary).size()
+			best = tribe
 	var civs: Dictionary = AssetCache.manifest.get("civs", {})
 	for civ: String in MatchSetup.CIVS:
 		var entry: Dictionary = civs.get(civ.to_lower(), {})

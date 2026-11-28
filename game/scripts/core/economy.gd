@@ -2,6 +2,7 @@ extends Node
 
 signal age_started(player: int, age: int)
 signal age_reached(player: int, age: int)
+signal wonder_finished(building: Building)
 
 const KINDS := ["Food", "Wood", "Gold"]
 const LABELS := {"Food": "Food", "Wood": "Wood", "Gold": "Coin"}
@@ -193,6 +194,7 @@ func wonder_built(building: Building) -> void:
 	aging.erase(building.player)
 	ages[building.player] = target
 	age_reached.emit(building.player, target)
+	wonder_finished.emit(building)
 
 
 func buildings_for(player: int) -> Array[String]:
@@ -392,7 +394,7 @@ func population(player: int) -> int:
 
 
 func population_cap(player: int) -> int:
-	var total := Techs.pop_bonus(player)
+	var total := Techs.pop_bonus(player) + (Modes.current.pop_bonus(player) if Modes.current else 0)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building and building.player == player and building.is_complete():

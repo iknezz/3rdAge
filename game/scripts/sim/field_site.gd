@@ -23,9 +23,11 @@ func attach_to(owner_building: Building) -> void:
 	unit_name = building.unit_name
 	display_name = building.display_name
 	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
-	var resource: Variant = proto.get("initialresource", {})
+	var resource: Variant = proto.get("initialresource", null)
 	if resource is Dictionary:
 		kind = str(resource.get("@resourcetype", "Food"))
+	elif Modes.is_dance_building(unit_name):
+		kind = Modes.DANCE
 	initial = INF
 	amount = INF
 	radius = building.radius
@@ -40,13 +42,26 @@ func attach_to(owner_building: Building) -> void:
 
 func _build_slots() -> void:
 	var visual := building.visual
+	if kind == Modes.DANCE and visual:
+		var inverse := building.global_transform.affine_inverse()
+		for point: Vector3 in visual.dancer_points():
+			var local := inverse * point
+			slots.append(Vector3(local.x, 0.0, local.z))
+			half_size = half_size.max(Vector2(absf(local.x), absf(local.z)) + Vector2.ONE * SLOT_EDGE)
+		if not slots.is_empty():
+			return
 	var extent := visual.ground_size() if visual else Vector2.ZERO
 	var image: Image = visual.ground_image() if visual else null
 	if extent == Vector2.ZERO or image == null:
-		half_size = Vector2.ONE * (building.radius + FALLBACK_RING + SLOT_EDGE)
-		for index in FALLBACK_SLOTS:
-			var angle := TAU * index / FALLBACK_SLOTS
-			slots.append(Vector3(cos(angle), 0.0, sin(angle)) * (building.radius + FALLBACK_RING))
+		var count := maxi(FALLBACK_SLOTS, limit)
+		var rings := ceili(float(count) / FALLBACK_SLOTS)
+		half_size = Vector2.ONE * (building.radius + FALLBACK_RING * rings + SLOT_EDGE)
+		for index in count:
+			var ring := index % rings
+			var around := floori(float(index) / rings)
+			var per_ring := ceili(float(count) / rings)
+			var angle := TAU * around / per_ring + ring * PI / per_ring
+			slots.append(Vector3(cos(angle), 0.0, sin(angle)) * (building.radius + FALLBACK_RING * (ring + 1)))
 		return
 	half_size = extent * 0.5
 	if image.is_compressed():

@@ -75,14 +75,15 @@ func _update() -> void:
 	if session == null or not is_instance_valid(session.hero):
 		return
 	var me := session.hero.player
+	var shared := Powers.current != null and Powers.current.shares_los(me)
 	visible_cells.fill(0)
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit and (unit.player == me or (unit.player > 0 and not GameConfig.is_enemy(me, unit.player))) and unit.life != Unit.Life.DEAD:
+		if unit and (unit.player == me or (unit.player > 0 and (shared or not GameConfig.is_enemy(me, unit.player)))) and unit.life != Unit.Life.DEAD:
 			_stamp(unit.global_position, unit.line_of_sight)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
-		if building and (building.player == me or (building.player > 0 and not GameConfig.is_enemy(me, building.player))):
+		if building and (building.player == me or (building.player > 0 and (shared or not GameConfig.is_enemy(me, building.player)))):
 			_stamp(building.global_position, TOWN_CENTER_SIGHT if building.unit_name == "TownCenter" else BUILDING_SIGHT + building.radius)
 	for index in visible_cells.size():
 		if visible_cells[index] != 0:

@@ -878,6 +878,22 @@ const SCENARIOS := {
 		[1.5, "perch_test", null],
 		[0.0, "quit", null],
 	],
+	"m9_natives": [
+		[1.5, "m9_natives", null],
+		[0.0, "quit", null],
+	],
+	"m9_map": [
+		[2.0, "m9_map", null],
+		[0.0, "quit", null],
+	],
+	"m9_modes": [
+		[1.5, "m9_modes", null],
+		[0.0, "quit", null],
+	],
+	"m9_wonders": [
+		[1.5, "m9_wonders", null],
+		[0.0, "quit", null],
+	],
 	"perch_upgrade": [
 		[1.5, "perch_upgrade", null],
 		[0.0, "quit", null],
@@ -1094,6 +1110,7 @@ const SCENARIOS := {
 }
 
 const KNOCKOUT_SPOT := Vector3(20.0, 0.0, -40.0)
+const FACTORY_MODES := {"Food": "Food", "Wood": "Wood", "Gold": "Normal"}
 
 var main: Node = null
 var out_dir := ""
@@ -1513,11 +1530,12 @@ func _run() -> void:
 				var me: int = GameConfig.LOCAL_PLAYER
 				_factory = main.place_building("Factory", main.town_center.global_position + Vector3(-16, 0, 8), me, true)
 				if _factory:
-					_factory.set_option(Building.GATHER_CHOICE, "Wood")
+					_factory.set_option(Building.TACTIC_OPTION, FACTORY_MODES["Wood"])
 					_factory_before = {"Food": Economy.amount(me, "Food"), "Wood": Economy.amount(me, "Wood"), "Gold": Economy.amount(me, "Gold")}
-				print("AUTOTEST factory placed %s, options %s, producing %s" % [_factory != null, str(_factory.gather_options) if _factory else "-", str(_factory.autogather) if _factory else "-"])
+				print("AUTOTEST factory placed %s, modes %s, producing %s" % [_factory != null, str(Modes.choosable("Factory").map(func(tactic: Dictionary) -> String: return str(tactic["name"]))),
+					str(_factory.tactic_entry().get("name", "-")) if _factory else "-"])
 			"factory_choose":
-				_factory.set_option(Building.GATHER_CHOICE, str(step[2]))
+				_factory.set_option(Building.TACTIC_OPTION, FACTORY_MODES.get(str(step[2]), str(step[2])))
 				var me: int = GameConfig.LOCAL_PLAYER
 				_factory_before = {"Food": Economy.amount(me, "Food"), "Wood": Economy.amount(me, "Wood"), "Gold": Economy.amount(me, "Gold")}
 			"factory_report":
@@ -1680,6 +1698,14 @@ func _run() -> void:
 					"fog":
 						if main.fog:
 							main.fog.set_process(not main.fog.is_processing())
+			"m9_natives":
+				await _m9_natives()
+			"m9_map":
+				await _m9_map()
+			"m9_modes":
+				await _m9_modes()
+			"m9_wonders":
+				await _m9_wonders()
 			"perch_upgrade":
 				var hero: Unit = main.hero
 				var spot := hero.global_position + Vector3(0, 0, -6)
@@ -4236,3 +4262,209 @@ func _measure(seconds: float) -> void:
 		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
+
+
+func _m9_natives() -> void:
+	var player: int = GameConfig.LOCAL_PLAYER
+	for tribe: String in ["Caribs", "Aztecs", "Incas", "Seminoles", "Cherokee", "Zen", "Sufi", "Shaolin", "Jesuit"]:
+		print("AUTOTEST natives %s: alliance %s, label %s, tribe techs %d" % [tribe, Techs.alliance_tech(tribe), MatchSetup.civ_label(tribe), Techs.tribe_techs(tribe).size()])
+	for tribe: String in ["Caribs", "Zen", "Jesuit"]:
+		Techs.activate(player, Techs.alliance_tech(tribe))
+	await _wait(0.3)
+	for unit_name: String in ["NatBlowgunWarrior", "ypNatSohei", "ypNatConquistador", "NatJaguarWarrior"]:
+		print("AUTOTEST natives enabled %s: %d (converted %s)" % [unit_name, Techs.is_enabled(player, unit_name), not AssetCache.unit(unit_name).is_empty()])
+	print("AUTOTEST natives on map: %d sockets, %d routes" % [TradeRoutes.current.sockets.size() if TradeRoutes.current else 0, TradeRoutes.current.routes.size() if TradeRoutes.current else 0])
+
+
+func _m9_map() -> void:
+	var routes: Array = TradeRoutes.current.routes if TradeRoutes.current else []
+	var lengths: Array[String] = []
+	for route: Dictionary in routes:
+		lengths.append("%.0f m %s" % [float(route["length"]), TradeRoutes.current.route_type(route)])
+	var tribes: Array[String] = []
+	for socket: Dictionary in TradeRoutes.current.sockets if TradeRoutes.current else []:
+		tribes.append(str(socket["subciv"]) if str(socket["subciv"]) != "" else "route %d" % int(socket["route"]))
+	print("AUTOTEST m9 map %s: routes %d [%s], sockets [%s]" % [MatchSetup.map_id, routes.size(), ", ".join(lengths), ", ".join(tribes)])
+	var counts := {}
+	for node in get_tree().get_nodes_in_group("props"):
+		for wanted: String in ["WallWoodNative", "Campfire", "LeanTo", "TanningRack", "ypNativeTempleZen", "ypSocketZen", "SocketTradeRoute", "NativeHouse"]:
+			if str(node.name).begins_with(wanted):
+				counts[wanted] = int(counts.get(wanted, 0)) + 1
+	print("AUTOTEST m9 map village objects: %s" % str(counts))
+	for player in MatchSetup.players():
+		print("AUTOTEST m9 map player %d %s: civ %s (%s)" % [player, str(MatchSetup.slot_of(player).get("name", "")), MatchSetup.civ_selector(player), MatchSetup.civ_label(str(MatchSetup.slot_of(player).get("civ", "")))])
+	if not routes.is_empty():
+		var route: Dictionary = routes[0]
+		var middle: Vector3 = TradeRoutes.current.point_at(route, float(route["length"]) * 0.5)
+		await _camera_shot("m9_map_route", middle + Vector3(18, 22, 18), middle, 60.0)
+	for node in get_tree().get_nodes_in_group("props"):
+		if str(node.name).begins_with("WallWoodNative") or str(node.name).begins_with("Campfire"):
+			var spot := (node as Node3D).global_position
+			await _camera_shot("m9_map_village", spot + Vector3(14, 12, 14), spot, 60.0)
+			break
+
+
+func _m9_place(unit_name: String, at: Vector3, player: int) -> Building:
+	var building: Building = main.place_building(unit_name, at, player, false)
+	if building:
+		building.add_build(building.build_points * 4.0)
+	return building
+
+
+func _m9_stock(player: int) -> Array:
+	return [Economy.amount(player, "Food"), Economy.amount(player, "Wood"), Economy.amount(player, "Gold"), HomeCity.total_xp(player)]
+
+
+func _m9_modes() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	Economy.ages[player] = 3
+	var spot := hero.global_position + Vector3(0, 0, -24)
+	var placed: Array[Building] = []
+	var index := 0
+	for entry: Dictionary in Economy.civ_entry(player).get("buildings", []):
+		var unit_name := str(entry.get("name", ""))
+		if AssetCache.unit(unit_name).is_empty() or Economy.wonder_age(unit_name) >= 0:
+			continue
+		if not Modes.has_modes(unit_name) and not Modes.is_dance_building(unit_name) and Powers.abilities_of(unit_name).is_empty():
+			continue
+		var building := _m9_place(unit_name, spot + Vector3((index % 3) * 24.0 - 24.0, 0, -floori(index / 3.0) * 24.0), player)
+		index += 1
+		if building:
+			placed.append(building)
+	await _wait(1.0)
+	print("AUTOTEST m9 modes civ %s: %d buildings with modes" % [MatchSetup.civ_selector(player), placed.size()])
+	for building in placed:
+		var names: Array[String] = []
+		for tactic: Dictionary in Modes.choosable(building.unit_name):
+			names.append("%s%s" % [tactic["name"], "" if Modes.lock_reason(player, tactic) == "" else "(%s)" % Modes.lock_reason(player, tactic)])
+		print("AUTOTEST m9 modes %s: [%s] current %s, field %s" % [building.unit_name, ", ".join(names), str(building.tactic_entry().get("name", "-")),
+			building.field_site.kind if building.field_site else "-"])
+		if Modes.is_dance_building(building.unit_name):
+			await _m9_dance(building, player)
+			continue
+		for tactic: Dictionary in Modes.choosable(building.unit_name):
+			if Modes.lock_reason(player, tactic) != "":
+				continue
+			building.set_option(Building.TACTIC_OPTION, str(tactic["name"]))
+			var before := _m9_stock(player)
+			var units_before := get_tree().get_nodes_in_group("units").size()
+			main.modes._progress[building.get_instance_id()] = 1.0e6
+			await _wait(1.6)
+			var after := _m9_stock(player)
+			print("AUTOTEST m9 mode %s %s: food %+.1f wood %+.1f coin %+.1f xp %+.1f, field %s, spawned %d, hero boost %s" % [building.unit_name, tactic["name"],
+				after[0] - before[0], after[1] - before[1], after[2] - before[2], after[3] - before[3], building.field_site.kind if building.field_site else "-",
+				get_tree().get_nodes_in_group("units").size() - units_before, str(hero.boost)])
+	for army_name: String in ["ypStandardArmy", "ypMingArmy", "ypOldHanArmy", "ypDojoYumiArmy"]:
+		var members := Techs.army_members(player, army_name)
+		if members.is_empty() or placed.is_empty():
+			continue
+		var counts := {}
+		var before := get_tree().get_nodes_in_group("units").size()
+		main._on_trained(placed[0], army_name)
+		for node in get_tree().get_nodes_in_group("units").slice(before):
+			counts[(node as Unit).unit_name] = int(counts.get((node as Unit).unit_name, 0)) + 1
+		print("AUTOTEST m9 army %s: members %s, spawned %s" % [army_name, str(members), str(counts)])
+	await _camera_shot("m9_modes", spot + Vector3(30, 40, 40), spot + Vector3(0, 0, -10), 60.0)
+
+
+func _m9_dance(pit: Building, player: int) -> void:
+	var dancers: Array[Unit] = []
+	for index in 12:
+		var dancer: Unit = main.spawn_settler(pit.global_position + Vector3(8.0 + index % 4, 0, -4.0 + floori(index / 4.0) * 2.0), player)
+		if dancer:
+			(dancer.controller as AIController).command(Command.gather(pit.field_site))
+			dancers.append(dancer)
+	for wanted: String in ["FertilityDance", "AlarmDance", "EarthMotherDance", "HealingDance", "GiftDance", "WarDance"]:
+		var tactic: Dictionary = {}
+		for entry: Dictionary in Modes.choosable(pit.unit_name):
+			if str(entry["name"]) == wanted:
+				tactic = entry
+		if tactic.is_empty() or Modes.lock_reason(player, tactic) != "":
+			print("AUTOTEST m9 dance %s: %s" % [wanted, "missing" if tactic.is_empty() else Modes.lock_reason(player, tactic)])
+			continue
+		pit.set_option(Building.TACTIC_OPTION, wanted)
+		var before := _m9_stock(player)
+		var cap_before := Economy.population_cap(player)
+		var units_before := get_tree().get_nodes_in_group("units").size()
+		main.hero.hp = main.hero.max_hp * 0.5
+		var hp_before: float = main.hero.hp
+		await _wait(8.0 if wanted == "FertilityDance" else 4.0)
+		var after := _m9_stock(player)
+		print("AUTOTEST m9 dance %s: dancers %d, train x%.2f, pop cap %d -> %d, xp %+.1f, spawned %d, hero hp %.0f -> %.0f, spawn %.2f, anim %s" % [wanted,
+			main.modes.dancers(pit), main.modes.train_factor(player), cap_before, Economy.population_cap(player), after[3] - before[3],
+			get_tree().get_nodes_in_group("units").size() - units_before, hp_before, main.hero.hp, main.modes.spawn_fraction(pit),
+			dancers[0].visual._work_anim if dancers[0].visual else "-"])
+		if wanted == "FertilityDance":
+			await _camera_shot("m9_dance", pit.global_position + Vector3(10, 7, 10), pit.global_position, 55.0)
+			main.session.toggle_rts()
+			await _wait(1.0)
+			main.rts.select_building(pit)
+			main.rig.focus_on(pit.global_position)
+			await _wait(0.8)
+			await _shot("m9_dance_console")
+			main.session.toggle_rts()
+			await _wait(1.0)
+
+
+func _m9_wonders() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	var spot := hero.global_position + Vector3(0, 0, -26)
+	var wonders: Array[Building] = []
+	for target in range(1, 5):
+		var choices: Array[String] = []
+		for entry: Dictionary in Economy.civ_entry(player).get("buildings", []):
+			if Economy.wonder_age(str(entry.get("name", ""))) == target:
+				choices.append(str(entry["name"]))
+		if choices.is_empty():
+			print("AUTOTEST m9 wonders: none for age %d" % target)
+			continue
+		var choice := choices[(target - 1) % choices.size()]
+		var units_before := get_tree().get_nodes_in_group("units").size()
+		var before := _m9_stock(player)
+		var wonder := _m9_place(choice, spot + Vector3((target - 2.5) * 26.0, 0, 0), player)
+		await _wait(0.6)
+		var after := _m9_stock(player)
+		var tech := str(Techs.wonders.get(choice, ""))
+		print("AUTOTEST m9 wonder %s -> age %d, tech %s active %s, shipped %d units (%s), food %+.0f coin %+.0f xp %+.0f, abilities %s" % [choice, Economy.age(player), tech,
+			Techs.is_active(player, tech) if tech != "" else false, get_tree().get_nodes_in_group("units").size() - units_before, HomeCity.card_text(tech),
+			after[0] - before[0], after[2] - before[2], after[3] - before[3], str(Powers.abilities_of(choice).map(func(a: Dictionary) -> String: return str(a["name"])))])
+		if wonder:
+			wonders.append(wonder)
+	for wonder in wonders:
+		for ability: Dictionary in Powers.abilities_of(wonder.unit_name):
+			hero.hp = hero.max_hp * 0.4
+			var hp_before: float = hero.hp
+			wonder.set_option(Powers.CAST_OPTION, "%s|1" % ability["name"])
+			await _wait(1.2)
+			print("AUTOTEST m9 power %s %s: ceasefire %s, informers %s, hero hp %.0f -> %.0f, soldier boost %s, cooldown %.0f s, second cast: '%s'" % [wonder.unit_name, ability["name"],
+				main.powers.ceasefire(), main.powers.shares_los(player), hp_before, hero.hp, str(_m9_soldier_boost(player)), main.powers.cooldown_left(wonder, str(ability["name"])),
+				main.powers.cast(wonder, str(ability["name"]))])
+	for node in get_tree().get_nodes_in_group("units"):
+		if (node as Unit).player == player and node != hero:
+			node.queue_free()
+	await _wait(0.2)
+	print("AUTOTEST m9 wonders population %d / %d" % [Economy.population(player), Economy.population_cap(player)])
+	for wonder in wonders:
+		if Modes.has_modes(wonder.unit_name):
+			for tactic: Dictionary in Modes.choosable(wonder.unit_name):
+				if Modes.lock_reason(player, tactic) != "":
+					continue
+				wonder.set_option(Building.TACTIC_OPTION, str(tactic["name"]))
+				main.modes._progress[wonder.get_instance_id()] = 1.0e6
+				var before := _m9_stock(player)
+				var units_before := get_tree().get_nodes_in_group("units").size()
+				await _wait(1.6)
+				var after := _m9_stock(player)
+				print("AUTOTEST m9 wonder mode %s %s: food %+.1f wood %+.1f coin %+.1f xp %+.1f, spawned %d, soldier boost %s" % [wonder.unit_name, tactic["name"],
+					after[0] - before[0], after[1] - before[1], after[2] - before[2], after[3] - before[3], get_tree().get_nodes_in_group("units").size() - units_before, str(_m9_soldier_boost(player))])
+	await _camera_shot("m9_wonders", spot + Vector3(0, 45, 60), spot, 60.0)
+
+
+func _m9_soldier_boost(player: int) -> Dictionary:
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.unit_types.has("LogicalTypeLandMilitary") and not unit.boost.is_empty():
+			return unit.boost
+	return {}

@@ -72,6 +72,8 @@ var fog: FogOfWar = null
 var treasures: Treasures = null
 var campaign: Campaign = null
 var trade_routes: TradeRoutes = null
+var modes: Modes = null
+var powers: Powers = null
 var _autotest_dir := ""
 
 
@@ -123,6 +125,7 @@ func _ready() -> void:
 	WaterGrid.build_for_map()
 	Economy.age_started.connect(_on_age_started)
 	Economy.age_reached.connect(_on_age_reached)
+	Economy.wonder_finished.connect(_on_wonder_finished)
 	Techs.researched.connect(_on_researched)
 	HomeCity.shipment_ready.connect(_on_shipment_ready)
 	HomeCity.shipment_sent.connect(_on_shipment_sent)
@@ -256,6 +259,12 @@ func _on_campaign_ended(victory: bool) -> void:
 
 
 func _build_map_features() -> void:
+	modes = Modes.new()
+	modes.setup(self)
+	add_child(modes)
+	powers = Powers.new()
+	powers.setup(self)
+	add_child(powers)
 	trade_routes = TradeRoutes.new()
 	add_child(trade_routes)
 	trade_routes.setup()
@@ -363,6 +372,27 @@ func _spawn_remote_human(player: int) -> void:
 	remote_hero.set_controller(direct)
 	Net.remote_heroes[player] = {"hero": remote_hero, "direct": direct, "ai": AIController.new()}
 	_spawn_squad(player, home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z)
+
+
+func tell_all(text: String) -> void:
+	for player in MatchSetup.players():
+		if not MatchSetup.is_bot(player):
+			_tell(player, text)
+
+
+func _on_wonder_finished(building: Building) -> void:
+	var tech := str(Techs.wonders.get(building.unit_name, ""))
+	if tech == "" or Techs.entry(tech).is_empty() or not Net.simulates():
+		return
+	Techs.activate(building.player, tech)
+	Net.world_event("tech", [building.player, tech])
+	var index := 0
+	for item: Array in HomeCity.shipped(tech):
+		for count in int(item[1]):
+			_deliver_unit(building.player, str(item[0]), building, index)
+			index += 1
+	var shipment := HomeCity.card_text(tech)
+	_tell(building.player, "%s is built%s" % [Techs.display(tech), (" and ships " + shipment) if shipment != "" else ""])
 
 
 func _tell(player: int, text: String) -> void:
@@ -658,6 +688,12 @@ func _on_trained(building: Building, unit_name: String) -> void:
 		if animal:
 			animal.claim_herd(building.player)
 		return
+	var members := Techs.army_members(building.player, unit_name)
+	if not members.is_empty():
+		var army := spawn_army(building, members, index)
+		if not army.is_empty() and army[0].visual and building.player == GameConfig.local_player:
+			army[0].visual.sounds.voice("Select")
+		return
 	if unit_name == Economy.villager_for(building.player):
 		unit = spawn_settler(at, building.player)
 	else:
@@ -665,6 +701,23 @@ func _on_trained(building: Building, unit_name: String) -> void:
 		unit.set_controller(AIController.new())
 	if unit and unit.visual and building.player == GameConfig.local_player:
 		unit.visual.sounds.voice("Select")
+
+
+func spawn_army(building: Building, members: Array, first_slot := 0) -> Array[Unit]:
+	var army: Array[Unit] = []
+	var slot := first_slot
+	for member: Variant in members:
+		var member_name := str(member[0]) if member is Array else str(member)
+		var count := int(member[1]) if member is Array and (member as Array).size() > 1 else 1
+		if AssetCache.unit(member_name).is_empty():
+			continue
+		for _index in count:
+			var soldier: Unit = spawn(member_name, building.spawn_point(slot), _civ(building.player), building.player)
+			slot += 1
+			if soldier:
+				soldier.set_controller(AIController.new())
+				army.append(soldier)
+	return army
 
 
 func _on_researched(player: int, tech: String) -> void:
@@ -710,6 +763,10 @@ func _home_of(player: int) -> Building:
 
 
 func _deliver_unit(player: int, unit_name: String, home: Building, index: int) -> void:
+	var members := Techs.army_members(player, unit_name)
+	if not members.is_empty():
+		spawn_army(home, members, index)
+		return
 	var types := Techs.types_of(unit_name)
 	var ring := home.global_basis.x.rotated(Vector3.UP, index * 0.7) * (home.radius + 2.5 + (index / 9) * 1.6)
 	var at := home.global_position + ring
@@ -738,6 +795,9 @@ func apply_world_event(kind: String, args: Array) -> void:
 		"treasure":
 			if treasures and args.size() >= 1:
 				treasures.apply_event(int(args[0]))
+		"power":
+			if powers and args.size() >= 3:
+				powers.remote_cast(int(args[0]), str(args[1]), Net.entities.get(int(args[2])) as Building)
 
 
 func _on_age_started(player: int, age: int) -> void:

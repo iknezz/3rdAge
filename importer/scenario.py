@@ -10,6 +10,13 @@ FORMAT = 1
 TERRAIN_TAGS = (b"TT", b"TS", b"WC", b"WI", b"WT")
 NO_TEXTURE = 0xFFFF
 NO_WATER = 0xFF
+ROUTE_HEADER_LIMIT = 200
+ROUTE_MIN_BYTES = 40
+ROUTE_POINT_LIMIT = 5000
+ROUTE_NAME_LIMIT = 40
+ROUTE_MARGIN = 16.0
+ROUTE_NAME = re.compile(r"[a-z][a-z0-9_]*")
+DEFAULT_ROUTE = "dirt"
 
 
 class ScenarioError(Exception):
@@ -38,6 +45,7 @@ class Scenario:
     objectives: list = field(default_factory=list)
     player_names: dict = field(default_factory=dict)
     teams: dict = field(default_factory=dict)
+    trade_routes: list = field(default_factory=list)
 
     def texture_of(self, tile):
         group = self.tile_group[tile]
@@ -220,6 +228,41 @@ def _objects(data, protos):
     return []
 
 
+def _route_name(data, start, end):
+    for offset in range(start, end - 4):
+        length = _u32(data, offset)
+        if 0 < length < ROUTE_NAME_LIMIT and offset + 4 + 2 * length <= end:
+            name = data[offset + 4:offset + 4 + 2 * length].decode("utf-16le", "replace")
+            if ROUTE_NAME.fullmatch(name):
+                return name
+    return ""
+
+
+def _trade_routes(data, width, height):
+    routes = []
+    for match in re.finditer(rb"Tr(.{4})", data, re.S):
+        start = match.end()
+        end = start + _u32(match.group(1), 0)
+        if end > len(data) or end - start < ROUTE_MIN_BYTES:
+            continue
+        tiles = data.find(b"QT", start, min(end, start + ROUTE_HEADER_LIMIT))
+        if tiles < 0:
+            continue
+        offset = tiles + 6 + _u32(data, tiles + 2)
+        if offset + 4 > end:
+            continue
+        count = _u32(data, offset)
+        if not 2 <= count <= ROUTE_POINT_LIMIT or offset + 4 + 12 * count > end:
+            continue
+        points = [struct.unpack_from("<3f", data, offset + 4 + 12 * index) for index in range(count)]
+        if not all(-ROUTE_MARGIN <= x <= width + ROUTE_MARGIN and -ROUTE_MARGIN <= z <= height + ROUTE_MARGIN for x, _, z in points):
+            continue
+        points = [(min(max(x, 0.0), width), y, min(max(z, 0.0), height)) for x, y, z in points]
+        routes.append({"points": [[round(x, 3), round(y, 3), round(z, 3)] for x, y, z in points],
+                       "terrain": _route_name(data, start, tiles) or DEFAULT_ROUTE})
+    return routes
+
+
 def read(path, label=None):
     data = unpack(Path(path).read_bytes())
     terrain = _terrain(data)
@@ -234,8 +277,9 @@ def read(path, label=None):
         triggers = []
     objectives = trigger_data.read_objectives(data)
     names, teams = trigger_data.read_players(data)
+    routes = _trade_routes(data, terrain["width"] * terrain["tile_size"], terrain["height"] * terrain["tile_size"])
     return Scenario(source=label or str(path), title=_title(data), protos=protos, objects=objects, triggers=triggers,
-                    objectives=objectives, player_names=names, teams=teams, **terrain)
+                    objectives=objectives, player_names=names, teams=teams, trade_routes=routes, **terrain)
 
 
 def texture_art_path(name):

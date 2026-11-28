@@ -595,9 +595,10 @@ func claim(building: Building) -> void:
 
 func _post_ready(building: Building) -> void:
 	var subciv := str(building.get_meta("socket_subciv", ""))
-	if subciv != "" and Net.simulates():
-		Techs.activate(building.player, "Native" + subciv)
-		Net.world_event("tech", [building.player, "Native" + subciv])
+	var alliance := Techs.alliance_tech(subciv)
+	if alliance != "" and Net.simulates():
+		Techs.activate(building.player, alliance)
+		Net.world_event("tech", [building.player, alliance])
 
 
 func socket_of(building: Building) -> Dictionary:

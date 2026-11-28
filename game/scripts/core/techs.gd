@@ -28,6 +28,12 @@ var _supported: Dictionary = {}
 var _loaded := false
 var _dirty: Dictionary = {}
 var _tribal: Dictionary = {}
+var natives: Dictionary = {}
+var wonders: Dictionary = {}
+var commands: Dictionary = {}
+var tactic_commands: Dictionary = {}
+var abilities: Dictionary = {}
+var powers: Dictionary = {}
 
 
 func _ready() -> void:
@@ -65,6 +71,12 @@ func _load() -> void:
 		return
 	techs = data.get("techs", {})
 	civs = data.get("civs", {})
+	natives = data.get("natives", {})
+	wonders = data.get("wonders", {})
+	commands = data.get("commands", {})
+	tactic_commands = data.get("tactic_commands", {})
+	abilities = data.get("abilities", {})
+	powers = data.get("powers", {})
 	for name: String in techs:
 		_lower[name.to_lower()] = name
 
@@ -95,7 +107,7 @@ func _open_saloon(player: int) -> void:
 
 func setup_player(player: int, civ: String) -> void:
 	_load()
-	_state[player] = {"civ": civ.to_lower(), "active": {}, "order": [], "status": {}, "effects": [], "tech_effects": [], "enabled": {},
+	_state[player] = {"civ": civ.to_lower(), "active": {}, "order": [], "status": {}, "effects": [], "tech_effects": [], "enabled": {}, "tactics": {},
 		"actions": {}, "names": {}, "pop_bonus": 0.0, "trickle": {}, "protos": {}}
 	var ages := age_techs(player)
 	if not ages.is_empty():
@@ -112,11 +124,44 @@ func civ_of(player: int) -> String:
 
 func civ_rules(player: int) -> Dictionary:
 	_load()
-	return civs.get(civ_of(player), {})
+	var civ := civ_of(player)
+	if civs.has(civ):
+		return civs[civ]
+	var native := native_entry(civ)
+	return {"age_techs": [native["age_tech"]]} if not native.is_empty() else {}
+
+
+func native_entry(name: String) -> Dictionary:
+	_load()
+	for key: String in natives:
+		if key.to_lower() == name.to_lower():
+			return natives[key]
+	return {}
+
+
+func native_name(name: String) -> String:
+	_load()
+	for key: String in natives:
+		if key.to_lower() == name.to_lower():
+			return key
+	return ""
+
+
+func alliance_tech(subciv: String) -> String:
+	if subciv == "":
+		return ""
+	return str(native_entry(subciv).get("age_tech", "Native" + subciv))
 
 
 func age_techs(player: int) -> Array:
 	return civ_rules(player).get("age_techs", [])
+
+
+func army_members(player: int, unit_name: String) -> Array:
+	for entry: Dictionary in civ_rules(player).get("armies", []):
+		if str(entry.get("army", "")).to_lower() == unit_name.to_lower():
+			return entry.get("units", [])
+	return []
 
 
 func batch_size(player: int, building_name: String, unit_name: String) -> int:
@@ -215,7 +260,9 @@ func _apply_effect(player: int, state: Dictionary, effect: Dictionary) -> void:
 			var subtype := str(effect.get("subtype", "")).to_lower()
 			var target_type := str(effect.get("target_type", "")).to_lower()
 			var amount := float(effect.get("amount", 0.0))
-			if target_type == "player":
+			if subtype == "tacticenable":
+				state["tactics"][str(effect.get("tactic", "")).to_lower()] = amount > 0.0
+			elif target_type == "player":
 				_apply_player_effect(player, state, subtype, effect)
 			elif TECH_TARGETS.has(target_type):
 				state["tech_effects"].append(effect)
@@ -268,7 +315,7 @@ func tribe_techs(subciv: String) -> Dictionary:
 	var result := {}
 	if subciv == "":
 		return result
-	for effect: Dictionary in entry("Native" + subciv).get("effects", []):
+	for effect: Dictionary in entry(alliance_tech(subciv)).get("effects", []):
 		if str(effect.get("type", "")).to_lower() == "techstatus":
 			result[str(effect.get("target", "")).to_lower()] = true
 	return result
@@ -277,8 +324,11 @@ func tribe_techs(subciv: String) -> Dictionary:
 func all_tribe_techs() -> Dictionary:
 	if _tribal.is_empty():
 		_load()
+		var alliances := {}
+		for key: String in natives:
+			alliances[str(natives[key].get("age_tech", ""))] = true
 		for name: String in techs:
-			if name.begins_with("Native") and not name.begins_with("NativeTreaty"):
+			if alliances.has(name) or (name.begins_with("Native") and not name.begins_with("NativeTreaty")):
 				for effect: Dictionary in techs[name].get("effects", []):
 					if str(effect.get("type", "")).to_lower() == "techstatus":
 						_tribal[str(effect.get("target", "")).to_lower()] = true
@@ -488,6 +538,20 @@ func enabled_list(player: int) -> Array[String]:
 	return result
 
 
+func tactic_state(player: int, tactic_name: String) -> int:
+	var tactics: Dictionary = _state.get(player, {}).get("tactics", {})
+	if not tactics.has(tactic_name.to_lower()):
+		return -1
+	return 1 if tactics[tactic_name.to_lower()] else 0
+
+
+func command_icon(command: Dictionary, active: bool) -> Texture2D:
+	var path: Variant = command.get("active_icon" if active else "icon")
+	if not path is String or path == "":
+		path = command.get("icon")
+	return AssetCache.texture(path) if path is String and path != "" else null
+
+
 func action_override(player: int, unit_name: String, action_name: String) -> int:
 	var key := (unit_name + "|" + action_name).to_lower()
 	var actions: Dictionary = _state.get(player, {}).get("actions", {})
@@ -575,6 +639,8 @@ func _effect_supported(effect: Dictionary) -> bool:
 		"setname":
 			return false
 		"data", "data2":
+			if subtype == "tacticenable":
+				return true
 			if subtype == "upgradetraderoute":
 				return TradeRoutes.current != null and not TradeRoutes.current.routes.is_empty()
 			if target_type == "protounit":

@@ -26,7 +26,8 @@
 | | |
 |---|---|
 | 🎥 **Three views, one battle** | Fight as the Explorer in first or third person, then press **Tab** for the RTS view of the same live match. |
-| 🏰 **Every European nation** | Units, buildings and the five ages straight from the game data, with real damage, bonuses and armor. |
+| 🏰 **Every nation** | The eight European nations, the Iroquois, Sioux and Aztecs with their Fire Pit dances, and the Japanese, Chinese and Indians with their Wonders, powers and banner armies: units, buildings and ages straight from the game data, with real damage, bonuses and armor. |
+| 🪶 **Native allies** | Build a Trading Post in a native village to ally with its tribe and train its warriors, on random and campaign maps alike. |
 | 🌐 **Skirmish & LAN** | Up to 8 players with bots, nations, colours and teams; play over LAN, Radmin VPN or Hamachi. |
 | ⛵ **Naval warfare** | Docks, fishing boats and warships. Side guns only fire to the side, so turn for the broadside. Board a ship with your Explorer and sail it yourself. |
 | 💣 **Artillery** | Guns unlimber before they fire; shells hit everything around the impact and batter buildings down. |

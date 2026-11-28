@@ -96,7 +96,9 @@ func is_bot(player: int) -> bool:
 
 
 static func civ_label(civ: String) -> String:
-	return str(CIV_LABELS.get(civ, civ))
+	if CIV_LABELS.has(civ) or CIVS.has(civ):
+		return str(CIV_LABELS.get(civ, civ))
+	return str(Techs.native_entry(civ).get("display_name", civ))
 
 
 static func civ_from_label(text: String) -> String:

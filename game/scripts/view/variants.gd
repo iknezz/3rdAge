@@ -75,8 +75,11 @@ static func first_variation(variants: Array, selectors: Dictionary) -> void:
 static func choose_variation(variants: Array, selectors: Dictionary, random: RandomNumberGenerator) -> void:
 	if selectors.has("Variation"):
 		return
+	var fitting := _matching(variants, selectors)
+	if fitting.is_empty():
+		fitting = variants
 	var values: Array = []
-	for variant: Dictionary in variants:
+	for variant: Dictionary in fitting:
 		var value: Variant = variant.get("when", {}).get("Variation")
 		if value != null and not values.has(value):
 			values.append(value)

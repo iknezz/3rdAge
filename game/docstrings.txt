@@ -2210,3 +2210,110 @@ autotest perch_upgrade
     perch_upgrade: stands the hero on a wooden wall post, researches Bastion, refreshes the buildings and
     reports the post's top and the hero's feet before and after, with screenshots.
 
+M9 every nation: natives, building modes, banner armies, Wonder powers
+scripts/sim/modes.gd (Modes)
+    The building modes ("tactics" in AoE3's data) and what they do. A node under main; Modes.current
+    points at it. tactics_of(unit_name) reads the tactics file the importer stores in each unit manifest
+    (actions and tactics, names deduplicated); a mode is "supported" when every action is one the game
+    runs (HANDLED_ACTIONS; for auras the modifier must map to a boost). choosable() lists the supported
+    modes, has_modes() is true when there are two or more (only then does the console show buttons).
+    enabled() follows Techs.tactic_state (TacticEnable effects of the nation's techs) and the tactic's own
+    active flag; lock_reason() adds the age requirement. command_of() finds the mode's icon and tooltip
+    through the tactic's protounitcommand or the building's own <command> list (mode names like Normal
+    repeat across files, the command list does not). applies_to_all(): AoE3's Shrine tooltips say
+    "Configure all Shrines", so a mode whose command tooltip starts that way is set on every building of
+    the player that has a mode of that name (Shrines and the Toshogu Shrine).
+    Every TICK (0.5 s) on the host, _tick() runs the current mode of every finished building:
+    DanceBonus: value = modifybase + modifymultiplier * dancers ^ modifyexponent. Dancers are the
+      villagers working the building's dance field; buildings without dancers (Summer Palace,
+      Confucian Academy, Dojo) count as SPAWNER_DANCERS (25, a full Fire Pit), an assumption.
+      Training multiplies training and maintain speed (train_factor); Gathering boosts villagers'
+      gather rate; XPTrickle adds (value - base) XP a second; PopCap adds (value - base) population;
+      UnitModification boosts hit points or damage of the abstract type; Regeneration heals units that
+      have not been hurt for IDLE_REGEN_DELAY; UnitSpawn adds value points a second (the Dojo uses its
+      own TacticXP rate instead) and spawns the unit, or its banner army's members, when the points reach
+      the unit's trainpoints and the population allows; WarChiefRansom shortens a knocked-out hero's
+      timer.
+    AutoGather (only for buildings with a choice of modes; single-mode buildings keep Building's own
+      trickle): rates from the tactic action, else from the proto action of that name; buildings with a
+      gathererlimit (the Shrine, 4) multiply them by 1 + the animals within their line of sight, up to
+      that limit (our reading of "more animals, more resources").
+    ModifyGather sets the Rice Paddy field's resource to the rate type of its proto action (Food or Gold).
+    AutoRangedModify: boosts within maxrange of the building (Karni Mata, Teepee) or for all of the
+      player's units when there is no range (Golden Pavilion); Bounty multiplies kill and build XP
+      (Torii Gates). The Consulate's export modes need the Export resource, which the game does not
+      have, so they are not offered.
+    Timed power effects (add_timed) join the same boosts. _apply() gives every unit and building its
+    combined boost dictionary (hp, damage, siege, speed, gather) through set_boost.
+scripts/sim/powers.gd (Powers)
+    The cast powers of buildings from abilities.xml and powers.xml (Techs.abilities / Techs.powers),
+    for the types the game implements: CeaseFire (Taj Mahal: no damage while it lasts), Informers
+    (Giant Buddha: the fog of war shows what every player sees), AttackBlessing (Tower of Victory:
+    the power's own speed, hit point and damage factors for land military, as a timed boost) and
+    GoodFortune (Temple of Heaven: heals each of the player's units at the power's rate up to its
+    hitpointstoheal). Each lasts the power's activetime and recharges for the ability's rof. Casting goes
+    through Building.set_option(CAST_OPTION) so clients ask the host; the host broadcasts a "power"
+    world event so clients run the same timers.
+scripts/sim/building.gd (Building), M9
+    TACTIC_OPTION holds the chosen mode (synced like every option); tactic_entry() returns it, or the
+    first enabled mode. Buildings with modes drop their own gather options (the modes produce instead)
+    and only maintain units listed in the current mode (the Factory's cannons). unit_types() lists the
+    proto's unit types plus "Building" for boosts. set_boost scales max hit points by the hp boost;
+    damage boosts apply where the damage lands (Unit.outgoing). makes_field() is also true for dance
+    buildings (Resource type, a gathererlimit and DanceBonus actions), so the Fire Pit becomes a field
+    villagers work. Bounties are multiplied by Modes.bounty_factor. A cease-fire blocks damage.
+scripts/sim/unit.gd (Unit), M9
+    boost / set_boost / boost_of: the factors from modes and powers; hp changes max hit points keeping
+    the share, speed scales movement, gather scales gather rates. outgoing() is the damage and siege
+    factor of whatever dealt the damage. A dance field has gather rate DANCE_RATE for villagers and
+    yields nothing. since_hurt() exposes the time since the last hit for the Healing Dance.
+scripts/sim/field_site.gd (FieldSite), M9
+    A field with no initialresource on a dance building has kind Modes.DANCE. Its slots are the bones
+    named "dancer" in the building's model (the Fire Pit's dance_circles model has 25), else rings of
+    FALLBACK_SLOTS around the building, enough for the gatherer limit.
+scripts/view/object_visual.gd (ObjectVisual), M9
+    _add_scope_attachments: buildings and props now show the attachments of their chosen body variant
+    (models and particle systems, nested particles included), placed on the named bone or at the model's
+    origin when the bone does not exist (ATTACHPOINT). The Fire Pit's log pile, fire, spirit poles and
+    rock circle and the campfires of native villages are such attachments. dancer_points() returns the
+    dancer bones in world space.
+scripts/view/variants.gd (Variants), M9
+    choose_variation picks among the variations of variants that match the other selectors (the
+    culture). Before, an Iroquois villager could roll a West European variation and fall back to a
+    European model.
+scripts/core/techs.gd (Techs), M9
+    techs.json format 2 adds natives (each tribe's civ from civs.xml: alliance tech = its Age0 tech,
+    display name, culture, portrait), wonders (Wonder building -> its YPWonder tech), commands (mode
+    icons and tooltips by command name), abilities and powers. native_entry / native_name /
+    alliance_tech look tribes up by name (NativeCarib, ypNativeZen... instead of "Native" + subciv);
+    civ_rules gives a native civ its alliance tech as age tech, so campaign players of a tribe start
+    with its units enabled. army_members() returns a banner army's units from civs.xml's
+    multipleblocktrain. TacticEnable effects fill the player's tactics table (tactic_state);
+    command_icon() loads a mode's icon or its "on" icon.
+scripts/world/trade_routes.gd, scripts/core/match_setup.gd, scripts/sim/campaign.gd, M9
+    A Trading Post on a native socket activates Techs.alliance_tech(subciv). civ_label shows a tribe's
+    display name. Campaign.infer_civ counts the distinct native protos a player owns per tribe (from the
+    protos' subciv) and gives the player that tribe when it beats every European nation's score.
+scripts/main.gd, M9
+    Creates Modes and Powers. _on_trained and _deliver_unit expand banner armies into their units
+    (spawn_army; Building.spawn_point now fills rows of five). _on_wonder_finished
+    (Economy.wonder_finished) activates the Wonder's tech, delivers its shipment at the Wonder and tells
+    the player. tell_all sends a notice to every human player. The "power" world event starts a power
+    on clients.
+scripts/view/console.gd, M9
+    Mode buttons with the command's icon (its "on" icon and ACTIVE_MODE_TINT for the current mode), its
+    tooltip, the dancer count and a bar for the next spawned unit; power buttons with the power's icon,
+    tooltip, duration and a recharge bar.
+scripts/world/fog_of_war.gd, M9
+    While Informers runs for the local player, every player's units and buildings reveal the map.
+scripts/core/economy.gd, scripts/core/game_config.gd, M9
+    wonder_finished is emitted after a Wonder's age is reached; population_cap adds the Earth Mother
+    Dance's bonus. The dance work animation is DanceActive (villager clips), mapped from AbstractFirePit.
+autotest m9_natives, m9_map (--map=<id>), m9_modes (--civ=<nation>), m9_wonders (--civ=<Asian nation>)
+    m9_natives prints each tribe's alliance tech and activates three alliances to check their units.
+    m9_map reports a map's routes, sockets, native village objects and players' civs, with screenshots.
+    m9_modes builds every building of the nation that has modes, a dance field or powers, cycles the
+    modes and reports resources, fields, spawns and boosts; for the Fire Pit it sends 12 villagers to
+    dance and reports each dance's effect; then it trains three banner armies. m9_wonders builds one
+    Wonder per age, reports age, tech and shipment, casts every power, frees the population and cycles
+    the Wonder modes. The market scenario's Factory steps now switch the Factory's modes.

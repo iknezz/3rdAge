@@ -78,9 +78,9 @@ const SPAWN_GAP := 1.6
 const BUILD_ANIM := "Build"
 const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "AbstractFarm": "GatherFarm", "Tree": "GatherChop",
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
-	"Huntable": "GatherHunt", "Herdable": "GatherHunt", "AbstractResourceCrate": "GatherCrate",
+	"Huntable": "GatherHunt", "Herdable": "GatherHunt", "AbstractResourceCrate": "GatherCrate", "AbstractFirePit": "DanceActive",
 	"Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
-const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build", "GatherHunt", "GatherCrate", "Heal"]
+const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build", "GatherHunt", "GatherCrate", "Heal", "DanceActive"]
 const GATHER_FAMILIES := ["Tree", "AbstractFruit", "Huntable", "Herdable", "AbstractMine", "AbstractFish", "AbstractWhale", "AbstractResourceCrate"]
 const ANIMATED_RESOURCES := ["AnimalPrey", "Huntable", "Herdable", "AbstractWhale"]
 const TRAINABLE := ["Settler", "Musketeer"]

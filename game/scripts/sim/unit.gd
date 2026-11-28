@@ -77,6 +77,11 @@ var max_hp := FALLBACK_HITPOINTS
 var armor: Dictionary = {}
 var line_of_sight := 16.0 * GameConfig.AOE3_UNIT_SCALE
 var life_timer := 0.0
+var boost: Dictionary = {}
+var _hp_boost := 1.0
+const HP_BOOST_STEP := 0.0005
+const SIEGE_DAMAGE := "siege"
+const DANCE_RATE := 1.0
 var walk_speed := FALLBACK_SPEED * GameConfig.AOE3_UNIT_SCALE
 var run_speed := FALLBACK_SPEED * GameConfig.AOE3_UNIT_SCALE
 var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
@@ -239,6 +244,7 @@ func refresh_from_techs() -> void:
 	var share := hp / maxf(max_hp, 1.0)
 	var was_aggressive := aggressive
 	_read_proto(stats)
+	max_hp *= _hp_boost
 	aggressive = was_aggressive
 	hp = max_hp * share if life != Life.DEAD else hp
 	combat.refresh(stats)
@@ -319,10 +325,38 @@ func horizontal_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length()
 
 
+static func outgoing(source: Node, damage_type: String) -> float:
+	if source == null or not is_instance_valid(source) or not source.has_method("boost_of"):
+		return 1.0
+	var factor: float = source.boost_of("damage")
+	if damage_type.to_lower() == SIEGE_DAMAGE:
+		factor *= source.boost_of(SIEGE_DAMAGE)
+	return factor
+
+
+func boost_of(key: String) -> float:
+	return float(boost.get(key, 1.0))
+
+
+func set_boost(values: Dictionary) -> void:
+	boost = values
+	var factor := float(values.get("hp", 1.0))
+	if absf(factor - _hp_boost) > HP_BOOST_STEP:
+		var share := hp / maxf(max_hp, 1.0)
+		max_hp = max_hp / _hp_boost * factor
+		_hp_boost = factor
+		if life != Life.DEAD:
+			hp = max_hp * share
+
+
+func since_hurt() -> float:
+	return _since_hurt
+
+
 func take_damage(amount: float, damage_type: String, source: Node) -> void:
-	if not is_targetable():
+	if not is_targetable() or (Powers.current and Powers.current.ceasefire() and source != null):
 		return
-	var resisted := amount * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
+	var resisted := amount * outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
 	_since_hurt = 0.0
 	damaged.emit(resisted, source)
@@ -349,7 +383,7 @@ func _pay_bounty(source: Node) -> void:
 	if killer <= 0 or not GameConfig.is_enemy(killer, player):
 		return
 	_bounty_paid = not is_hero
-	HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)))
+	HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)) * (Modes.current.bounty_factor(killer) if Modes.current else 1.0))
 
 
 func is_wagon() -> bool:
@@ -524,7 +558,7 @@ func _puppet_process(delta: float) -> void:
 	if direct and life == Life.ALIVE:
 		var wish := direct.intent(delta)
 		if not direct.remote:
-			var speed := (run_speed if wish.run else walk_speed) * wish.slow
+			var speed := (run_speed if wish.run else walk_speed) * wish.slow * boost_of("speed")
 			_lead += Vector3(wish.move.x, 0.0, wish.move.z) * speed * delta
 			facing = wish.face
 	_lead = _lead * exp(-LEAD_DECAY * delta)
@@ -603,7 +637,7 @@ func _physics_process(delta: float) -> void:
 		top_speed *= BUSY_SPEED_FACTOR
 	elif combat.reloading():
 		top_speed *= RELOAD_SPEED_FACTOR
-	top_speed *= intent.slow
+	top_speed *= intent.slow * boost_of("speed")
 	var desired := intent.move * top_speed
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z).move_toward(desired, ACCELERATION * delta)
 	var wants_to_move := intent.move.length() > 0.01
@@ -930,9 +964,11 @@ func can_build() -> bool:
 
 
 func gather_rate_for(site: ResourceSite) -> float:
+	if site.kind == Modes.DANCE:
+		return DANCE_RATE if unit_types.has(Modes.VILLAGER_TYPE) else 0.0
 	for entry: String in site.types:
 		if gather_rates.has(entry):
-			return gather_rates[entry]
+			return gather_rates[entry] * boost_of("gather")
 	return 0.0
 
 
@@ -948,7 +984,7 @@ func _do_work(target: Node3D, delta: float) -> void:
 			_hunt(site)
 			return
 		var got := site.take(gather_rate_for(site) * delta)
-		if got > 0.0:
+		if got > 0.0 and site.kind != Modes.DANCE:
 			Economy.add(player, site.kind, got)
 		return
 	var building := target as Building

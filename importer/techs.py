@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import sys
 
 import units
@@ -13,7 +14,14 @@ AGE_TECHS = {"colonialize": 1, "fortressize": 2, "industrialize": 3, "imperializ
 AGE_KEYS = {"age0": 0, "age1": 1, "age2": 2, "age3": 3, "age4": 4}
 DROPPED_EFFECTS = {"textoutput"}
 TECHS_FILE = "techs.json"
-TECHS_FORMAT = 1
+TECHS_FORMAT = 2
+COMMAND_SOURCES = ["data/protounitcommands.xml.xmb", "data/protounitcommands.xml"]
+ABILITY_SOURCES = ["data/abilities/abilities.xml.xmb", "data/abilities/abilities.xml"]
+POWER_SOURCES = ["data/abilities/powers.xml.xmb", "data/abilities/powers.xml"]
+TACTIC_COMMAND = re.compile(r'unitSetTactic\("([^"]+)"\)')
+WONDER_PREFIX = "ypwonder"
+WONDER_CULTURES = {"c": "chinese", "i": "indian", "j": "japanese"}
+POWER_TEXT = {"displaynameid", "rolloverid", "icon", "minimapeventtime", "effect", "placement", "soundset", "startsoundset"}
 
 
 def find(element, tag):
@@ -109,7 +117,22 @@ def civ_rules(sources):
                 unit = units.text(find(entry, "unit"))
                 if building and unit and count > 1:
                     batches.append({"building": building, "unit": unit, "count": count})
+            armies = []
+            for entry in find_all(civ, "multipleblocktrain"):
+                members = [units.text(unit) for unit in find_all(find(entry, "units"), "unit")]
+                counts = [int(number(units.text(count), 1)) for count in find_all(find(entry, "unitcounts"), "count")]
+                building = units.text(find(entry, "building"))
+                army = units.text(find(entry, "multipleblockunit"))
+                if building and army and members:
+                    armies.append({"building": building, "army": army,
+                                   "units": [[member, counts[index] if index < len(counts) else 1] for index, member in enumerate(members)]})
             result[name.lower()] = {
+                "name": name,
+                "main": units.text(find(civ, "main")) == "1",
+                "display_id": units.text(find(civ, "displaynameid")),
+                "portrait": units.text(find(civ, "portrait")),
+                "culture": units.text(find(civ, "culture")),
+                "armies": armies,
                 "age_techs": [ages[age] for age in sorted(ages)],
                 "blocktrain": batches,
                 "starting_units": [units.text(entry) for entry in find_all(civ, "startingunit")],
@@ -206,10 +229,158 @@ def collect(catalog, civ_section, rules, extra_roots=()):
     return tree, reachable(tree, roots)
 
 
+def subcivs(catalog):
+    found = set()
+    for element in catalog.units.values():
+        sub = find(element, "subciv")
+        if sub is not None and units.text(sub):
+            found.add(units.text(sub).lower())
+    return found
+
+
+def native_civs(catalog, rules, civ_section, strings, icon):
+    tribes = subcivs(catalog)
+    natives = {}
+    for key, rule in rules.items():
+        if rule["main"] or key in civ_section or key not in tribes or not rule["age_techs"]:
+            continue
+        natives[rule["name"]] = {"age_tech": rule["age_techs"][0], "display_name": strings.get(rule["display_id"]) or rule["name"],
+                                 "culture": rule["culture"], "portrait": icon(rule["portrait"])}
+    return natives
+
+
+def alliance_units(catalog):
+    tree = TechTree(catalog.sources)
+    tribes = subcivs(catalog)
+    found = []
+    for key, rule in civ_rules(catalog.sources).items():
+        if rule["main"] or key not in tribes or not rule["age_techs"]:
+            continue
+        tech = tree.get(rule["age_techs"][0])
+        for effect in tree.effects(tech) if tech is not None else []:
+            target = find(effect, "target")
+            if (attr(effect, "subtype", "") or "").lower() == "enable" and target is not None and (attr(target, "type", "") or "").lower() == "protounit":
+                name = units.text(target)
+                if name and name not in found:
+                    found.append(name)
+    return found
+
+
+def wonder_techs(civ_section, chosen):
+    names = [tech.get("name") for tech in chosen.values() if tech.get("name").lower().startswith(WONDER_PREFIX)]
+    found = {}
+    for entry in civ_section.values():
+        for item in entry.get("buildings", []):
+            building = item["name"]
+            lowered = building.lower()
+            if not (lowered.startswith("ypw") and len(lowered) > 5 and lowered[-1].isdigit() and lowered[3] in WONDER_CULTURES):
+                continue
+            prefix = WONDER_PREFIX + WONDER_CULTURES[lowered[3]]
+            stem = lowered[4:-1]
+            best = None
+            for name in names:
+                key = name.lower()
+                if not key.startswith(prefix) or key[-1] != lowered[-1]:
+                    continue
+                middle = key[len(prefix):-1]
+                if middle and (stem.startswith(middle) or middle.startswith(stem)) and (best is None or len(middle) > len(best[0])):
+                    best = (middle, name)
+            if best:
+                found[building] = best[1]
+    return found
+
+
+def art_path(path):
+    path = (path or "").strip().replace("/", "\\")
+    return path[4:] if path.lower().startswith("art\\") else path
+
+
+def referenced_commands(catalog, civ_section):
+    referenced = set()
+    for entry in civ_section.values():
+        for item in entry.get("buildings", []) + entry.get("units", []):
+            element = catalog.units.get(item["name"].lower())
+            if element is None:
+                continue
+            for command in find_all(element, "command"):
+                if units.text(command):
+                    referenced.add(units.text(command))
+            tactics_name = units.text(find(element, "tactics"))
+            if not tactics_name:
+                continue
+            root, _ = catalog.sources.xml(units.TACTICS_FOLDER + tactics_name + ".xmb")
+            for tactic in find_all(root, "tactic"):
+                command = units.text(find(tactic, "protounitcommand"))
+                if command:
+                    referenced.add(command)
+    return referenced
+
+
+def tactic_commands(catalog, civ_section, strings, icon):
+    referenced = referenced_commands(catalog, civ_section)
+    try:
+        root, _ = catalog.sources.first_xml(COMMAND_SOURCES)
+    except units.UnitError:
+        return {}
+    by_command = {}
+    for command in root:
+        key = units.text(find(command, "name"))
+        match = TACTIC_COMMAND.search(units.text(find(command, "command")) or "")
+        if not key or key in by_command or key not in referenced or not match:
+            continue
+        by_command[key] = {"tactic": match.group(1), "icon": icon(art_path(units.text(find(command, "icon")))),
+                           "active_icon": icon(art_path(units.text(find(command, "activeicon")))),
+                           "rollover": strings.get(units.text(find(command, "rollovertextid"))) or ""}
+    return by_command
+
+
+def abilities(catalog):
+    try:
+        root, _ = catalog.sources.first_xml(ABILITY_SOURCES)
+    except units.UnitError:
+        return {}
+    found = {}
+    for owner in root:
+        for ability in find_all(owner, "ability"):
+            name = (ability.text or "").strip()
+            if name:
+                found.setdefault(owner.tag.lower(), []).append({"power": name, "rof": number(units.text(find(ability, "rof"))),
+                                                                "cast_on_self": units.text(find(ability, "castonself")).lower() == "true"})
+    return found
+
+
+def powers(catalog, strings, icon):
+    try:
+        root, _ = catalog.sources.first_xml(POWER_SOURCES)
+    except units.UnitError:
+        return {}
+    found = {}
+    for power in root:
+        name = power.get("name")
+        if not name:
+            continue
+        entry = {"type": power.get("type") or "", "display_name": strings.get(units.text(find(power, "displaynameid"))) or name,
+                 "rollover": strings.get(units.text(find(power, "rolloverid"))) or "", "icon": icon(art_path(units.text(find(power, "icon")))),
+                 "effects": []}
+        for child in power:
+            tag = child.tag.lower()
+            if tag == "effect":
+                target = find(child, "target")
+                entry["effects"].append({"type": attr(child, "type", "") or "", "amount": number(attr(child, "amount")),
+                                         "relativity": attr(child, "relativity", "") or "",
+                                         "target": units.text(target) if target is not None else ""})
+            elif tag not in POWER_TEXT and units.text(child):
+                entry[tag] = units.text(child)
+        found[name] = entry
+    return found
+
+
 def build(catalog, civ_section, icon, extra_roots=()):
     rules = civ_rules(catalog.sources)
-    tree, chosen = collect(catalog, civ_section, rules, extra_roots)
     strings = catalog.strings()
+    natives = native_civs(catalog, rules, civ_section, strings, icon)
+    roots = list(extra_roots) + [entry["age_tech"] for entry in natives.values()]
+    tree, chosen = collect(catalog, civ_section, rules, roots)
     exported = {}
     for key in sorted(chosen):
         tech = chosen[key]
@@ -219,11 +390,16 @@ def build(catalog, civ_section, icon, extra_roots=()):
         rule = rules.get(civ, {})
         civs[civ] = {key: rule.get(key) for key in ("age_techs", "blocktrain", "starting_units", "town_starting_units", "building_efficiency", "resources", "unit_regen")
                      if rule.get(key) is not None}
+        civs[civ]["armies"] = [{"building": proto_name(catalog, army["building"]), "army": proto_name(catalog, army["army"]),
+                                "units": [[proto_name(catalog, member), count] for member, count in army["units"]]} for army in rule.get("armies", [])]
         for key in ("starting_units", "town_starting_units"):
             if key in civs[civ]:
                 civs[civ][key] = [proto_name(catalog, name) for name in civs[civ][key]]
-    log.info("techs    %d techs from %s for %d civs", len(exported), tree.label, len(civs))
-    return {"format": TECHS_FORMAT, "source": tree.label, "techs": exported, "civs": civs}
+    commands = tactic_commands(catalog, civ_section, strings, icon)
+    log.info("techs    %d techs from %s for %d civs, %d native civs, %d commands", len(exported), tree.label, len(civs), len(natives), len(commands))
+    return {"format": TECHS_FORMAT, "source": tree.label, "techs": exported, "civs": civs, "natives": natives,
+            "wonders": wonder_techs(civ_section, chosen), "commands": commands,
+            "abilities": abilities(catalog), "powers": powers(catalog, strings, icon)}
 
 
 def main(argv):
