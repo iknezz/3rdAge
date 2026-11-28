@@ -1,6 +1,8 @@
 class_name RtsControls
 extends Node
 
+signal gather_point_set(building: Building, point: Vector3)
+signal power_aimed(caster: Unit, power_name: String, target: Unit, point: Vector3)
 signal selection_changed(units: Array[Unit])
 signal box_changed(rect: Rect2, visible: bool)
 
@@ -10,6 +12,7 @@ const UNIT_SCREEN_HEIGHT := 0.9
 const DOUBLE_CLICK_RADIUS := 40.0
 
 var rig: CameraRig = null
+var pending_power: Dictionary = {}
 var placer: BuildPlacer = null
 var selected_building: Building = null
 var player := GameConfig.LOCAL_PLAYER
@@ -31,6 +34,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if placer and placer.active():
 		_placement_input(event)
+		return
+	if event is InputEventMouseButton and not pending_power.is_empty() and (event as InputEventMouseButton).pressed:
+		var press := event as InputEventMouseButton
+		if press.button_index == MOUSE_BUTTON_LEFT:
+			var aimed_point: Variant = ground_point(press.position)
+			power_aimed.emit(pending_power["caster"], str(pending_power["power"]), pick_unit(press.position), aimed_point if aimed_point is Vector3 else Vector3.INF)
+		pending_power = {}
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -58,6 +69,8 @@ func select_building(building: Building) -> void:
 	if building:
 		select([], false)
 		building.set_selected(true)
+		if building.gather_spot != Vector3.INF:
+			_marker(building.gather_spot, GameConfig.GATHER_POINT_COLOR)
 
 
 func builders() -> Array:
@@ -168,6 +181,8 @@ func ground_point(screen: Vector2) -> Variant:
 func order_at_screen(screen: Vector2, queue := false) -> void:
 	_prune()
 	if selected.is_empty():
+		if selected_building and is_instance_valid(selected_building) and selected_building.player == player:
+			set_gather_point(screen)
 		return
 	var clicked := pick_unit(screen)
 	if clicked and GameConfig.is_enemy(player, clicked.player) and clicked.is_targetable():
@@ -201,6 +216,29 @@ func order_at_screen(screen: Vector2, queue := false) -> void:
 			return
 		order_move(point, queue)
 		speak(selected, "Acknowledge")
+
+
+func set_gather_point(screen: Vector2) -> void:
+	var building := selected_building
+	var object := pick_object(screen)
+	if object == building:
+		building.set_option(Building.GATHER_POINT_OPTION, "")
+		gather_point_set.emit(building, Vector3.INF)
+		return
+	var site: Node3D = null
+	if object is ResourceSite:
+		site = object
+	elif object is Building and (object as Building).player == player and (object as Building).field_site:
+		site = (object as Building).field_site
+	var point: Variant = ground_point(screen)
+	if site == null and point is Vector3:
+		site = field_at(point)
+	if site == null and not point is Vector3:
+		return
+	var spot: Vector3 = site.global_position if site else point
+	building.set_option(Building.GATHER_POINT_OPTION, Building.gather_point_text(spot, site != null))
+	_marker(spot, GameConfig.GATHER_POINT_COLOR)
+	gather_point_set.emit(building, spot)
 
 
 func field_at(point: Vector3) -> FieldSite:

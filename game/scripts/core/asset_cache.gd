@@ -9,6 +9,7 @@ const ALPHA_TEST_USAGE := 1
 var manifest: Dictionary = {}
 var _cutout_checked := {}
 var _alpha_tested := {}
+const OPAQUE_MATERIAL := "standard"
 var error := ""
 var _templates: Dictionary = {}
 var _animations: Dictionary = {}
@@ -224,7 +225,9 @@ func _prepare_materials(scene: Node) -> void:
 
 func _is_cutout(extras: Dictionary, texture: Texture2D) -> bool:
 	var flag := str(extras.get("aoe3_alpha", ""))
-	if flag == "transparency" or bool(extras.get("aoe3_alphatest", false)):
+	if bool(extras.get("aoe3_alphatest", false)):
+		return true
+	if flag == "transparency" and (str(extras.get("aoe3_material", "")) != OPAQUE_MATERIAL or str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain")):
 		return true
 	if not str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain") or texture == null:
 		return false

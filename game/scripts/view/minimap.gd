@@ -10,6 +10,10 @@ const BUILDING_DOT := 4.5
 const RESOURCE_COLORS := {"AbstractMine": Color(0.95, 0.82, 0.25), "BerryBush": Color(0.85, 0.25, 0.35)}
 
 var session: PlayerSession = null
+static var flares: Array[Dictionary] = []
+const FLARE_RADIUS := 7.0
+const FLARE_COLOR := Color(1.0, 0.9, 0.2)
+const FLARE_PULSE := 6.0
 var _base: ImageTexture = null
 var _timer := 0.0
 
@@ -71,6 +75,11 @@ func _draw() -> void:
 			draw_rect(Rect2(to_local_point(unit.global_position) - Vector2.ONE * UNIT_DOT * 0.5, Vector2.ONE * UNIT_DOT), GameConfig.player_color(unit.player).lightened(0.15))
 	if shrouded:
 		draw_texture_rect(fog.overlay, Rect2(Vector2.ZERO, size), false)
+	var now := Time.get_ticks_msec() / 1000.0
+	flares = flares.filter(func(entry: Dictionary) -> bool: return float(entry["until"]) > now)
+	for entry: Dictionary in flares:
+		var pulse := 0.6 + 0.4 * sin(now * FLARE_PULSE)
+		draw_arc(to_local_point(entry["point"]), FLARE_RADIUS * pulse, 0.0, TAU, 20, FLARE_COLOR, 2.0)
 	if session == null:
 		return
 	var hero_at := to_local_point(session.hero.global_position)
@@ -84,6 +93,10 @@ func _draw() -> void:
 		var forward := -session.rig.camera.global_basis.z
 		var tip := hero_at + Vector2(forward.x, forward.z).normalized() * 10.0
 		draw_line(hero_at, tip, Color(1, 1, 1, 0.9), 1.5)
+
+
+static func flare(point: Vector3, seconds: float) -> void:
+	flares.append({"point": point, "until": Time.get_ticks_msec() / 1000.0 + seconds})
 
 
 func _terrain_image() -> Image:

@@ -9,6 +9,7 @@ const LOCOMOTION := {
 	"walk": ["Walk", "Volley_walk", "Jog"],
 	"run": ["Run", "Volley_run", "Jog", "Walk"],
 }
+const STANCES := {"charge": {"idle": ["Charge_idle"], "walk": ["Charge_walk", "Charge_jog"], "run": ["Charge_run", "Charge_jog"]}}
 const HEAD_BONES := ["Bip01 Head", "HEAD", "Head"]
 const UPPER_BODY_BONES := ["Bip01 Spine", "SPINE", "Spine"]
 const MUZZLE_BONES := ["Bip01 Prop1", "Bip01 R Hand"]
@@ -61,7 +62,19 @@ var player := GameConfig.LOCAL_PLAYER
 var _selectors: Dictionary = {}
 var submodel := ""
 var _ring: MeshInstance3D = null
+var _stance := ""
+var _anim_clock := 0.0
+var _anim_frame := 0
+var _anim_phase := 0
+const ANIM_NEAR := 40.0
+static var shot_effects := true
+const ANIM_FAR := 150.0
+const ANIM_MID_STEP := 2
+const ANIM_FAR_STEP := 4
+var _stances_ready: Dictionary = {}
 var ring_hidden := false
+var _aura_nodes: Array[Node3D] = []
+const EFFECT_TEXTURES := "art/effects/"
 var _ring_wanted := false
 var _library := AnimationLibrary.new()
 var health := 1.0
@@ -232,6 +245,36 @@ func prepare_artillery() -> void:
 
 func has_action(anim_name: String) -> bool:
 	return _variants.has(anim_name)
+
+
+func set_stance(stance: String) -> void:
+	if stance == _stance or _blend == null:
+		return
+	_stance = stance
+	if stance != "" and not _stances_ready.has(stance):
+		_stances_ready[stance] = true
+		var lowered := {}
+		for key: String in manifest.get("anims", {}):
+			lowered[key.to_lower()] = key
+		var clips: Dictionary = STANCES.get(stance, {})
+		for state: String in clips:
+			for candidate: String in clips[state]:
+				if lowered.has(candidate.to_lower()):
+					var animation := compose(lowered[candidate.to_lower()], true)
+					if animation:
+						_library.add_animation("%s_%s" % [stance, state], animation)
+						break
+	for index in _blend.get_blend_point_count():
+		var node := _blend.get_blend_point_node(index) as AnimationNodeAnimation
+		if node == null:
+			continue
+		var key := String(node.animation).get_file()
+		for known: String in STANCES:
+			key = key.trim_prefix(known + "_")
+		if key == DEPLOYED_KEY:
+			continue
+		var wanted := "%s_%s" % [stance, key] if stance != "" else key
+		node.animation = "%s/%s" % [LIBRARY, wanted if _library.has_animation(wanted) else key]
 
 
 func set_deployed(on: bool) -> void:
@@ -497,6 +540,8 @@ func play_alive() -> void:
 
 
 func show_shot(direction: Vector3, end: Vector3, hit_unit: bool) -> void:
+	if not shot_effects:
+		return
 	var scene := get_tree().current_scene
 	var muzzle := muzzle_position(direction)
 	var aim := Basis.looking_at(direction, Vector3.UP) if absf(direction.normalized().dot(Vector3.UP)) < 0.99 else Basis.IDENTITY
@@ -550,6 +595,19 @@ func set_ring_hidden(hidden: bool) -> void:
 	ring_hidden = hidden
 	if _ring:
 		_ring.visible = _ring_wanted and not ring_hidden
+	_aura_nodes = _aura_nodes.filter(func(node: Node3D) -> bool: return is_instance_valid(node))
+	for node in _aura_nodes:
+		node.visible = not ring_hidden
+
+
+static func is_effect_model(root: Node) -> bool:
+	for mesh_instance: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.mesh.surface_get_material(surface) as BaseMaterial3D
+			var extras: Variant = material.get_meta("extras", {}) if material else {}
+			if extras is Dictionary and str(extras.get("aoe3_texture", "")).to_lower().begins_with(EFFECT_TEXTURES):
+				return true
+	return false
 
 
 func set_selected(selected: bool, color: Color) -> void:
@@ -585,7 +643,14 @@ func head_global_position() -> Vector3:
 	return owner_node.get_global_transform_interpolated() * local
 
 
-func _process(delta: float) -> void:
+func _process(frame_delta: float) -> void:
+	_anim_clock += frame_delta
+	_anim_frame += 1
+	var step := _anim_step()
+	if step > 1 and _anim_frame % step != _anim_phase % step:
+		return
+	var delta := _anim_clock
+	_anim_clock = 0.0
 	_hit_cooldown = maxf(0.0, _hit_cooldown - delta)
 	_attach_timer = maxf(0.0, _attach_timer - delta)
 	_aim_amount = move_toward(_aim_amount, _aim_target if _life == "alive" else 0.0, AIM_BLEND_SPEED * delta)
@@ -601,10 +666,21 @@ func _process(delta: float) -> void:
 	if tree:
 		tree.set("parameters/aim/blend_amount", _aim_amount)
 		tree.set("parameters/work/blend_amount", _work_amount)
+		tree.advance(delta)
 	if aim_offset:
 		_update_aim_offset()
 	_refresh_attachments()
 	_push_weapons(delta)
+
+
+func _anim_step() -> int:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return 1
+	var distance := camera.global_position.distance_to(global_position)
+	if distance < ANIM_NEAR:
+		return 1
+	return ANIM_MID_STEP if distance < ANIM_FAR else ANIM_FAR_STEP
 
 
 func _push_weapons(delta: float) -> void:
@@ -1045,6 +1121,9 @@ func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_nam
 	node.transform = offset
 	holder.add_child(node)
 	apply_team_color(node, player)
+	if is_effect_model(node):
+		_aura_nodes.append(node)
+		node.visible = not ring_hidden
 	if on_head:
 		for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
 			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
@@ -1059,6 +1138,10 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 			if material == null:
 				continue
 			var extras: Variant = material.get_meta("extras", {})
+			if extras is Dictionary and str(extras.get("aoe3_texture", "")).to_lower().begins_with(EFFECT_TEXTURES):
+				mesh_instance.set_surface_override_material(surface, _glow_material(material, color))
+				mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				continue
 			if not extras is Dictionary or extras.get("aoe3_alpha") != "player_color":
 				continue
 			if owner_player == 0 and str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain"):
@@ -1066,6 +1149,20 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 			else:
 				var see_through := bool(extras.get("aoe3_alphatest", false)) or AssetCache.alpha_tested(str(extras.get("aoe3_texture", "")))
 				mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through))
+
+
+static func _glow_material(material: BaseMaterial3D, color: Color) -> BaseMaterial3D:
+	var key := "glow:%d:%s" % [material.get_instance_id(), color.to_html()]
+	if not _team_materials.has(key):
+		var glow := StandardMaterial3D.new()
+		glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		glow.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		glow.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glow.albedo_texture = material.albedo_texture
+		glow.albedo_color = color.lightened(0.35)
+		_team_materials[key] = glow
+	return _team_materials[key]
 
 
 static func _cutout_material(material: BaseMaterial3D) -> BaseMaterial3D:
@@ -1108,6 +1205,8 @@ func _build_tree() -> void:
 		return
 	tree = AnimationTree.new()
 	tree.name = "AnimationTree"
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_anim_phase = get_instance_id() % ANIM_FAR_STEP
 	model.add_child(tree)
 	tree.add_animation_library(LIBRARY, _library)
 	_root = AnimationNodeBlendTree.new()

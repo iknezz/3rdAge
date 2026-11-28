@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+from types import SimpleNamespace
 import logging
 import os
 import posixpath
@@ -11,6 +12,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import campaigns
 import civs
 import ddt
 import effects
@@ -499,6 +501,47 @@ def map_object_protos(maps, patterns, catalog=None):
     return sorted(names)
 
 
+class LooseEntry:
+    def __init__(self, file, relative):
+        self.file = file
+        self.path = relative
+        self.key = "loose:" + relative.lower()
+        self.archive = SimpleNamespace(label="loose")
+
+    def read(self):
+        return self.file.read_bytes()
+
+
+def campaign_texture(importer, archive_set, sources):
+    def convert(name):
+        for folder in campaigns.LOAD_FOLDERS:
+            relative = folder + name + ".ddt"
+            entry = archive_set.get(relative)
+            if entry is None:
+                loose = sources.loose(relative)
+                entry = LooseEntry(loose, relative) if loose is not None else None
+            if entry is None:
+                continue
+            try:
+                return importer.texture(entry)["png"]
+            except ddt.DdtError as error:
+                log.warning("campaign image %s skipped: %s", relative, error)
+                return None
+        return None
+    return convert
+
+
+def campaign_techs(maps):
+    found = set()
+    for item in maps.values():
+        for trigger in getattr(item, "triggers", None) or []:
+            for effect in trigger.get("effects", []):
+                name = effect.get("params", {}).get(scenario.TECH_NAME_PARAM)
+                if name:
+                    found.add(str(name))
+    return sorted(found)
+
+
 def map_cliff(importer, archive_set, item, counts, cliffs):
     names = list(getattr(item, "cliff_types", None) or [])
     if not names and cliffs:
@@ -883,10 +926,11 @@ def run(args):
         ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
         font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
         effect_section = effects.import_effects(importer, archive_set, cache, [manifest for manifest, _ in planned])
-        tech_file = import_techs(importer, archive_set, cache, catalog, civ_section, card_techs + homecity.trade_techs(catalog)) if civ_section else None
+        tech_file = import_techs(importer, archive_set, cache, catalog, civ_section, card_techs + homecity.trade_techs(catalog) + campaign_techs(maps)) if civ_section else None
         homecity_file = write_json(cache, homecity.HOMECITY_FILE, homecity_section) if homecity_section else None
         nugget_file = write_json(cache, homecity.NUGGETS_FILE, nugget_section) if nugget_section else None
         trade_file = write_json(cache, homecity.TRADE_FILE, trade_section) if trade_section else None
+        campaign_file = write_json(cache, campaigns.CAMPAIGN_FILE, campaigns.read(root, map_strings, campaign_texture(importer, archive_set, catalog.sources), set(map_section))) if map_section else None
         sound_section = import_sounds(importer, catalog_sounds, [manifest for manifest, _ in planned],
                                       effect_section.get("sounds", [])) if catalog_sounds else {}
     music = import_music(root, cache) if args.music else {}
@@ -908,6 +952,7 @@ def run(args):
         "homecity": homecity_file,
         "nuggets": nugget_file,
         "traderoutes": trade_file,
+        "campaigns": campaign_file,
         "ui": ui_section,
         "fonts": font_section,
         "music": music,

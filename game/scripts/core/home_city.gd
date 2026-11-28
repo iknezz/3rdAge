@@ -15,6 +15,7 @@ const SHIPMENT_FACTORS := {"spanish": 0.73, "germans": 1.1}
 const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
 const LAST_AGE := 4
 
+var _closed: Dictionary = {}
 var data: Dictionary = {}
 var career: Dictionary = {}
 var _loaded := false
@@ -172,6 +173,7 @@ func city_name(civ: String) -> String:
 
 func reset_match() -> void:
 	_match.clear()
+	_closed.clear()
 
 
 func setup_match() -> void:
@@ -244,10 +246,19 @@ func used(player: int, card: String) -> int:
 	return int(state(player).get("used", {}).get(card, 0))
 
 
+func set_access(player: int, open: bool) -> void:
+	if open:
+		_closed.erase(player)
+	else:
+		_closed[player] = true
+
+
 func card_problem(player: int, card: String) -> String:
 	var entry := state(player)
 	if entry.is_empty():
 		return "no home city"
+	if _closed.has(player):
+		return "no contact with the Home City"
 	var info := card_entry(str(entry["civ"]), card)
 	if info.is_empty() or not deck(player).has(card):
 		return "not in your deck"

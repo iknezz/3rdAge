@@ -19,6 +19,7 @@ var _mode_before_perch := CameraRig.Mode.THIRD_PERSON
 var helm: ShipHelm = null
 const BOARD_REACH := 10.0
 const PERCH_REACH := 3.5
+const POWER_ACTIONS := ["power_1", "power_2", "power_3", "power_4", "power_5", "power_6"]
 const TOWER_CAMERA_DISTANCE := 9.0
 const ASHORE_REACH := 18.0
 const SHIP_CAMERA_DISTANCE := 16.0
@@ -37,6 +38,11 @@ func setup(hero_unit: Unit, camera_rig: CameraRig, rts_controls: RtsControls) ->
 	rts.active = false
 	hero.knocked_out.connect(_on_hero_knocked_out)
 	hero.revived.connect(_on_hero_revived)
+	rts.power_aimed.connect(func(caster: Unit, power_name: String, target: Unit, point: Vector3) -> void:
+		if is_instance_valid(caster):
+			cast_power(caster, power_name, target, point))
+	rts.gather_point_set.connect(func(building: Building, point: Vector3) -> void:
+		notice.emit(("%s: gather point cleared" if point == Vector3.INF else "%s: gather point set") % building.display_name))
 	rig.mode_changed.connect(func(mode: CameraRig.Mode) -> void:
 		if is_instance_valid(hero) and hero.visual:
 			hero.visual.set_ring_hidden(mode != CameraRig.Mode.RTS))
@@ -107,7 +113,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_rts"):
 		toggle_rts()
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("board") and not in_rts():
+		return
+	for index in POWER_ACTIONS.size():
+		if event.is_action_pressed(POWER_ACTIONS[index]) and not in_rts() and vessel == null:
+			use_power(index)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("board") and not in_rts():
 		if vessel:
 			go_ashore()
 		elif hero.perch:
@@ -156,6 +168,28 @@ func nearest_ship() -> Unit:
 				best_distance = distance
 				best = unit
 	return best
+
+
+func use_power(index: int) -> void:
+	var abilities := Powers.unit_abilities(hero)
+	if index >= abilities.size() or Powers.current == null:
+		return
+	var ability: Dictionary = abilities[index]
+	var target: Unit = squad._crosshair_enemy() if squad else null
+	if str(ability["kind"]) == Powers.CONVERT_ACTION:
+		var looked := rig.crosshair_unit
+		target = looked if is_instance_valid(looked) and looked.is_targetable() else null
+	var point := rig._crosshair_point()
+	cast_power(hero, str(ability["name"]), target, point)
+
+
+func cast_power(caster: Unit, power_name: String, target: Unit, point: Vector3) -> void:
+	var label := str(Techs.powers.get(power_name, {}).get("display_name", power_name))
+	if Net.is_client():
+		Net.request_power(caster, power_name, target, point)
+		return
+	var problem := Powers.current.cast_unit(caster, power_name, target, point)
+	notice.emit(("Can't use %s: %s" % [label, problem]) if problem != "" else label)
 
 
 func nearest_perch() -> Building:
@@ -278,6 +312,8 @@ func direct_build_point() -> Vector3:
 func _process(_delta: float) -> void:
 	if hero == null:
 		return
+	if hero.visual and hero.visual.ring_hidden == in_rts():
+		hero.visual.set_ring_hidden(not in_rts())
 	direct.attack_locked = placer.active() and not in_rts()
 	if placer.active() and not in_rts():
 		placer.update(direct_build_point(), direct.aim_yaw + PI)

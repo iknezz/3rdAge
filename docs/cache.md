@@ -126,6 +126,15 @@ Maps made with the World Generator use the same two files, in
 `textures/` next to them and an extra `starts` list. They are outside `aoe3_cache`, so rebuilding the
 cache keeps them.
 
+## Campaigns (`campaigns.json`)
+
+Written by `importer/campaigns.py`; the manifest's `campaigns` field holds the file name.
+`{"format": 1, "campaigns": [{"id", "title", "rollover", "folder", "nodes": [...]}]}`, one entry per
+`Campaign/*/*.xml` file, its nodes in the file's order: `map` (the scenario's map id), `title`, `act`,
+`cinematic`, `visible`, `converted`, `story` (the loading-screen text), `image` (the loading-screen
+painting in `textures/`, or null) and `no_home_city`. The game keeps the player's progress outside the
+cache, in `user://campaigns.cfg`.
+
 ## Effects
 
 `effects/effects.json` holds the converted AoE3 particle effects (importer/effects.py), and `manifest.json` points to it under `"effects": {"file": ..., "particles": n, "sets": n, "impacts": [...]}`.

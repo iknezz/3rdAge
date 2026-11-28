@@ -817,6 +817,15 @@ const SCENARIOS := {
 		[1.5, "stretch_closeups", "moving"],
 		[0.0, "quit", null],
 	],
+	"heroes_check": [
+		[1.0, "stretch_row", ["xpAztecWarchief", "xpIroquoisWarChief", "xpLakotaWarChief", "Explorer"]],
+		[2.0, "stretch_closeups", "idle"],
+		[0.0, "stretch_rest", null],
+		[0.3, "stretch_closeups", "rest"],
+		[0.0, "stretch_move", 30.0],
+		[1.5, "stretch_closeups", "moving"],
+		[0.0, "quit", null],
+	],
 	"edge": [
 		[1.0, "sky_weather", 0],
 		[0.0, "sky_hour", 11.0],
@@ -876,6 +885,65 @@ const SCENARIOS := {
 	],
 	"perch": [
 		[1.5, "perch_test", null],
+		[0.0, "quit", null],
+	],
+	"stress300": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[1.0, "perf_measure", "300 units standing (RTS)"],
+		[0.0, "stress_toggle", "anim"],
+		[1.0, "perf_measure", "no animation trees"],
+		[0.0, "stress_toggle", "anim"],
+		[0.0, "stress_toggle", "avoid"],
+		[1.0, "perf_measure", "no avoidance"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.0, "stress_toggle", "hide"],
+		[1.0, "perf_measure", "units hidden"],
+		[0.0, "stress_toggle", "hide"],
+		[0.0, "stress_toggle", "physics"],
+		[1.0, "perf_measure", "no unit physics"],
+		[0.0, "stress_toggle", "physics"],
+		[0.0, "stress_toggle", "process"],
+		[1.0, "perf_measure", "no unit visual process"],
+		[0.0, "stress_toggle", "process"],
+		[0.0, "stress_toggle", "aggro"],
+		[1.0, "perf_measure", "no enemy scan"],
+		[0.0, "stress_toggle", "aggro"],
+		[0.0, "stress_toggle", "ai"],
+		[1.0, "perf_measure", "no AI controller"],
+		[0.0, "stress_toggle", "ai"],
+		[0.0, "stress_fight", null],
+		[4.0, "perf_measure", "300 units fighting (RTS)"],
+		[0.0, "stress_global", "fx"],
+		[1.0, "perf_measure", "fighting, no shot effects"],
+		[0.0, "stress_global", "fx"],
+		[0.0, "stress_toggle", "anim"],
+		[1.0, "perf_measure", "fighting, no animation"],
+		[0.0, "stress_toggle", "anim"],
+		[0.0, "stress_toggle", "physics"],
+		[1.0, "perf_measure", "fighting, no unit physics"],
+		[0.0, "stress_toggle", "physics"],
+		[0.0, "stress_toggle", "avoid"],
+		[1.0, "perf_measure", "fighting, no avoidance"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.0, "shot", "stress300_rts"],
+		[0.0, "tab", null],
+		[1.5, "perf_measure", "300 units fighting (3rd person)"],
+		[0.0, "quit", null],
+	],
+	"ai_dance": [
+		[1.0, "speed", 8.0],
+		[420.0, "ai_dance_report", null],
+		[0.0, "speed", 1.0],
+		[0.0, "quit", null],
+	],
+	"hero_powers": [
+		[1.5, "hero_powers_test", null],
+		[0.0, "quit", null],
+	],
+	"gather_point": [
+		[1.5, "gather_point_test", null],
 		[0.0, "quit", null],
 	],
 	"m9_natives": [
@@ -1119,7 +1187,7 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign"]:
+	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign", "ai_dance"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -1698,6 +1766,67 @@ func _run() -> void:
 					"fog":
 						if main.fog:
 							main.fog.set_process(not main.fog.is_processing())
+			"hero_powers_test":
+				await _hero_powers_test()
+			"stress_spawn":
+				var per_side := int(step[2])
+				for side in 2:
+					var owner: int = GameConfig.LOCAL_PLAYER if side == 0 else GameConfig.ENEMY_PLAYER
+					for index in per_side:
+						var at := Vector3((index % 25 - 12) * 1.6, 0.0, (-30.0 if side == 0 else 30.0) + floori(index / 25.0) * 1.6 * (1.0 if side == 0 else -1.0) - 60.0)
+						var soldier: Unit = main.spawn("Musketeer", at, main._civ(owner), owner)
+						soldier.set_controller(AIController.new())
+						soldier.rotation.y = 0.0 if side == 0 else PI
+				print("AUTOTEST stress: %d units in the scene" % get_tree().get_nodes_in_group("units").size())
+			"stress_toggle":
+				var what := str(step[2])
+				for node in get_tree().get_nodes_in_group("units"):
+					var soldier := node as Unit
+					if soldier == null or soldier.unit_name != "Musketeer":
+						continue
+					match what:
+						"anim":
+							if soldier.visual and soldier.visual.tree:
+								soldier.visual.tree.active = not soldier.visual.tree.active
+						"avoid":
+							soldier.agent.avoidance_enabled = not soldier.agent.avoidance_enabled
+						"hide":
+							soldier.visible = not soldier.visible
+						"physics":
+							soldier.set_physics_process(not soldier.is_physics_processing())
+						"process":
+							if soldier.visual:
+								soldier.visual.set_process(not soldier.visual.is_processing())
+						"aggro":
+							soldier.aggressive = not soldier.aggressive
+						"ai":
+							if soldier.has_meta("parked_ai"):
+								soldier.controller = soldier.get_meta("parked_ai")
+								soldier.remove_meta("parked_ai")
+							else:
+								soldier.set_meta("parked_ai", soldier.controller)
+								soldier.controller = null
+			"stress_global":
+				if str(step[2]) == "fx":
+					UnitVisual.shot_effects = not UnitVisual.shot_effects
+			"stress_focus":
+				main.rig.focus_on(Vector3(0, 0, -60))
+			"stress_fight":
+				for node in get_tree().get_nodes_in_group("units"):
+					var soldier := node as Unit
+					if soldier and soldier.unit_name == "Musketeer" and soldier.controller is AIController:
+						(soldier.controller as AIController).command(Command.move_to(Vector3(soldier.global_position.x, 0.0, -60.0)))
+			"ai_dance_report":
+				var bot: EnemyAI = main.enemy_ai
+				var pits := bot.buildings().filter(func(building: Building) -> bool: return Modes.is_dance_building(building.unit_name))
+				print("AUTOTEST ai dance %s: villagers %d, pits %s, dancers %s, dance %s" % [MatchSetup.civ_selector(bot.player), bot.settlers().size(),
+					str(pits.map(func(pit: Building) -> String: return "%s %d%%" % [pit.unit_name, floori(pit.percent())])),
+					str(pits.map(func(pit: Building) -> int: return main.modes.dancers(pit))), str(pits.map(func(pit: Building) -> String: return str(pit.tactic_entry().get("name", "-"))))])
+				for line: String in bot.log_lines:
+					if line.contains("Fire") or line.contains("Dance") or line.contains("cast") or line.contains("Plaza"):
+						print("AUTOTEST ai dance log: " + line)
+			"gather_point_test":
+				await _gather_point_test()
 			"m9_natives":
 				await _m9_natives()
 			"m9_map":
@@ -1787,6 +1916,12 @@ func _run() -> void:
 					main.session.climb_down()
 					await _wait(0.6)
 					print("AUTOTEST perch %s: climbed down to %s, ground %.2f" % [spot[1], str(hero.global_position.snapped(Vector3.ONE * 0.01)), WorldMap.height(hero.global_position.x, hero.global_position.z)])
+			"stretch_rest":
+				for unit: Unit in _stretch:
+					if is_instance_valid(unit) and unit.visual and unit.visual.tree:
+						unit.visual.tree.active = false
+						for skeleton: Skeleton3D in unit.visual.find_children("*", "Skeleton3D", true, false):
+							skeleton.reset_bone_poses()
 			"stretch_closeups":
 				for unit: Unit in _stretch:
 					if not is_instance_valid(unit):
@@ -3908,8 +4043,12 @@ func _charge_watch(seconds: float) -> void:
 			var facing := (-unit.global_basis.z).dot(offset.normalized()) if offset.length() > 0.01 else 1.0
 			var ai := unit.controller as AIController
 			var order := ai.current() if ai else null
-			parts.append("%s d=%.2f face=%.2f cd=%.2f pend=%.2f busy=%.2f %s v=%.1f" % [unit.name.substr(9), offset.length(), facing,
-				unit.combat.melee_cooldown, unit.combat._pending, unit.combat.busy, Command.Kind.keys()[order.kind] if order else "-", unit.horizontal_speed()])
+			var clips: Array[String] = []
+			if unit.visual and unit.visual._blend:
+				for point in unit.visual._blend.get_blend_point_count():
+					clips.append(String((unit.visual._blend.get_blend_point_node(point) as AnimationNodeAnimation).animation).get_file())
+			parts.append("%s d=%.2f face=%.2f cd=%.2f pend=%.2f busy=%.2f %s v=%.1f clips=%s" % [unit.name.substr(9), offset.length(), facing,
+				unit.combat.melee_cooldown, unit.combat._pending, unit.combat.busy, Command.Kind.keys()[order.kind] if order else "-", unit.horizontal_speed(), ",".join(clips)])
 		print("AUTOTEST t=%.1f enemy hp=%.0f %s | %s" % [elapsed, enemy.hp, Unit.Life.keys()[enemy.life], " | ".join(parts)])
 		await get_tree().create_timer(0.25).timeout
 		elapsed += 0.25
@@ -4468,3 +4607,72 @@ func _m9_soldier_boost(player: int) -> Dictionary:
 		if unit and unit.player == player and unit.unit_types.has("LogicalTypeLandMilitary") and not unit.boost.is_empty():
 			return unit.boost
 	return {}
+
+
+func _gather_point_test() -> void:
+	var player: int = GameConfig.LOCAL_PLAYER
+	var tc: Building = main.town_center
+	var berries := _nearest_site("Food", tc.global_position)
+	tc.set_option(Building.GATHER_POINT_OPTION, Building.gather_point_text(berries.global_position, true))
+	print("AUTOTEST gather point on %s: resolved %s" % [berries.unit_name, tc.gather_site.name if tc.gather_site else "nothing"])
+	var before := get_tree().get_nodes_in_group("units").size()
+	main._on_trained(tc, Economy.villager_for(player))
+	var villager := get_tree().get_nodes_in_group("units")[before] as Unit if get_tree().get_nodes_in_group("units").size() > before else null
+	await _wait(8.0)
+	var food_order := (villager.controller as AIController).queue[0] if villager and not (villager.controller as AIController).queue.is_empty() else null
+	print("AUTOTEST gather point villager: order %s, target %s, %.1f m from the bush, working %s" % [str(food_order.kind) if food_order else "-",
+		food_order.target.name if food_order and food_order.target else "-", villager.global_position.distance_to(berries.global_position) if villager else -1.0,
+		villager.visual.is_working() if villager and villager.visual else false])
+	var spot := tc.global_position + Vector3(18, 0, 18)
+	tc.set_option(Building.GATHER_POINT_OPTION, Building.gather_point_text(spot, false))
+	before = get_tree().get_nodes_in_group("units").size()
+	main._on_trained(tc, "Musketeer")
+	var soldier := get_tree().get_nodes_in_group("units")[before] as Unit if get_tree().get_nodes_in_group("units").size() > before else null
+	await _wait(8.0)
+	print("AUTOTEST gather point soldier: %.1f m from the point" % (Vector2(soldier.global_position.x - spot.x, soldier.global_position.z - spot.z).length() if soldier else -1.0))
+	tc.set_option(Building.GATHER_POINT_OPTION, "")
+	print("AUTOTEST gather point cleared: %s" % (tc.gather_spot == Vector3.INF))
+
+
+func _hero_powers_test() -> void:
+	var hero: Unit = main.hero
+	var abilities := Powers.unit_abilities(hero)
+	print("AUTOTEST hero powers %s: %s" % [hero.unit_name, str(abilities.map(func(a: Dictionary) -> String: return "%s(%s, %ds)" % [a["name"], a["kind"], int(a["rof"])]))])
+	var front := hero.global_position - hero.global_basis.z * 9.0
+	var bear: Unit = main.spawn("BlackBear", front, {}, GameConfig.GUARDIAN_PLAYER)
+	bear.set_controller(AIController.new())
+	var soldier: Unit = main.spawn("Musketeer", front + Vector3(3, 0, 0), main._civ(GameConfig.ENEMY_PLAYER), GameConfig.ENEMY_PLAYER)
+	soldier.set_controller(AIController.new())
+	await _wait(0.5)
+	for ability: Dictionary in abilities:
+		var power_name := str(ability["name"])
+		var target: Unit = bear if str(ability["power"].get("abstractattacktargettype", "")) == "Guardian" else soldier
+		var before: float = target.hp if is_instance_valid(target) else -1.0
+		if main.powers._action_range(hero, str(ability["power"].get("unitaction", ""))) <= 0.0 and str(ability["kind"]) == "attack":
+			_place(hero, target.global_position + Vector3(1.5, 0.2, 1.5))
+			await _wait(0.3)
+		hero.hp = hero.max_hp * 0.5
+		var hero_before: float = hero.hp
+		var problem: String = main.powers.cast_unit(hero, power_name, target, target.global_position if is_instance_valid(target) else front)
+		await _wait(2.0)
+		print("AUTOTEST hero power %s on %s: '%s', target hp %.0f -> %s, hero hp %.0f -> %.0f, revealers %d, cooldown %.0f s, again '%s'" % [power_name,
+			target.unit_name if is_instance_valid(target) else "-", problem, before, ("%.0f" % target.hp) if is_instance_valid(target) else "gone", hero_before, hero.hp,
+			main.powers.revealed_by(hero.player).size(), main.powers.cooldown_left(hero, power_name), main.powers.cast_unit(hero, power_name, target if is_instance_valid(target) else null, front)])
+		if not is_instance_valid(bear) or bear.life != Unit.Life.ALIVE:
+			bear = main.spawn("BlackBear", front, {}, GameConfig.GUARDIAN_PLAYER)
+			bear.set_controller(AIController.new())
+		if not is_instance_valid(soldier) or soldier.life != Unit.Life.ALIVE:
+			soldier = main.spawn("Musketeer", front + Vector3(3, 0, 0), main._civ(GameConfig.ENEMY_PLAYER), GameConfig.ENEMY_PLAYER)
+			soldier.set_controller(AIController.new())
+		await _wait(0.3)
+	await _shot("hero_powers_hud")
+	hero._rebuild_visual()
+	await _wait(0.5)
+	var ring: Node3D = hero.visual.get_node_or_null("SelectionRing") as Node3D
+	print("AUTOTEST hero ring after rebuild: hidden %s, drawn %s, view %s" % [hero.visual.ring_hidden, ring.visible if ring else false, CameraRig.Mode.keys()[main.rig.mode]])
+	await _shot("hero_ring_after_rebuild")
+	main.session.toggle_rts()
+	await _wait(1.2)
+	main.rig.focus_on(hero.global_position)
+	await _wait(0.5)
+	await _shot("hero_ring_rts")

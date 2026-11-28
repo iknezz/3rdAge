@@ -2,6 +2,7 @@ class_name Treasures
 extends Node
 
 signal collected(player: int, text: String)
+var taken: Dictionary = {}
 
 const CHECK_INTERVAL := 0.4
 const COLLECT_RANGE := 2.6
@@ -219,6 +220,7 @@ func collect(index: int, finder: Unit) -> void:
 	_remove(index)
 	Net.world_event("treasure", [index])
 	Sfx.play_at("FindNugget", at)
+	taken[player] = int(taken.get(player, 0)) + 1
 	collected.emit(player, _text(nugget))
 
 

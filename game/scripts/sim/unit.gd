@@ -82,6 +82,20 @@ var _hp_boost := 1.0
 const HP_BOOST_STEP := 0.0005
 const SIEGE_DAMAGE := "siege"
 const DANCE_RATE := 1.0
+const CHARGE_STANCE := "charge"
+const REST_SPEED := 0.05
+const REPATH_MIN := 1.0
+const REPATH_SHARE := 0.25
+const REST_DELAY := 0.5
+const REST_CHECK := 0.5
+var _rest_time := 0.0
+var _rest_check := 0.0
+var stunned_left := 0.0
+var _last_intent: UnitIntent = null
+var _intent_wait := 0.0
+var _intent_delta := 0.0
+const AI_INTENT_INTERVAL := 1.0 / 30.0
+const FLASH_COLOR := Color(1.0, 0.95, 0.3)
 var walk_speed := FALLBACK_SPEED * GameConfig.AOE3_UNIT_SCALE
 var run_speed := FALLBACK_SPEED * GameConfig.AOE3_UNIT_SCALE
 var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
@@ -263,9 +277,11 @@ func _rebuild_visual() -> void:
 	if life == Life.DEAD:
 		return
 	var old := visual
+	var ring_was_hidden := old.ring_hidden if old else false
 	remove_child(old)
 	old.queue_free()
 	visual = UnitVisual.new()
+	visual.ring_hidden = ring_was_hidden
 	add_child(visual)
 	if not visual.build(unit_name, selectors, player):
 		visual.queue_free()
@@ -349,8 +365,46 @@ func set_boost(values: Dictionary) -> void:
 			hp = max_hp * share
 
 
+func _intent(delta: float) -> UnitIntent:
+	if controller == null:
+		return UnitIntent.new()
+	if not controller is AIController:
+		return controller.intent(delta)
+	_intent_wait -= delta
+	_intent_delta += delta
+	if _last_intent == null or _intent_wait <= 0.0:
+		_intent_wait += AI_INTENT_INTERVAL if _last_intent != null else randf() * AI_INTENT_INTERVAL
+		_last_intent = controller.intent(_intent_delta)
+		_intent_delta = 0.0
+		return _last_intent
+	var reused := UnitIntent.new()
+	reused.move = _last_intent.move
+	reused.steer = _last_intent.steer
+	reused.run = _last_intent.run
+	reused.face = _last_intent.face
+	reused.slow = _last_intent.slow
+	reused.turn_fast = _last_intent.turn_fast
+	reused.work_target = _last_intent.work_target if is_instance_valid(_last_intent.work_target) else null
+	reused.work_anim = _last_intent.work_anim
+	return reused
+
+
 func since_hurt() -> float:
 	return _since_hurt
+
+
+func flash(seconds: float) -> void:
+	if visual == null:
+		return
+	visual.set_selected(true, FLASH_COLOR)
+	get_tree().create_timer(seconds).timeout.connect(func() -> void:
+		if is_instance_valid(self) and visual:
+			set_selected(selected))
+
+
+func stun(seconds: float) -> void:
+	stunned_left = maxf(stunned_left, seconds)
+	combat.cancel()
 
 
 func take_damage(amount: float, damage_type: String, source: Node) -> void:
@@ -421,7 +475,8 @@ func steer_towards(point: Vector3) -> Vector3:
 	if naval:
 		return WaterGrid.current.direction(global_position, point, get_instance_id()) if WaterGrid.current else Vector3.ZERO
 	var flat := Vector3(point.x, global_position.y, point.z)
-	if agent.target_position.distance_squared_to(flat) > 0.01:
+	var shift := agent.target_position.distance_to(flat)
+	if shift > maxf(REPATH_MIN, global_position.distance_to(flat) * REPATH_SHARE) or (shift > 0.1 and agent.is_navigation_finished()):
 		agent.target_position = flat
 	var direction := agent.get_next_path_position() - global_position
 	direction.y = 0.0
@@ -581,6 +636,12 @@ func _physics_process(delta: float) -> void:
 		_puppet_process(delta)
 		return
 	combat.tick(delta)
+	if stunned_left > 0.0 and life == Life.ALIVE:
+		stunned_left -= delta
+		velocity = Vector3.ZERO
+		if visual:
+			visual.set_locomotion_speed(0.0)
+		return
 	match life:
 		Life.DEAD:
 			life_timer -= delta
@@ -610,7 +671,7 @@ func _physics_process(delta: float) -> void:
 			_settle(delta)
 			return
 	_regenerate(delta)
-	var intent := controller.intent(delta) if controller else UnitIntent.new()
+	var intent := _intent(delta)
 	if naval:
 		if intent.attack == UnitIntent.AttackKind.RANGED and combat.naval_choice:
 			combat.start(combat.naval_choice, intent.aim_point, intent.target, 0.0, intent.target_building)
@@ -651,10 +712,17 @@ func _physics_process(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
-	move_and_slide()
-	var below := _unit_below()
-	if below:
-		_step_off(below)
+	var still := not wants_to_move and horizontal.length() < REST_SPEED and is_on_floor() and not (controller is DirectController)
+	_rest_time = _rest_time + delta if still else 0.0
+	_rest_check -= delta
+	if _rest_time < REST_DELAY or _rest_check <= 0.0:
+		_rest_check = REST_CHECK
+		move_and_slide()
+		var below := _unit_below()
+		if below:
+			_step_off(below)
+	else:
+		velocity = Vector3.ZERO
 	var face := intent.face
 	if face == Vector3.ZERO and horizontal.length() > FACE_MIN_SPEED and intent.move.length() > 0.1:
 		face = horizontal
@@ -665,6 +733,8 @@ func _physics_process(delta: float) -> void:
 	if visual:
 		visual.set_locomotion_speed(horizontal_speed())
 		visual.set_work(intent.work_anim if intent.work_target else "")
+		var order: Command = (controller as AIController).current() if controller is AIController else null
+		visual.set_stance(CHARGE_STANCE if order and order.kind == Command.Kind.CHARGE else "")
 	if intent.work_target and is_instance_valid(intent.work_target):
 		_do_work(intent.work_target, delta)
 

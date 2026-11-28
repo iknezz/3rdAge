@@ -16,6 +16,7 @@ const PLAYER_MODIFIERS := ["bounty"]
 const ALL_UNITS := "Unit"
 const ALL_BUILDINGS := "Building"
 const POWER_BOOSTS := {"maximumvelocity": "speed", "hitpoints": "hp", "damage": "damage"}
+const FIRE_STEPS := [1, 9, 17]
 
 static var current: Modes = null
 static var _tactics: Dictionary = {}
@@ -177,6 +178,9 @@ func _tick() -> void:
 		var building := node as Building
 		if building == null or building.dying or building.puppet or not building.is_complete():
 			continue
+		if building.visual and building.field_site and building.field_site.kind == DANCE:
+			var count := dancers(building)
+			building.visual.set_dance_level(FIRE_STEPS.filter(func(step: int) -> bool: return count >= step).size())
 		var tactic := building.tactic_entry()
 		if tactic.is_empty():
 			continue

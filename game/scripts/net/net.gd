@@ -224,6 +224,10 @@ func request_option(building: Building, key: String, value: String) -> void:
 	_option.rpc_id(1, id_of(building), key, value)
 
 
+func request_power(caster: Unit, power_name: String, target: Unit, point: Vector3) -> void:
+	_power.rpc_id(1, id_of(caster), power_name, id_of(target) if target else -1, point)
+
+
 func request_train(building: Building, unit_name: String) -> void:
 	_train.rpc_id(1, id_of(building), unit_name)
 
@@ -631,6 +635,17 @@ func _place(building_name: String, point: Vector3, yaw: float, builder_ids: Arra
 		var unit := node_of(id) as Unit
 		if unit and unit.player == player and (unit.can_build() or unit.build_rate_for(building) > 0.0) and unit.controller is AIController:
 			(unit.controller as AIController).command(Command.build(building), append)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _power(id: int, power_name: String, target_id: int, point: Vector3) -> void:
+	var caster := node_of(id) as Unit
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if not is_host() or caster == null or not is_instance_valid(caster) or caster.player != player or Powers.current == null:
+		return
+	var problem := Powers.current.cast_unit(caster, power_name, node_of(target_id) as Unit if target_id >= 0 else null, point)
+	if problem != "":
+		notify(player, "Can't use %s: %s" % [str(Techs.powers.get(power_name, {}).get("display_name", power_name)), problem])
 
 
 @rpc("any_peer", "call_remote", "reliable")

@@ -30,6 +30,23 @@ var _info: Label
 var _crosshair: Label
 var _weapon: Label
 var _squad: Label
+var _squad_row: HBoxContainer = null
+var _squad_slots: Array[Dictionary] = []
+var _squad_wait := 0.0
+const SQUAD_PORTRAITS := 10
+const SQUAD_PORTRAIT_SIZE := Vector2(26, 26)
+const SQUAD_REFRESH := 0.25
+const SQUAD_BAR_HEIGHT := 3.0
+const SQUAD_HURT := Color(0.85, 0.2, 0.1)
+const SQUAD_WELL := Color(0.25, 0.75, 0.2)
+const POWER_SLOTS := 6
+const POWER_ICON_SIZE := Vector2(30, 30)
+const POWER_COOLING := Color(0.45, 0.45, 0.5)
+var _power_row: HBoxContainer = null
+var _fade_rect: ColorRect = null
+var _fade_tween: Tween = null
+const FADE_HOLD_LIMIT := 6.0
+var _power_slots: Array[Dictionary] = []
 var _radial: RadialMenu
 var _resources: HBoxContainer
 var _resource_values: Dictionary = {}
@@ -498,6 +515,119 @@ func _build_hero_card() -> void:
 	_squad.add_theme_font_size_override("font_size", 12)
 	_squad.add_theme_color_override("font_color", UiArt.GOLD_DIM)
 	column.add_child(_squad)
+	_squad_row = HBoxContainer.new()
+	_squad_row.add_theme_constant_override("separation", 3)
+	_squad_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_squad_row)
+	for index in SQUAD_PORTRAITS:
+		var slot := VBoxContainer.new()
+		slot.add_theme_constant_override("separation", 1)
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var picture := TextureRect.new()
+		picture.custom_minimum_size = SQUAD_PORTRAIT_SIZE
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(picture)
+		var bar := ColorRect.new()
+		bar.custom_minimum_size = Vector2(SQUAD_PORTRAIT_SIZE.x, SQUAD_BAR_HEIGHT)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(bar)
+		slot.visible = false
+		_squad_row.add_child(slot)
+		_squad_slots.append({"slot": slot, "picture": picture, "bar": bar})
+	_power_row = HBoxContainer.new()
+	_power_row.add_theme_constant_override("separation", 4)
+	_power_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_power_row)
+	for index in POWER_SLOTS:
+		var holder := Control.new()
+		holder.custom_minimum_size = POWER_ICON_SIZE
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var icon := TextureRect.new()
+		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(icon)
+		var key := Label.new()
+		key.add_theme_font_size_override("font_size", 10)
+		key.add_theme_color_override("font_color", UiArt.GOLD)
+		key.add_theme_color_override("font_outline_color", Color.BLACK)
+		key.add_theme_constant_override("outline_size", 3)
+		key.position = Vector2(1, -2)
+		holder.add_child(key)
+		var timer := Label.new()
+		timer.add_theme_font_size_override("font_size", 12)
+		timer.add_theme_color_override("font_outline_color", Color.BLACK)
+		timer.add_theme_constant_override("outline_size", 3)
+		timer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		timer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		holder.add_child(timer)
+		holder.visible = false
+		_power_row.add_child(holder)
+		_power_slots.append({"holder": holder, "icon": icon, "key": key, "timer": timer})
+
+
+func fade(color: Color, seconds: float, delay: float, to_color: bool) -> void:
+	if _fade_rect == null:
+		_fade_rect = ColorRect.new()
+		_fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_fade_rect)
+	if _fade_tween:
+		_fade_tween.kill()
+	var start := _fade_rect.color.a if _fade_rect.visible else (0.0 if to_color else 1.0)
+	_fade_rect.color = Color(color.r, color.g, color.b, start)
+	_fade_rect.visible = true
+	_fade_tween = create_tween()
+	_fade_tween.tween_interval(maxf(delay, 0.0))
+	_fade_tween.tween_property(_fade_rect, "color:a", 1.0 if to_color else 0.0, maxf(seconds, 0.05))
+	if to_color:
+		_fade_tween.tween_interval(FADE_HOLD_LIMIT)
+		_fade_tween.tween_property(_fade_rect, "color:a", 0.0, maxf(seconds, 0.05))
+	_fade_tween.tween_callback(func() -> void: _fade_rect.visible = _fade_rect.color.a > 0.01)
+
+
+func _update_power_row(rts: bool) -> void:
+	var abilities: Array = [] if rts or Powers.current == null else Powers.unit_abilities(session.hero)
+	_power_row.visible = not abilities.is_empty()
+	for index in _power_slots.size():
+		var entry: Dictionary = _power_slots[index]
+		var shown := index < abilities.size()
+		(entry["holder"] as Control).visible = shown
+		if not shown:
+			continue
+		var ability: Dictionary = abilities[index]
+		var path: Variant = ability["power"].get("icon")
+		var icon := entry["icon"] as TextureRect
+		icon.texture = AssetCache.texture(path) if path is String and path != "" else null
+		var left := Powers.current.cooldown_left(session.hero, str(ability["name"]))
+		icon.modulate = Color.WHITE if left <= 0.0 else POWER_COOLING
+		(entry["key"] as Label).text = _key(PlayerSession.POWER_ACTIONS[index])
+		(entry["timer"] as Label).text = str(ceili(left)) if left > 0.0 else ""
+		(entry["holder"] as Control).tooltip_text = "%s (%s)\n%s" % [str(ability["power"].get("display_name", "")), _key(PlayerSession.POWER_ACTIONS[index]), str(ability["power"].get("rollover", ""))]
+
+
+func _update_squad_portraits(rts: bool) -> void:
+	var units: Array[Unit] = []
+	if not rts:
+		units = session.squad.members()
+	_squad_row.visible = not units.is_empty()
+	for index in _squad_slots.size():
+		var entry: Dictionary = _squad_slots[index]
+		var shown := index < units.size() and is_instance_valid(units[index])
+		(entry["slot"] as Control).visible = shown
+		if not shown:
+			continue
+		var unit := units[index]
+		var path := str(AssetCache.unit(unit.unit_name).get("ui", {}).get("icon", ""))
+		(entry["picture"] as TextureRect).texture = AssetCache.texture(path) if path != "" else null
+		var share := clampf(unit.hp / maxf(unit.max_hp, 1.0), 0.0, 1.0)
+		var bar := entry["bar"] as ColorRect
+		bar.custom_minimum_size.x = SQUAD_PORTRAIT_SIZE.x * share
+		bar.color = SQUAD_HURT.lerp(SQUAD_WELL, share)
 
 
 func _update_torch_hint(rts: bool) -> void:
@@ -595,6 +725,11 @@ func _process(delta: float) -> void:
 	_crosshair.add_theme_color_override("font_color", HIT_COLOR if _hit_timer > 0.0 else Color.WHITE)
 	_weapon.text = _weapon_text()
 	_squad.text = session.squad.status_text() if not rts else ""
+	_squad_wait -= delta
+	if _squad_wait <= 0.0 and _squad_row:
+		_squad_wait = SQUAD_REFRESH
+		_update_squad_portraits(rts)
+		_update_power_row(rts)
 	_update_hero_card(rts)
 	_radial.visible = session.squad.menu_open and not rts
 	_update_economy_panels(rts)

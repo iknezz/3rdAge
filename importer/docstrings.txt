@@ -1461,3 +1461,23 @@ techs.py abilities / powers
     effects and other fields (radius, rate, hitpointstoheal...). Both are exported whole.
 TECHS_FORMAT 2
     techs.json gains natives, wonders, commands, abilities and powers, and armies per civ.
+
+After M9
+scenario.py _tech_names / _name_techs
+    Scenarios carry their own tech name table (a "TM" chunk: u32 0, a count, then length-prefixed names;
+    a second TM table holds protos, so the one containing "Colonialize" is taken). Set Tech Status names
+    its tech by an index into that table (TechID); positions in the current techtreey.xml do not match
+    older scenarios. _name_techs writes the resolved name into the effect's "Tech" parameter (all 731 Set
+    Tech Status effects of the 145 scenarios resolve).
+main.py campaign_techs(maps)
+    The techs named by campaign triggers are added to the tech export roots, so they exist in techs.json.
+campaigns.py read(root, strings, texture, known_maps)
+    Reads Campaign/*/*.xml (the campaign files, not the homecity*.xml decks): title and rollover by string
+    id, then each CampaignNode in order: the scenario (map id = the file name), title, act, Cinematic and
+    Visible flags, whether the scenario was converted, the loading-screen story text (LoadTextID) and
+    painting (LoadImage, looked up in art/ui/load_screen/ and art/ui/singleplayer/), and NoHCAccess.
+    Written to campaigns.json (manifest key "campaigns"): 5 campaigns (two tutorials, Blood Ice and
+    Steel, Fire and Shadow, The Asian Dynasties).
+main.py LooseEntry / campaign_texture
+    The campaign paintings are loose files in the install's art/ui/singleplayer/ folder, not in a BAR;
+    LooseEntry gives a loose file the key, path, read() and archive label Importer.texture expects.

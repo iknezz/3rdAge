@@ -629,6 +629,25 @@ func _update_grid() -> void:
 					session.notice.emit("Can't build %s: %s" % [_display(unit_name), problem])
 				else:
 					session.placer.begin(unit_name)})
+	if building == null and Powers.current:
+		var caster: Unit = null
+		for unit: Unit in session.rts.selected:
+			if is_instance_valid(unit) and unit.player == player and not Powers.unit_abilities(unit).is_empty():
+				caster = unit
+				break
+		if caster:
+			for ability: Dictionary in Powers.unit_abilities(caster):
+				var power_name := str(ability["name"])
+				entries.append({"unit_power": power_name, "caster": caster, "ability": ability, "label": str(ability["power"].get("display_name", power_name)), "action": func() -> void:
+					var left := Powers.current.cooldown_left(caster, power_name)
+					var title := str(ability["power"].get("display_name", power_name))
+					if left > 0.0:
+						session.notice.emit("%s is ready in %d s" % [title, ceili(left)])
+					elif Powers.needs_target(ability) or (str(ability["kind"]) == Powers.REVEAL and str(ability["power"].get("alwaysaddtoplayer", "")) != "1"):
+						session.rts.pending_power = {"caster": caster, "power": power_name}
+						session.notice.emit("%s: click a target" % title)
+					else:
+						session.cast_power(caster, power_name, null, caster.global_position)})
 	var owner_id := building.get_instance_id() if building else 0
 	if owner_id != _page_owner:
 		_page_owner = owner_id
@@ -676,6 +695,13 @@ func _update_grid() -> void:
 					cell.tooltip_text += "\nDancers: %d" % Modes.current.dancers(building)
 				if str(entry.get("locked", "")) != "":
 					cell.tooltip_text += "\n" + str(entry["locked"]).capitalize()
+			elif entry.has("unit_power"):
+				var unit_power: Dictionary = entry["ability"]["power"]
+				var unit_icon_path: Variant = unit_power.get("icon")
+				var unit_icon: Texture2D = AssetCache.texture(unit_icon_path) if unit_icon_path is String and unit_icon_path != "" else null
+				cell.texture_normal = unit_icon if unit_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if unit_icon else str(entry["label"]).left(8)
+				cell.tooltip_text = "%s\n%s\nRecharges in %d s" % [str(entry["label"]), str(unit_power.get("rollover", "")), roundi(float(entry["ability"]["rof"]))]
 			elif entry.has("power"):
 				var power_data: Dictionary = entry["ability"]["power"]
 				var power_icon_path: Variant = power_data.get("icon")
@@ -731,6 +757,12 @@ func _update_grid() -> void:
 			_cell_labels[index].text = "%d %%" % floori(aging * 100.0)
 			bar.visible = true
 			_set_bar(bar, aging)
+		elif entry.has("unit_power") and Powers.current:
+			var recharged := Powers.current.cooldown_fraction(entry["caster"], entry["ability"])
+			_cells[index].modulate = Color.WHITE if recharged >= 1.0 else Color(0.5, 0.5, 0.55)
+			if recharged < 1.0:
+				bar.visible = true
+				_set_bar(bar, recharged)
 		elif entry.has("power") and Powers.current:
 			var charged := Powers.current.cooldown_fraction(building, entry["ability"])
 			_cells[index].modulate = Color.WHITE if charged >= 1.0 else Color(0.5, 0.5, 0.55)

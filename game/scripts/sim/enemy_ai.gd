@@ -42,6 +42,18 @@ const RETREAT_HEALTH := 0.35
 const RETREAT_LOSSES := 0.6
 const SCOUT_ARRIVE := 12.0
 const SIGHT_FACTOR := 1.0
+const DANCE_SETTLERS := 8
+const DANCE_SHARE := 0.2
+const DANCE_WOOD := 150.0
+const DEFENCE_DANCES := ["WarDance", "AlarmDance", "CityDance", "GarlandWarDance", "WarDanceSong", "MorningWarsDance"]
+const ATTACK_DANCES := ["WarDance", "FireDance"]
+const HEAL_DANCES := ["HealingDance"]
+const CROWDED_DANCES := ["EarthMotherDance"]
+const CALM_DANCES := ["FertilityDance", "GiftDance"]
+const HURT_SHARE := 0.6
+const CROWDED_MARGIN := 3
+const MODE_INTERVAL := 4.0
+var _mode_timer := 0.0
 
 var player := GameConfig.ENEMY_PLAYER
 var world: Node3D = null
@@ -102,6 +114,7 @@ func _physics_process(delta: float) -> void:
 	_ship()
 	_use_wagons(home)
 	navy.tick(home, THINK_INTERVAL)
+	_use_modes(settlers, army, home)
 	_look()
 	_scout_ahead(home, army)
 	_command_army(army, home)
@@ -278,6 +291,8 @@ func _construct(workers: Array, home: Building) -> void:
 		wanted = "Market"
 	elif barracks_allowed and barracks == 1 and workers.size() >= SECOND_BARRACKS_SETTLERS and Economy.amount(player, "Wood") >= SECOND_BARRACKS_WOOD:
 		wanted = infantry
+	elif _dance_building_wanted(workers) != "":
+		wanted = _dance_building_wanted(workers)
 	elif _place_trading_post(home, workers):
 		return
 	elif barracks >= 1 and buildings("Stable").is_empty() and Economy.age_problem(player, "Stable") == "" and Economy.buildings_for(player).has("Stable") \
@@ -612,6 +627,85 @@ func _command_army(soldiers: Array, home: Building) -> void:
 			ai.command(Command.move_to(rally + Vector3(_random.randf_range(-3.0, 3.0), 0.0, _random.randf_range(-3.0, 3.0))))
 	if attacking and soldiers.all(func(unit: Unit) -> bool: return unit.global_position.distance_to(home.global_position) < CHASE_LIMIT):
 		attacking = false
+
+
+func _dance_building_wanted(workers: Array) -> String:
+	if workers.size() < DANCE_SETTLERS or Economy.amount(player, "Wood") < DANCE_WOOD:
+		return ""
+	for name: String in Economy.buildings_for(player):
+		if Modes.is_dance_building(name) and buildings(name).is_empty() and Economy.age_problem(player, name) == "":
+			return name
+	return ""
+
+
+func _use_modes(workers: Array, soldiers: Array, home: Building) -> void:
+	_mode_timer -= THINK_INTERVAL
+	if _mode_timer > 0.0:
+		return
+	_mode_timer = MODE_INTERVAL
+	var intruders := _intruders(home)
+	var hurt := _army_health(soldiers) < HURT_SHARE
+	for building: Building in buildings():
+		if not building.is_complete():
+			continue
+		if Modes.is_dance_building(building.unit_name) and building.field_site:
+			_staff_dance(building, workers)
+			var wanted: Array = CALM_DANCES
+			if not intruders.is_empty():
+				wanted = DEFENCE_DANCES
+			elif hurt:
+				wanted = HEAL_DANCES + CALM_DANCES
+			elif Economy.population_cap(player) - Economy.population(player) <= CROWDED_MARGIN:
+				wanted = CROWDED_DANCES + CALM_DANCES
+			elif attacking:
+				wanted = ATTACK_DANCES + CALM_DANCES
+			_pick_mode(building, wanted)
+		if Powers.current:
+			for ability: Dictionary in Powers.abilities_of(building.unit_name):
+				if Powers.current.cooldown_left(building, str(ability["name"])) > 0.0:
+					continue
+				var kind := str(ability["power"].get("type", ""))
+				var fitting := (kind == "CeaseFire" and intruders.size() > soldiers.size()) or (kind == "GoodFortune" and hurt and not soldiers.is_empty()) \
+						or (kind == "AttackBlessing" and attacking) or (kind == "Informers" and (attacking or not intruders.is_empty()))
+				if fitting and Powers.current.cast(building, str(ability["name"])) == "":
+					note("cast %s from the %s" % [str(ability["power"].get("display_name", ability["name"])), building.display_name])
+
+
+func _staff_dance(pit: Building, workers: Array) -> void:
+	var dancing := workers.filter(func(unit: Unit) -> bool:
+		var order := (unit.controller as AIController).current()
+		return order != null and order.kind == Command.Kind.GATHER and order.target == pit.field_site)
+	var limit := mini(int(Techs._number(AssetCache.unit(pit.unit_name).get("proto", {}).get("gathererlimit", 25))), pit.field_site.slots.size())
+	var wanted := mini(floori(workers.size() * DANCE_SHARE), limit)
+	if dancing.size() < wanted:
+		var others := workers.filter(func(unit: Unit) -> bool: return not dancing.has(unit))
+		others.sort_custom(func(a: Unit, b: Unit) -> bool:
+			return a.global_position.distance_to(pit.global_position) < b.global_position.distance_to(pit.global_position))
+		for unit: Unit in others.slice(0, wanted - dancing.size()):
+			(unit.controller as AIController).command(Command.gather(pit.field_site))
+	elif dancing.size() > wanted:
+		for unit: Unit in dancing.slice(0, dancing.size() - wanted):
+			(unit.controller as AIController).command(Command.move_to(unit.global_position))
+
+
+func _pick_mode(building: Building, wanted: Array) -> void:
+	var current := str(building.tactic_entry().get("name", ""))
+	for name: String in wanted:
+		for tactic: Dictionary in Modes.choosable(building.unit_name):
+			if str(tactic["name"]) == name and Modes.lock_reason(player, tactic) == "":
+				if name != current:
+					building.set_option(Building.TACTIC_OPTION, name)
+					note("%s: %s" % [building.display_name, Modes.label(name)])
+				return
+
+
+func _army_health(soldiers: Array) -> float:
+	var total := 0.0
+	var top := 0.0
+	for unit: Unit in soldiers:
+		total += unit.hp
+		top += unit.max_hp
+	return total / top if top > 0.0 else 1.0
 
 
 func _intruders(home: Building) -> Array:

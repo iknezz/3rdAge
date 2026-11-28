@@ -159,7 +159,9 @@ func _seek_patient(order: Command) -> void:
 func _nearest_patient() -> Unit:
 	var best: Unit = null
 	var best_distance := maxf(unit.line_of_sight, unit.heal_range)
-	for node in unit.get_tree().get_nodes_in_group("units"):
+	for node: Variant in UnitGrid.near(unit.get_tree(), unit.global_position, best_distance):
+		if not is_instance_valid(node):
+			continue
 		var other := node as Unit
 		if other == null or not unit.heals(other):
 			continue
@@ -454,7 +456,9 @@ func _facing(offset: Vector3) -> bool:
 func _nearest_enemy() -> Unit:
 	var best: Unit = null
 	var best_distance := unit.line_of_sight
-	for node in unit.get_tree().get_nodes_in_group("units"):
+	for node: Variant in UnitGrid.near(unit.get_tree(), unit.global_position, best_distance):
+		if not is_instance_valid(node):
+			continue
 		var other := node as Unit
 		if other == null or not GameConfig.is_enemy(unit.player, other.player) or not other.is_targetable():
 			continue

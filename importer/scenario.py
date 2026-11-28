@@ -17,6 +17,9 @@ ROUTE_NAME_LIMIT = 40
 ROUTE_MARGIN = 16.0
 ROUTE_NAME = re.compile(r"[a-z][a-z0-9_]*")
 DEFAULT_ROUTE = "dirt"
+TECH_TABLE_MARK = b"Colonialize\x00"
+TECH_ID_PARAM = "TechID"
+TECH_NAME_PARAM = "Tech"
 
 
 class ScenarioError(Exception):
@@ -182,6 +185,36 @@ def _protos(data):
     raise ScenarioError("no proto table")
 
 
+def _tech_names(data):
+    for match in re.finditer(rb"TM.{4}\x00\x00\x00\x00(.{4})", data, re.S):
+        count = _u32(match.group(1), 0)
+        if not 50 < count < 10000:
+            continue
+        offset = match.end()
+        names = []
+        try:
+            for _ in range(count):
+                length = _u32(data, offset)
+                if not 0 < length < 128:
+                    raise ScenarioError("bad tech name")
+                names.append(data[offset + 4:offset + 3 + length].decode("ascii"))
+                offset += 4 + length
+        except (ScenarioError, UnicodeDecodeError, struct.error):
+            continue
+        if "Colonialize" in names:
+            return names
+    return []
+
+
+def _name_techs(triggers, names):
+    for trigger in triggers:
+        for effect in trigger.get("effects", []):
+            params = effect.get("params", {})
+            value = params.get(TECH_ID_PARAM)
+            if value is not None and str(value).lstrip("-").isdigit() and 0 <= int(value) < len(names):
+                params[TECH_NAME_PARAM] = names[int(value)]
+
+
 def _objects(data, protos):
     for match in re.finditer(rb"Z1(.{4})(.{4}).{4}", data, re.S):
         start = match.start()
@@ -275,6 +308,7 @@ def read(path, label=None):
         triggers = trigger_data.read_triggers(data)
     except trigger_data.TriggerError:
         triggers = []
+    _name_techs(triggers, _tech_names(data))
     objectives = trigger_data.read_objectives(data)
     names, teams = trigger_data.read_players(data)
     routes = _trade_routes(data, terrain["width"] * terrain["tile_size"], terrain["height"] * terrain["tile_size"])

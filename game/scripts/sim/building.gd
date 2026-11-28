@@ -55,6 +55,11 @@ var boost: Dictionary = {}
 var _hp_boost := 1.0
 var _types_cache: Array = []
 const TACTIC_OPTION := "tactic"
+const GATHER_POINT_OPTION := "gather_point"
+const GATHER_SITE_PREFIX := "site:"
+const GATHER_SITE_REACH := 2.5
+var gather_spot := Vector3.INF
+var gather_site: Node3D = null
 const ALL_BUILDINGS_TYPE := "Building"
 const HP_BOOST_STEP := 0.0005
 var gather_options: Dictionary = {}
@@ -171,6 +176,8 @@ func set_option(key: String, value: String) -> void:
 	if key == GATHER_CHOICE:
 		_apply_gather_choice()
 	Net.unit_event(self, "option", [key, value])
+	if key == GATHER_POINT_OPTION:
+		_resolve_gather_point(value)
 	if key == Powers.CAST_OPTION and Powers.current:
 		Powers.current.cast(self, value.get_slice(Powers.SEPARATOR, 0))
 	if key == TACTIC_OPTION and Modes.applies_to_all(unit_name, value):
@@ -179,6 +186,45 @@ func set_option(key: String, value: String) -> void:
 			if other and other != self and other.player == player and not other.dying and Modes.choosable(other.unit_name).any(func(tactic: Dictionary) -> bool: return str(tactic["name"]) == value):
 				other.set_meta(key, value)
 				Net.unit_event(other, "option", [key, value])
+
+
+static func gather_point_text(point: Vector3, on_site: bool) -> String:
+	return "%s%.2f,%.2f,%.2f" % [GATHER_SITE_PREFIX if on_site else "", point.x, point.y, point.z]
+
+
+func _resolve_gather_point(value: String) -> void:
+	gather_site = null
+	gather_spot = Vector3.INF
+	if value == "":
+		return
+	var on_site := value.begins_with(GATHER_SITE_PREFIX)
+	var parts := value.trim_prefix(GATHER_SITE_PREFIX).split(",")
+	if parts.size() < 3:
+		return
+	gather_spot = Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
+	if not on_site:
+		return
+	var best := GATHER_SITE_REACH
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site == null or not site.is_available():
+			continue
+		var gap := Vector2(site.global_position.x - gather_spot.x, site.global_position.z - gather_spot.z).length() - (0.0 if site is FieldSite else site.radius)
+		if gap < best:
+			best = gap
+			gather_site = site
+
+
+func send_to_gather_point(unit: Unit, index := 0) -> void:
+	if unit == null or not unit.controller is AIController or gather_spot == Vector3.INF:
+		return
+	var ai := unit.controller as AIController
+	var site := gather_site as ResourceSite
+	if site and is_instance_valid(site) and site.is_available() and unit.can_gather() and unit.gather_rate_for(site) > 0.0:
+		ai.command(Command.gather(site))
+		return
+	var spread := Vector3((index % 3 - 1) * GameConfig.FORMATION_SPACING, 0.0, (floori(index / 3.0) % 3 - 1) * GameConfig.FORMATION_SPACING)
+	ai.command(Command.move_to(gather_spot + spread))
 
 
 func tactic_entry() -> Dictionary:

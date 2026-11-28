@@ -16,6 +16,7 @@ const GAME_TITLE := "Third Age"
 const TAGLINE := "Your Empire awaits..."
 const TITLE_WIDEN := 60.0
 
+var _chooser: Control = null
 var _background: TextureRect = null
 var _lobby: Control = null
 var _panel: Control = null
@@ -119,7 +120,7 @@ func _build_menu() -> void:
 		scale_factor = FRAME_SCALE
 	slots.position = Vector2(MENU_LEFT, frame_top)
 	_panel.add_child(slots)
-	var entries := [["Single Player", _open_lobby], ["LAN Game", func() -> void: _open_lobby(true)], ["Edit Empire", _open_empire],
+	var entries := [["Single Player", _open_single_player], ["LAN Game", func() -> void: _open_lobby(true)], ["Edit Empire", _open_empire],
 		["Options", _open_options], ["Help & Credits", _show_credits]]
 	for index in entries.size():
 		var rect := Rect2(SLOT_LEFT, SLOT_CENTERS[index] - SLOT_HEIGHT * 0.5, SLOT_RIGHT - SLOT_LEFT, SLOT_HEIGHT)
@@ -189,6 +190,49 @@ func _menu_button(parent: Control, text: String, action: Callable, rect: Rect2) 
 	button.pressed.connect(action)
 	parent.add_child(button)
 	return button
+
+
+func _open_single_player() -> void:
+	if _lobby or _chooser:
+		return
+	_chooser = Control.new()
+	_chooser.theme = UiArt.theme()
+	_chooser.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chooser.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_chooser)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chooser.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	panel.add_child(column)
+	for entry: Array in [["Skirmish", func() -> void:
+			_close_chooser()
+			_open_lobby()], ["Campaign", func() -> void:
+			_close_chooser()
+			_open_campaign()], ["Back", _close_chooser]]:
+		var button := Button.new()
+		button.text = str(entry[0])
+		button.custom_minimum_size = Vector2(240, 40)
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect(entry[1])
+		column.add_child(button)
+
+
+func _close_chooser() -> void:
+	if _chooser:
+		_chooser.queue_free()
+		_chooser = null
+
+
+func _open_campaign() -> void:
+	_panel.visible = false
+	var menu := CampaignMenu.new()
+	menu.closed.connect(func() -> void: _panel.visible = true)
+	menu.launch.connect(_launch)
+	add_child(menu)
 
 
 func _open_lobby(lan := false) -> void:

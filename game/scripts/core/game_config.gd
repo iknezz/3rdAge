@@ -76,6 +76,7 @@ const WORK_REACH := 1.0
 const GATHER_SEARCH := 20.0
 const SPAWN_GAP := 1.6
 const BUILD_ANIM := "Build"
+const GATHER_POINT_COLOR := Color(1.0, 0.85, 0.2)
 const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "AbstractFarm": "GatherFarm", "Tree": "GatherChop",
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
 	"Huntable": "GatherHunt", "Herdable": "GatherHunt", "AbstractResourceCrate": "GatherCrate", "AbstractFirePit": "DanceActive",
@@ -140,6 +141,12 @@ const INPUT_KEYS := {
 	"torch": [KEY_T],
 	"board": [KEY_G],
 	"broadside": [KEY_R],
+	"power_1": [KEY_3],
+	"power_2": [KEY_4],
+	"power_3": [KEY_5],
+	"power_4": [KEY_6],
+	"power_5": [KEY_7],
+	"power_6": [KEY_8],
 	"game_menu": [KEY_F10],
 }
 

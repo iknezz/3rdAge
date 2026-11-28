@@ -2317,3 +2317,103 @@ autotest m9_natives, m9_map (--map=<id>), m9_modes (--civ=<nation>), m9_wonders 
     dance and reports each dance's effect; then it trains three banner armies. m9_wonders builds one
     Wonder per age, reports age, tech and shipment, casts every power, frees the population and cycles
     the Wonder modes. The market scenario's Factory steps now switch the Factory's modes.
+
+After M9: gather points, hero powers, campaign menu, more triggers, 300 units
+scripts/sim/building.gd: gather points
+    GATHER_POINT_OPTION holds "x,y,z" or "site:x,y,z" (synced like every option). The host resolves a
+    "site:" point to the nearest available resource or field within GATHER_SITE_REACH (offline games do
+    not register network ids, so the site travels as a position). send_to_gather_point() sends a newly
+    trained unit there: villagers gather the site, everyone else walks to the point (rows of three).
+scripts/view/rts_controls.gd: set_gather_point
+    With only one of your buildings selected, a right-click sets its gather point on the clicked resource,
+    field or ground; right-clicking the building itself clears it. The point flashes in
+    GameConfig.GATHER_POINT_COLOR when set and when the building is selected. pending_power holds a unit
+    power waiting for its target: the next left-click casts it (power_aimed), a right-click cancels.
+scripts/view/unit_visual.gd: stances, animation LOD, shots, auras
+    set_stance("charge") swaps the locomotion blend points to the unit's Charge_idle / Charge_walk /
+    Charge_run (or Charge_jog) clips, composed on first use; Unit sets it while its order is a Charge.
+    Animation LOD: the AnimationTree advances manually; the whole visual update (blends, aim, attachments,
+    tree) runs every frame within ANIM_NEAR (40 m) of the camera, every 2nd frame to ANIM_FAR (150 m) and
+    every 4th beyond, staggered per unit, with the skipped time added on. shot_effects lets the stress
+    test switch shot visuals off. Attachments whose texture lies under art/effects/ (the War Chiefs'
+    chief_power_effect star) get an additive glow material in the team colour instead of an opaque
+    team-colour square, and they hide with the selection ring (set_ring_hidden), so your own hero shows
+    neither in first or third person. The ring_hidden flag survives Unit._rebuild_visual, and
+    PlayerSession re-applies it every frame.
+scripts/core/asset_cache.gd: _is_cutout
+    A texture flagged "transparency" is cut out only on alpha-tested or non-standard materials, or on
+    terrain objects. On a "standard" unit material AoE3 ignores that alpha: cutting it made the Aztec War
+    Chief's legs and robe disappear (and 52 other materials on native units, the Arrow Knight, the Ninja
+    and Iroquois wall stages).
+scripts/view/hud.gd: squad portraits, power row, fades
+    Under the hero card: up to SQUAD_PORTRAITS icons of the squad with a health bar each, and the hero's
+    powers with their key and seconds until ready (refreshed every SQUAD_REFRESH). fade() draws a full
+    screen colour fade for the campaign's Fade To Color; a fade to colour clears itself after
+    FADE_HOLD_LIMIT in case the scenario's fade back never comes.
+scripts/sim/powers.gd: unit powers
+    unit_abilities(unit) lists the unit's powers from abilities.xml (deduplicated) that the game can cast:
+    "attack" (a UnitAction naming an Attack action in the unit's tactics: Sharpshooter Attack, Eye of the
+    Assassin, Swashbuckler Attack, Eagle Eye, Hawk Eye, Roundhouse...; the hero plays that action at the
+    target with its proto damage and range), AreaHeal (UnitAction Heal: friendly units within the radius
+    heal hitpointstoheal over the active time), Stun (single target or radius), ConvertGuardian (the
+    guardian joins the caster) and Reveal (TempUnit: Spyglass reveals the createunit's line of sight at
+    the target point, the balloon follows the hero). A UnitAction whose action the unit has not enabled
+    yet is not offered (the War Chiefs' Heal until its tech). fits_target checks the abstract target type
+    and the excluded type. revealers also hold the campaign's named revealers (add_revealer,
+    set_revealer_active); FogOfWar stamps every active revealer of the local player.
+scripts/view/player_session.gd: power keys
+    power_1..power_6 (keys 3-8) cast the hero's powers at the crosshair enemy (aim assist as for squad
+    orders) or point; clients send Net.request_power.
+scripts/sim/enemy_ai.gd: dances, modes, Wonder powers
+    _dance_building_wanted builds the nation's Fire Pit from DANCE_SETTLERS villagers. _use_modes (every
+    MODE_INTERVAL) keeps DANCE_SHARE of the villagers dancing (up to the gatherer limit and dancer spots)
+    and picks a dance: defensive dances when enemies are near, Healing when the army is below HURT_SHARE,
+    Earth Mother near the population cap, attack dances during a wave, else Fertility or Gift. Wonder
+    powers are cast when they fit: Cease Fire when outnumbered at home, Transcendence when hurt,
+    Inspiration while attacking, Informers while attacking or attacked.
+scripts/sim/campaign.gd: more triggers
+    Set Tech Status (TECH_STATUSES 0/1/2 on the tech name the importer resolved), Modify Protounit for
+    the fields whose meaning the scenarios make certain (PROTO_FIELDS: 0 hit points, 1 speed, 2 line of
+    sight; other fields are noted as unsupported), Unforbid and Enable Unit, Revealer : Create / Set Active
+    State, Reveal Map, Render Fog/Black Map, Reset Blackmap, Unit Face Unit, Set Animation and Army Set
+    Animation (when the unit has that clip), Flash Units, Flare Minimap, Fade To Color, the sound blocks,
+    Music Stop / Play, Player Set HC Access, Trade Route Set Level and AI defend plans (AI Create Defend
+    Plan / Add Army To Plan / Kill Plan: every DEFEND_TICK the plan's armies attack enemies within the
+    engage range of the area, else return to it). QUIET_EFFECTS (camera tracks, cinematic mode, user
+    controls, lighting sets, engine flags) are recognised and skipped. New conditions: Object Worked,
+    Player Is Building, Percent Complete, Player At Pop Cap, Player Has Sent a Home City Shipment, Player
+    Current (Not Total) XP, Number Of Nuggets Collected (Treasures.taken).
+scripts/core/campaign_book.gd (CampaignBook) and scripts/ui/campaign_menu.gd (CampaignMenu)
+    CampaignBook reads campaigns.json and keeps the progress in user://campaigns.cfg: per campaign the
+    index of the furthest unlocked node. A node is playable when its scenario was converted and it is
+    not a cinematic. complete(map_id) unlocks the next playable node (main.gd calls it on a campaign
+    victory). CampaignMenu lists the campaigns, their acts and nodes (story nodes shown as "Story: ...",
+    locked ones marked), the node's loading-screen painting and story text (a scenario without its own
+    shows the story before it), and plays the selected scenario. Main menu: Single Player opens a
+    Skirmish / Campaign chooser.
+scripts/view/object_visual.gd: fire levels, idle components
+    A definition's attachments use only the components its Idle animation names (AoE3 picks the others by
+    state). Components named FireComp<n> are fire levels: the Fire Pit shows level 0-3 by its dancers
+    (Modes.FIRE_STEPS: 1, 9 and 17 dancers, our choice), so the fire grows as villagers join.
+scripts/sim/unit.gd: resting, intent rate, repath, stun, flash
+    A unit that is not moving, on the floor and not player-controlled skips move_and_slide after
+    REST_DELAY, with one settling move every REST_CHECK: 300 standing units went from 6 to 30 fps on that
+    alone. AI units compute their intent at 30 Hz (AI_INTENT_INTERVAL, staggered) and reuse its movement
+    between, never repeating an attack. steer_towards re-plans only when the target moved more than
+    REPATH_SHARE of the remaining distance (at least REPATH_MIN). stun() stops a unit for a time;
+    flash() lights its ring in FLASH_COLOR for a campaign's Flash Units.
+scripts/sim/unit_grid.gd (UnitGrid)
+    A grid of CELL (16 m) cells holding the units, rebuilt once per physics frame; near() returns the
+    units of the cells a radius touches. The AI's enemy and patient scans use it instead of every unit.
+project.godot: Jolt Physics
+    The 3D physics engine is Godot's built-in Jolt: fights of 300 units ran at twice the frame rate of
+    Godot Physics; the combat, economy, AI, perch, naval, cliff and campaign tests pass with it.
+autotest gather_point, hero_powers, ai_dance, heroes_check, stress300
+    gather_point trains a villager with a bush as gather point and a soldier with a ground point.
+    hero_powers casts every power of the hero (any nation with --civ) on a guardian bear or an enemy
+    musketeer and reports damage, revealers and recharge, then checks the hero's ring after a rebuild in
+    third person and RTS view. ai_dance runs an enemy nation (--enemy-civ) for 7 minutes at 8x and
+    reports its Fire Pit, dancers and dance. heroes_check shows the native War Chiefs idle, in their rest
+    pose and moving. stress300 spawns 150 Musketeers a side and measures standing and fighting, with
+    animation trees, avoidance, rendering, unit physics, visual processing, the enemy scan, the AI, shot
+    effects switched off one at a time.

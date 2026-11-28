@@ -25,6 +25,15 @@ const CONTROL_EFFECTS := ["Fire Event", "Activate Trigger", "Disable Trigger"]
 const EDITOR_FLAG := "onlyineditor"
 const PROP_FLAGS := ["notselectable", "nounitai"]
 const RESOURCE_NAMES := {"food": "Food", "wood": "Wood", "gold": "Gold", "coin": "Gold"}
+const TECH_STATUSES := {"0": "unobtainable", "1": "obtainable", "2": "active"}
+const PROTO_FIELDS := {"0": "Hitpoints", "1": "MaximumVelocity", "2": "LOS"}
+const QUIET_EFFECTS := ["Camera Track", "Camera Cut", "Cinematic Mode", "User Controls", "Stop Current Control Actions", "Unit Speaking",
+	"SetIdleProcessing", "SetObscuredUnits", "Fake Player : De-Fakify", "Set Lighting", "Player : Toggle TC Spawning", "Player : Toggle CW Spawning",
+	"Trade Route Toggle State", "Fake Player : Fakify", "Player : Override Civilization for Sounds"]
+const DEFEND_TICK := 1.0
+const FADE_MILLISECONDS := 1000.0
+var _plans: Dictionary = {}
+var _plan_timer := 0.0
 
 var main: Node3D = null
 var map: MapData = null
@@ -189,6 +198,10 @@ func _physics_process(delta: float) -> void:
 			_pending.remove_at(index)
 			_activate(event)
 	_check_arrivals()
+	_plan_timer -= delta
+	if _plan_timer <= 0.0:
+		_plan_timer = DEFEND_TICK
+		_run_plans()
 	_timer -= delta
 	if _timer > 0.0:
 		return
@@ -311,6 +324,32 @@ func _condition(condition: Dictionary, trigger: Dictionary) -> bool:
 			return socket != null and _post_near(socket.global_position, _int(p.get("PlayerID", 1), 1))
 		"Is Movie Done Playing":
 			return true
+		"Object Worked":
+			var worked := _first_any(p.get("Object", []))
+			return worked != null and _being_worked(worked)
+		"Player Is Building":
+			var builder := _int(p.get("PlayerID", 1), 1)
+			var wanted := str(p.get("ProtoUnit", BUILDING_TYPE))
+			var building_count := 0
+			for node in get_tree().get_nodes_in_group("buildings"):
+				var site := node as Building
+				if site and site.player == builder and not site.is_complete() and not site.dying and _matches(site, wanted):
+					building_count += 1
+			return _compare(float(building_count), str(p.get("Op", ">=")), _float(p.get("Count", 1)))
+		"Percent Complete":
+			var structure := _first_any(p.get("SrcObject", [])) as Building
+			return structure != null and _compare(structure.percent(), str(p.get("Op", ">=")), _float(p.get("Percent", 100)))
+		"Player At Pop Cap":
+			var crowded := _int(p.get("PlayerID", 1), 1)
+			return Economy.population(crowded) >= Economy.population_cap(crowded)
+		"Player Has Sent a Home City Shipment":
+			return not (HomeCity.state(_int(p.get("PlayerID", 1), 1)).get("sent", []) as Array).is_empty()
+		"Player Current (Not Total) XP":
+			return _compare(float(HomeCity.state(_int(p.get("PlayerID", 1), 1)).get("xp", 0.0)), str(p.get("Op", ">=")), _float(p.get("Count", 0)))
+		"Number Of Nuggets Collected":
+			var treasures: Treasures = main.get("treasures")
+			var taken := int(treasures.taken.get(_int(p.get("PlayerID", 1), 1), 0)) if treasures else 0
+			return _compare(float(taken), str(p.get("Op", ">=")), _float(p.get("NumberOfNuggets", 1)))
 		"Abort Cinematic", "Unit Selected", "Unit Type Selected", "Tech Status Equals", "Tech Available", "Player Is Visiting Home City Of Player":
 			return false
 	_note(str(condition.get("type", "")))
@@ -443,6 +482,99 @@ func _effect(effect: Dictionary) -> void:
 			var seconds := maxf(_float(p.get("Start", 0)) - _float(p.get("Stop", 0)), 0.0)
 			_speak(str(p.get("Msg", "")), minf(seconds, DIALOGUE_MAX))
 			_later(p.get("Event", -1), seconds)
+		"Set Tech Status":
+			var tech := str(p.get("Tech", ""))
+			var tech_player := _int(p.get("PlayerID", 1), 1)
+			var status: String = TECH_STATUSES.get(str(p.get("Status", "2")), "active")
+			if tech != "" and not Techs.entry(tech).is_empty():
+				if status == "active":
+					Techs.activate(tech_player, tech)
+					Net.world_event("tech", [tech_player, tech])
+				else:
+					Techs.set_status(tech_player, tech, status)
+		"Modify Protounit":
+			var subtype: String = PROTO_FIELDS.get(str(p.get("Field", "")), "")
+			if subtype == "":
+				_note(kind + " field " + str(p.get("Field", "")))
+			else:
+				Techs.add_effect(_int(p.get("PlayerID", 1), 1), {"type": "Data", "subtype": subtype, "amount": _float(p.get("Delta", 0)), "relativity": "Absolute",
+					"target_type": "ProtoUnit", "target": str(p.get("ProtoUnit", ""))})
+		"Unforbid and Enable Unit":
+			Techs.set_enabled(_int(p.get("PlayerID", 1), 1), str(p.get("ProtoUnit", "")), true)
+		"Revealer : Create":
+			if Powers.current:
+				Powers.current.add_revealer(_int(p.get("PlayerID", 1), 1), str(p.get("RevealerName", "")), _point(p.get("RevealerLoc", [])),
+					_float(p.get("RevealerLOS", 20)) * GameConfig.AOE3_UNIT_SCALE)
+		"Revealer : Set Active State":
+			if Powers.current:
+				Powers.current.set_revealer_active(str(p.get("RevealerName", "")), str(p.get("ActiveState", "true")).to_lower() == "true")
+		"Reset All Blackmap", "Player Reset Blackmap":
+			var blackmap: FogOfWar = main.get("fog")
+			if blackmap and (kind == "Reset All Blackmap" or _int(p.get("PlayerID", 1), 1) == GameConfig.local_player):
+				blackmap.explored_cells.fill(0)
+		"Reveal Map":
+			var fog: FogOfWar = main.get("fog")
+			if fog:
+				fog.revealed = true
+		"Render Fog/Black Map":
+			var shroud: FogOfWar = main.get("fog")
+			if shroud:
+				shroud.revealed = str(p.get("Fog", "true")).to_lower() != "true" and str(p.get("Black", "true")).to_lower() != "true"
+		"Unit Face Unit":
+			var looker_target := _first_any(p.get("DstObject", []))
+			if looker_target:
+				for node: Node3D in _nodes(p.get("SrcObject", [])):
+					var offset := looker_target.global_position - node.global_position
+					if Vector2(offset.x, offset.z).length() > 0.01:
+						node.rotation.y = atan2(-offset.x, -offset.z)
+			_later(p.get("EventID", -1), EVENT_DELAY)
+		"Set Animation", "Army Set Animation":
+			var actors := _nodes(p.get("SrcObject", [])) if kind == "Set Animation" else _army(p.get("SrcArmy", ""))
+			for node: Node3D in actors:
+				var actor := node as Unit
+				if actor and actor.visual and actor.visual.has_action(str(p.get("AnimName", ""))):
+					actor.visual.play_action(str(p.get("AnimName", "")), false)
+			_later(p.get("EventID", -1), EVENT_DELAY)
+		"Flash Units", "Army Flash":
+			var flashed := _nodes(p.get("SrcObject", [])) if kind == "Flash Units" else _army(p.get("SrcArmy", ""))
+			for node: Node3D in flashed:
+				if node is Unit:
+					(node as Unit).flash(maxf(_float(p.get("Duration", 2.0)), 0.5))
+		"Flare Minimap":
+			Minimap.flare(_point(p.get("Position", [])), maxf(_float(p.get("Duration", 3.0)), 1.0))
+		"Fade To Color", "Fade to Color":
+			var hud: Node = main.get("hud")
+			if hud and hud.has_method("fade"):
+				hud.fade(Color8(_int(p.get("R", 0), 0), _int(p.get("G", 0), 0), _int(p.get("B", 0), 0)), _float(p.get("Duration", 1000)) / FADE_MILLISECONDS,
+					_float(p.get("Delay", 0)) / FADE_MILLISECONDS, str(p.get("Fade", "true")).to_lower() == "true")
+			_later(p.get("EventID", -1), (_float(p.get("Duration", 1000)) + _float(p.get("Delay", 0))) / FADE_MILLISECONDS)
+		"BlockAllSounds", "UnblockAllSounds", "BlockAllAmbientSounds", "UnblockAllAmbientSounds":
+			var bus := AudioServer.get_bus_index(Sfx.SFX_BUS)
+			if bus >= 0:
+				AudioServer.set_bus_mute(bus, kind.begins_with("Block"))
+		"Music Stop":
+			Music.stop()
+		"Music Play", "Set Current Music Set":
+			Music.play_category("gameplay")
+		"Player Set HC Access":
+			HomeCity.set_access(_int(p.get("Player", 1), 1), str(p.get("HCAccess", "true")).to_lower() == "true")
+		"Trade Route Set Level":
+			if TradeRoutes.current and not TradeRoutes.current.routes.is_empty():
+				var route_levels := []
+				route_levels.resize(TradeRoutes.current.routes.size())
+				route_levels.fill(_int(p.get("Level", 1), 1))
+				TradeRoutes.current.apply_levels(route_levels)
+		"AI Create Defend Plan":
+			_plans[str(p.get("PlanName", ""))] = {"armies": [str(p.get("SrcArmy", ""))], "area": _point(p.get("Area", [])),
+				"range": _float(p.get("EngageRange", 30)) * GameConfig.AOE3_UNIT_SCALE}
+		"AI Add Army To Plan":
+			var plan: Dictionary = _plans.get(str(p.get("PlanName", "")), {})
+			if not plan.is_empty():
+				(plan["armies"] as Array).append(str(p.get("SrcArmy", "")))
+			else:
+				_note(kind)
+		"AI Kill Plan":
+			_plans.erase(str(p.get("PlanName", "")))
 		"Diplomacy":
 			var first := _int(p.get("Player1", 1), 1)
 			var second := _int(p.get("Player2", 2), 2)
@@ -452,11 +584,53 @@ func _effect(effect: Dictionary) -> void:
 			elif status.begins_with("enemy") and GameConfig.team_of(first) == GameConfig.team_of(second):
 				GameConfig.player_teams[second] = TEAM_OFFSET * 2 + second
 		_:
-			if not CONTROL_EFFECTS.has(kind):
+			if QUIET_EFFECTS.has(kind):
+				for key: String in TARGET_PARAMS:
+					if p.has(key):
+						_later(p[key], maxf(_float(p.get("Duration", p.get("Time", 0))), EVENT_DELAY))
+			elif not CONTROL_EFFECTS.has(kind):
 				for key: String in TARGET_PARAMS:
 					if p.has(key):
 						_later(p[key], maxf(_float(p.get("Duration", p.get("Time", 0))), EVENT_DELAY))
 				_note(kind)
+
+
+func _being_worked(target: Node3D) -> bool:
+	for node in get_tree().get_nodes_in_group("units"):
+		var worker := node as Unit
+		var ai: AIController = worker.controller as AIController if worker else null
+		var order := ai.current() if ai else null
+		if order and (order.target == target or (target is Building and order.target == (target as Building).field_site)) and order.kind in [Command.Kind.GATHER, Command.Kind.BUILD]:
+			return true
+	return false
+
+
+func _run_plans() -> void:
+	for plan: Dictionary in _plans.values():
+		var area: Vector3 = plan["area"]
+		var reach := float(plan["range"])
+		for key: String in plan["armies"]:
+			for node: Node3D in _army(key):
+				var soldier := node as Unit
+				if soldier == null or not soldier.is_alive() or not soldier.controller is AIController:
+					continue
+				var ai := soldier.controller as AIController
+				var order := ai.current()
+				if order and order.kind == Command.Kind.ATTACK:
+					continue
+				var foe: Unit = null
+				var best := reach
+				for other_node in get_tree().get_nodes_in_group("units"):
+					var other := other_node as Unit
+					if other and other.is_targetable() and GameConfig.is_enemy(soldier.player, other.player):
+						var gap := other.global_position.distance_to(area)
+						if gap < best:
+							best = gap
+							foe = other
+				if foe:
+					ai.command(Command.attack(foe, true))
+				elif soldier.global_position.distance_to(area) > reach * 0.5 and (order == null or order.kind != Command.Kind.MOVE_TO):
+					ai.command(Command.move_to(area + _spread(soldier.get_instance_id() % 9)))
 
 
 func _note(kind: String) -> void:

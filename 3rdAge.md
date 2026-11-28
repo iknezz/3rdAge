@@ -249,7 +249,7 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] Hold Q for an order wheel, or F1–F5; the squad is your RTS selection, else whoever you ordered last, else your units within 30 m
   - [x] The orders build the same Command objects as RTS clicks (formation slots shared with RTS moves)
   - [x] HUD: squad line (how many, and what they are doing), order notices, markers on the hold point or target
-  - Not done: squad portraits/health on the HUD; Charge uses AoE3's normal walk/run clips, not the Charge stance anims
+  - [x] Squad portraits with health bars under the hero card; charging units use their Charge_idle/walk/run clips — done 2026-11-28
 - [x] M5 Economy — done 2026-11-27 (scripted self-test with screenshots; not yet played by hand)
   - [x] Importer: AoE3 submodels (villager bodies per culture, building construction stages and styles), Culture/Variation/BuildingCompletion/Destruction selectors, civ → culture table; Settler, Town Center, Manor, New England trees, berry bushes, gold mine converted
   - [x] Settlers gather food (berries), wood (trees) and coin (gold mine) at the proto's rates with AoE3's gather anims and tools; no drop-off, as in AoE3; empty resources disappear and gatherers move to the next one nearby
@@ -313,7 +313,11 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] Banner armies — done 2026-11-28: armies from civs.xml (Chinese War Academy and Summer Palace armies, Dojo armies, Consulate armies) arrive as their units, from training, shipments and spawns
   - [x] Asian Wonder powers — done 2026-11-28: a finished Wonder grants its own tech (shipment, resources, bonuses such as the White Pagoda's monk bonus or the Shogunate's cheaper soldiers); Informers, Cease Fire, Inspiration and Transcendence are cast from the Wonder with their durations and recharge times from powers.xml and abilities.xml
   - [x] Found on the way: units now keep every culture's model (native, East European, Mediterranean and Asian villagers wore the West European one), villagers no longer roll a variation of another culture, and buildings show their attachments (the Fire Pit's fire and poles, campfires)
-  - Not done: the Consulate's export modes (no Export resource yet), hero and monk powers (Explorer's Sharpshoot, monks' stuns), bots dancing at the Fire Pit or using modes and powers
+  - [x] Hero and monk powers — done 2026-11-28: every hero power abilities.xml lists whose action the data defines (Explorer: Sharpshooter Attack on guardians, Eye of the Assassin, Spyglass, Swashbuckler, Hot Air Balloon; War Chiefs: Eagle Eye and others once their techs enable them; monks' stuns), on keys 3-8 in the hero views and as buttons in RTS view, with the data's damage, range, duration and recharge
+  - [x] Bots build their Fire Pit, keep a fifth of their villagers dancing, pick dances by situation and cast Wonder powers — done 2026-11-28
+  - [x] Gather points: right-click with a building selected sets where its trained units go (villagers start gathering a clicked resource) — done 2026-11-28
+  - [x] Fixed: the Aztec War Chief (and 52 other materials) lost body parts to a wrong cut-out rule; the War Chiefs' aura star draws as a glow and no longer under your own hero in first and third person — done 2026-11-28
+  - Not done: the Consulate's export modes (no Export resource yet); hero powers of other types (passive auras, the Japanese monk's Sabotage and Dodge, Critical Strike); dance spawn rates and the Shrine's animal bonus use our reading of the data
   - [x] Naval — done 2026-11-27: Docks on the shore train ships onto the water; ships sail on a water grid (water bodies labelled, so boats only go where they can), turn at their proto rate, keep their hulls apart, plan around other ships and make way for friendly ones; side guns fire only abeam (broadside rule), long-range and mortar attacks in any direction, R broadside x3 with a 30 s wait; fishing boats fish; the Explorer boards with G, sails with W/S/A/D, fires the side he looks at, goes ashore with G. Bots build a Dock on the nearest good water, fish with boats, train warships by age, defend their water, hunt enemy ships and shell the coast during attacks (done 2026-11-27)
 - [x] Sky, weather, fog of war, chat and cheats — done 2026-11-27: day and night with sun, moon and stars, clouds, rain, snow and fog; fog of war in every view (lobby option); Enter chat with the AoE3 cheat codes; torches on T; settler voices per order
 
@@ -321,7 +325,9 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] The importer reads each scenario's triggers (11 172 in 145 files), objectives, player names and teams; texts come from the string table; the campaign units (Morgan Black, fort walls, tents and more) are converted
   - [x] Campaign maps start from the scenario: every player's units and buildings as placed, the scenario's teams and names, player 1's hero under your control
   - [x] Triggers run like AoE3's: timers, deaths, areas, distances, armies, quest variables; effects create and move units and armies, give orders, convert, damage, grant resources, set ages, discover and complete objectives and end the scenario in victory or defeat; dialogue shows as subtitles and the objectives in a framed panel
-  - Not done: camera tracks and other cinematic effects (skipped, their events still fire), AI scripts of scenario opponents (only bots with a Town Center get the skirmish AI), objects' fixed model variations, a campaign menu that plays the scenarios in order
+  - [x] Campaign menu — done 2026-11-28: Single Player > Campaign lists the install's campaigns (campaign files), their acts, story nodes with their text and painting, and plays the scenarios in order, unlocking the next on victory
+  - [x] More triggers — done 2026-11-28: tech status (by the scenario's own tech table), protounit hit points/speed/sight, unit enables, revealers, map reveal and blackmap, facing, animations, flashing units, minimap flares, fades, sound and music, Home City access, trade-route levels and AI defend plans; new conditions (object worked, building, percent complete, pop cap, shipments, XP, treasures collected)
+  - Not done: camera tracks and other cinematic effects (skipped, their events still fire), AI scripts of scenario opponents (only bots with a Town Center get the skirmish AI and defend plans), objects' fixed model variations, Modify Protounit fields beyond hit points, speed and sight
 
 - [x] World and models polish — done 2026-11-28
   - [x] Ground grass from the install's grass models on every grassland texture (instanced, drawn near the camera), mountains and ocean beyond the edge of every map, wall posts the hero can stand on to shoot down from, and watchtowers you man yourself (third-person tower view, its guns fire where you aim)
@@ -329,6 +335,11 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] World Generator paints with all 381 ground textures and 353 objects of the install, each with a fixed RGB code, on layout.png and the new objects.png
   - [x] Frame rate: map titles cached (the console rebuilt the map list every frame), console and fog of war updates lighter, idle props no longer processed, draw distances for scenery, resources and units; Great Plains RTS view 47 -> 123 fps, hero view 94 -> 132 fps
   - Not done: why some collapse clips sample corrupt, objects' fixed variations in scenarios
+
+**Learned after M9:**
+- 300 units: standing armies cost almost nothing once idle units skip move_and_slide, the AI scans a grid instead of every unit, and far units animate at a lower rate (300 standing Musketeers 6 -> 60 fps on an RTX 4070 Ti). Fighting armies are still heavy (11 fps in RTS view, 18 in third person with 300 fighting): moving 300 bodies through physics and avoidance every step, and a slow frame triggers extra physics steps. Jolt physics doubled the fight frame rate.
+- AoE3 hides the meaning of a texture's alpha in two places: the DDT header ("transparency" or "player color") and the material (standard, alpha). On a standard unit material a "transparency" alpha is ignored; cutting it made the Aztec War Chief lose his legs.
+- Scenarios name techs by an index into their own tech table, not the game's: positions in today's techtreey.xml point at the wrong techs for older scenarios.
 
 **Learned in M9:**
 - AoE3 treats every native tribe as a hidden civ in civs.xml; its Age0 tech is the alliance a Trading Post grants. Guessing the tech from the socket ("Native" + subciv) missed seven tribes (NativeCarib for Caribs, ypNativeZen for Zen).

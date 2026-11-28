@@ -254,6 +254,10 @@ func _on_campaign_ended(victory: bool) -> void:
 	outcome = "victory" if victory else "defeat"
 	var xp := roundi(HomeCity.finish_match(GameConfig.local_player))
 	session.notice.emit(("Victory! The scenario is won.  +%d Home City XP" if victory else "Defeat. The scenario is lost.  +%d Home City XP") % xp)
+	if victory:
+		var next := CampaignBook.complete(MatchSetup.map_id)
+		if not next.is_empty():
+			session.notice.emit("Next scenario unlocked: %s" % str(next.get("title", "")))
 	for bot in bots:
 		bot.set_physics_process(false)
 
@@ -691,6 +695,8 @@ func _on_trained(building: Building, unit_name: String) -> void:
 	var members := Techs.army_members(building.player, unit_name)
 	if not members.is_empty():
 		var army := spawn_army(building, members, index)
+		for soldier_index in army.size():
+			building.send_to_gather_point(army[soldier_index], soldier_index)
 		if not army.is_empty() and army[0].visual and building.player == GameConfig.local_player:
 			army[0].visual.sounds.voice("Select")
 		return
@@ -699,6 +705,7 @@ func _on_trained(building: Building, unit_name: String) -> void:
 	else:
 		unit = spawn(unit_name, at, _civ(building.player), building.player)
 		unit.set_controller(AIController.new())
+	building.send_to_gather_point(unit, index)
 	if unit and unit.visual and building.player == GameConfig.local_player:
 		unit.visual.sounds.voice("Select")
 

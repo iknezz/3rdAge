@@ -38,6 +38,18 @@ func play_category(name: String) -> void:
 	next()
 
 
+func stop() -> void:
+	if _fade:
+		_fade.kill()
+	_fade = create_tween()
+	_fade.tween_property(_player, "volume_db", SILENT_DB, SWITCH_FADE_SECONDS)
+	_fade.tween_callback(func() -> void:
+		_fade = null
+		_player.stop()
+		_playlist.clear()
+		category = "")
+
+
 func switch_category(name: String) -> void:
 	if name == category or AssetCache.manifest.get("music", {}).get(name, []).is_empty():
 		return

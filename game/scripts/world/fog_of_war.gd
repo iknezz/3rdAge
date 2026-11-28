@@ -85,6 +85,9 @@ func _update() -> void:
 		var building := node as Building
 		if building and (building.player == me or (building.player > 0 and (shared or not GameConfig.is_enemy(me, building.player)))):
 			_stamp(building.global_position, TOWN_CENTER_SIGHT if building.unit_name == "TownCenter" else BUILDING_SIGHT + building.radius)
+	if Powers.current:
+		for entry: Dictionary in Powers.current.revealed_by(me):
+			_stamp(entry["point"], float(entry["radius"]))
 	for index in visible_cells.size():
 		if visible_cells[index] != 0:
 			explored_cells[index] = 1

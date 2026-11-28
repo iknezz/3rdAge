@@ -68,7 +68,7 @@ Or open `game/project.godot` in the Godot editor and press **Play**.
 
 The game starts in the main menu.
 
-- **Single Player** opens the skirmish lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), the original campaign maps from your install, AoE3's random maps, or maps made with the World Generator.
+- **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), the original campaign maps from your install, AoE3's random maps, or maps made with the World Generator.
 - **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town (on Radmin VPN or Hamachi as well; over the internet without a VPN is not supported).
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
 - In a match, **F10** or the **Menu** button opens the game menu.
@@ -98,6 +98,7 @@ All keys can be changed under **Options › Controls**.
 | **H** | Home City shipments |
 | **T** (hold) | Throw torches at a building |
 | **G** | Board a ship / go ashore; stand on your wall post or man your watchtower (you become the tower and fire its guns) / leave |
+| **3**–**8** | Hero powers (Sharpshooter, Spyglass, War Chief powers...), shown under the hero card |
 | **Esc** | Free the mouse |
 
 </td><td>
@@ -106,7 +107,7 @@ All keys can be changed under **Options › Controls**.
 |---|---|
 | **Tab** | RTS view ↔ hero |
 | **Drag / click** | Select (**Shift** adds) |
-| **Right-click** | Move · attack an enemy · follow a friend |
+| **Right-click** | Move · attack an enemy · follow a friend · with a building selected: set its gather point |
 | **WASD** / screen edges | Pan |
 | **Q / E** or middle-drag | Rotate |
 | **Wheel** | Zoom |

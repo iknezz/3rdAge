@@ -131,6 +131,25 @@ func civ_rules(player: int) -> Dictionary:
 	return {"age_techs": [native["age_tech"]]} if not native.is_empty() else {}
 
 
+func set_status(player: int, name: String, status: String) -> void:
+	var state: Dictionary = _state.get(player, {})
+	if state.is_empty() or state["active"].has(name.to_lower()):
+		return
+	state["status"][name.to_lower()] = status
+	_dirty[player] = true
+	call_deferred("_flush")
+
+
+func set_enabled(player: int, unit_name: String, on: bool) -> void:
+	var state: Dictionary = _state.get(player, {})
+	if state.is_empty() or unit_name == "":
+		return
+	state["enabled"][unit_name.to_lower()] = on
+	state["protos"].clear()
+	_dirty[player] = true
+	call_deferred("_flush")
+
+
 func native_entry(name: String) -> Dictionary:
 	_load()
 	for key: String in natives:

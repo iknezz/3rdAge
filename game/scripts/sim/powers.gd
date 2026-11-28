@@ -6,6 +6,19 @@ const SUPPORTED := ["CeaseFire", "Informers", "AttackBlessing", "GoodFortune"]
 const HEALED_TYPE := "LogicalTypeHealed"
 const DEFAULT_ACTIVE := 10.0
 const SEPARATOR := "|"
+const UNIT_ACTION := "UnitAction"
+const TEMP_UNIT := "TempUnit"
+const STUN := "Stun"
+const HEAL_ACTION := "Heal"
+const CONVERT_ACTION := "ConvertGuardian"
+const AREA_HEAL := "AreaHeal"
+const REVEAL := "Reveal"
+const ANY_TARGET := "All"
+const MELEE_REACH_UNITS := 1.0
+const RANGE_SLACK := 1.5
+const FALLBACK_REVEAL := 24.0
+const STUN_FALLBACK := 4.0
+var revealers: Array[Dictionary] = []
 
 static var current: Powers = null
 
@@ -27,20 +40,168 @@ static func abilities_of(unit_name: String) -> Array:
 		if not entry is Dictionary:
 			continue
 		var power: Dictionary = Techs.powers.get(str(entry.get("power", "")), {})
-		if SUPPORTED.has(str(power.get("type", ""))):
+		if SUPPORTED.has(str(power.get("type", ""))) and not result.any(func(known: Dictionary) -> bool: return known["name"] == str(entry["power"])):
 			result.append({"name": str(entry["power"]), "rof": float(entry.get("rof", 0.0)), "power": power})
 	return result
 
 
-func _key(building: Building, power_name: String) -> String:
-	return "%d%s%s" % [building.get_instance_id(), SEPARATOR, power_name]
+func _key(owner: Node, power_name: String) -> String:
+	return "%d%s%s" % [owner.get_instance_id(), SEPARATOR, power_name]
 
 
-func cooldown_left(building: Building, power_name: String) -> float:
-	return maxf(float(_ready_at.get(_key(building, power_name), 0.0)) - clock, 0.0)
+func cooldown_left(owner: Node, power_name: String) -> float:
+	return maxf(float(_ready_at.get(_key(owner, power_name), 0.0)) - clock, 0.0)
 
 
-func cooldown_fraction(building: Building, ability: Dictionary) -> float:
+static func unit_abilities(unit: Unit) -> Array:
+	var result: Array = []
+	if unit == null:
+		return result
+	for entry: Variant in Techs.abilities.get(unit.unit_name.to_lower(), []):
+		if not entry is Dictionary:
+			continue
+		var power: Dictionary = Techs.powers.get(str(entry.get("power", "")), {})
+		var kind := _unit_kind(unit, power)
+		if kind != "" and not result.any(func(known: Dictionary) -> bool: return known["name"] == str(entry["power"])):
+			result.append({"name": str(entry["power"]), "rof": float(entry.get("rof", 0.0)), "power": power, "kind": kind})
+	return result
+
+
+static func _unit_kind(unit: Unit, power: Dictionary) -> String:
+	var kind := str(power.get("type", ""))
+	if kind == TEMP_UNIT:
+		return REVEAL
+	if kind == STUN:
+		return STUN
+	if kind != UNIT_ACTION:
+		return ""
+	var action := str(power.get("unitaction", ""))
+	if action == "" or not Techs.action_enabled(unit.player, unit.unit_name, action):
+		return ""
+	if action == HEAL_ACTION:
+		return AREA_HEAL
+	if action == STUN or action == CONVERT_ACTION:
+		return action
+	var tactic := Techs.tactic_action(unit.unit_name, action)
+	if str(tactic.get("type", "")) == "Attack" and Attack.named(AssetCache.unit(unit.unit_name), action) != null:
+		return "attack"
+	return ""
+
+
+static func needs_target(ability: Dictionary) -> bool:
+	return str(ability["kind"]) in ["attack", STUN, CONVERT_ACTION]
+
+
+static func fits_target(ability: Dictionary, target: Unit) -> bool:
+	var wanted := str(ability["power"].get("abstractattacktargettype", ANY_TARGET))
+	var refused := str(ability["power"].get("explicitlyrestrictedattacktargettype", ""))
+	if refused != "" and target.unit_types.has(refused):
+		return false
+	return wanted == ANY_TARGET or target.unit_types.has(wanted) or target.unit_name == wanted
+
+
+func cast_unit(caster: Unit, power_name: String, target: Unit, point: Vector3) -> String:
+	if caster == null or not caster.is_alive():
+		return "the caster is not ready"
+	var ability: Dictionary = {}
+	for entry: Dictionary in unit_abilities(caster):
+		if str(entry["name"]) == power_name:
+			ability = entry
+	if ability.is_empty():
+		return "no such power"
+	var left := cooldown_left(caster, power_name)
+	if left > 0.0:
+		return "ready in %d s" % ceili(left)
+	var power: Dictionary = ability["power"]
+	var seconds := Techs._number(power.get("activetime", DEFAULT_ACTIVE))
+	if needs_target(ability):
+		if target == null or not is_instance_valid(target) or not target.is_targetable():
+			return "no target"
+		if not fits_target(ability, target):
+			return "not a valid target"
+		if ability["kind"] != CONVERT_ACTION and not GameConfig.is_enemy(caster.player, target.player):
+			return "not an enemy"
+	match str(ability["kind"]):
+		"attack":
+			var attack := Attack.named(AssetCache.unit(caster.unit_name), str(power.get("unitaction", "")))
+			var reach_units := _action_range(caster, str(power.get("unitaction", "")))
+			attack.ranged = reach_units > 0.0
+			var reach := (reach_units if reach_units > 0.0 else MELEE_REACH_UNITS + Techs._number(power.get("radius", 0.0))) * GameConfig.AOE3_UNIT_SCALE
+			if caster.global_position.distance_to(target.global_position) > reach + RANGE_SLACK:
+				return "out of range"
+			caster.combat.cooldown = 0.0
+			caster.combat.melee_cooldown = 0.0
+			caster.combat.cancel()
+			if not caster.combat.start(attack, target.chest_position(), target, 0.0):
+				return "busy"
+		STUN:
+			var radius := Techs._number(power.get("radius", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+			var stunned := 0
+			for node in get_tree().get_nodes_in_group("units"):
+				var other := node as Unit
+				if other and other.is_targetable() and GameConfig.is_enemy(caster.player, other.player) and fits_target(ability, other):
+					var close := other == target if radius <= 0.0 else other.global_position.distance_to(caster.global_position) <= radius + RANGE_SLACK
+					if close:
+						other.stun(maxf(seconds, STUN_FALLBACK) if radius <= 0.0 else seconds)
+						stunned += 1
+			if stunned == 0:
+				return "nothing in reach"
+		CONVERT_ACTION:
+			if caster.global_position.distance_to(target.global_position) > Techs._number(power.get("radius", 5.0)) * GameConfig.AOE3_UNIT_SCALE + RANGE_SLACK * 4.0:
+				return "out of range"
+			_convert(target, caster.player)
+		AREA_HEAL:
+			_active.append({"player": caster.player, "type": AREA_HEAL, "left": seconds, "power": power, "healed": {}, "caster": caster,
+				"radius": Techs._number(power.get("radius", 10.0)) * GameConfig.AOE3_UNIT_SCALE})
+		REVEAL:
+			var created := str(power.get("createunit", ""))
+			var sight := Techs._number(Techs.proto(caster.player, created).get("los", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+			var follow := str(power.get("alwaysaddtoplayer", "")) == "1"
+			revealers.append({"player": caster.player, "point": caster.global_position if follow or point == Vector3.INF else point,
+				"follow": caster if follow else null, "radius": sight if sight > 0.0 else FALLBACK_REVEAL, "left": seconds})
+	_ready_at[_key(caster, power_name)] = clock + float(ability["rof"])
+	return ""
+
+
+func _action_range(unit: Unit, action_name: String) -> float:
+	for entry: Variant in Techs._list(Techs.proto(unit.player, unit.unit_name).get("protoaction", [])):
+		if entry is Dictionary and str(entry.get("name", "")) == action_name:
+			return Techs._number(entry.get("maxrange", 0.0))
+	return 0.0
+
+
+func _convert(target: Unit, player: int) -> void:
+	if world == null or not world.has_method("spawn"):
+		return
+	var share := target.hp / maxf(target.max_hp, 1.0)
+	var replacement: Unit = world.spawn(target.unit_name, target.global_position, world._civ(player), player)
+	if replacement:
+		replacement.rotation.y = target.rotation.y
+		replacement.set_controller(AIController.new())
+		replacement.hp = replacement.max_hp * clampf(share, 0.05, 1.0)
+	target.queue_free()
+
+
+func add_revealer(player: int, revealer_name: String, point: Vector3, radius: float) -> void:
+	revealers = revealers.filter(func(entry: Dictionary) -> bool: return str(entry.get("name", "")) != revealer_name or revealer_name == "")
+	revealers.append({"player": player, "point": point, "follow": null, "radius": radius, "left": INF, "name": revealer_name, "on": true})
+
+
+func set_revealer_active(revealer_name: String, on: bool) -> void:
+	for entry: Dictionary in revealers:
+		if str(entry.get("name", "")) == revealer_name:
+			entry["on"] = on
+
+
+func revealed_by(player: int) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for entry: Dictionary in revealers:
+		if int(entry["player"]) == player and bool(entry.get("on", true)):
+			found.append(entry)
+	return found
+
+
+func cooldown_fraction(building: Node, ability: Dictionary) -> float:
 	var total := float(ability.get("rof", 0.0))
 	return 1.0 - cooldown_left(building, str(ability["name"])) / total if total > 0.0 else 1.0
 
@@ -105,19 +266,31 @@ func _physics_process(delta: float) -> void:
 	clock += delta
 	for entry: Dictionary in _active:
 		entry["left"] = float(entry["left"]) - delta
-		if entry["type"] == "GoodFortune" and Net.simulates():
+		if (entry["type"] == "GoodFortune" or entry["type"] == AREA_HEAL) and Net.simulates():
 			_heal(entry, delta)
 	_active = _active.filter(func(entry: Dictionary) -> bool: return float(entry["left"]) > 0.0)
+	for entry: Dictionary in revealers:
+		entry["left"] = float(entry["left"]) - delta
+		var follow: Variant = entry.get("follow")
+		if follow is Unit and is_instance_valid(follow):
+			entry["point"] = (follow as Unit).global_position
+	revealers = revealers.filter(func(entry: Dictionary) -> bool: return float(entry["left"]) > 0.0)
 
 
 func _heal(entry: Dictionary, delta: float) -> void:
 	var power: Dictionary = entry["power"]
-	var rate := Techs._number(power.get("rate", 0.0))
 	var limit := Techs._number(power.get("hitpointstoheal", 0.0))
+	var rate := Techs._number(power.get("rate", 0.0))
+	if rate <= 0.0:
+		rate = limit / maxf(Techs._number(power.get("activetime", DEFAULT_ACTIVE)), 0.1)
 	var healed: Dictionary = entry["healed"]
+	var caster: Variant = entry.get("caster")
+	var radius := float(entry.get("radius", 0.0))
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit == null or unit.player != int(entry["player"]) or unit.life != Unit.Life.ALIVE or not unit.unit_types.has(HEALED_TYPE) or unit.hp >= unit.max_hp:
+			continue
+		if radius > 0.0 and caster is Unit and is_instance_valid(caster) and unit.global_position.distance_to((caster as Unit).global_position) > radius:
 			continue
 		var key := unit.get_instance_id()
 		var room := limit - float(healed.get(key, 0.0))

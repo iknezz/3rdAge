@@ -24,6 +24,23 @@ func _ready() -> void:
 	nation.item_selected.emit(0)
 	empire.close()
 	await _wait(0.3)
+	menu.call("_open_single_player")
+	await _wait(0.4)
+	_shot("menu_09_single_player")
+	menu.call("_close_chooser")
+	menu.call("_open_campaign")
+	await _wait(0.6)
+	_shot("menu_10_campaign")
+	var campaign_menu: CampaignMenu = menu.find_children("*", "CampaignMenu", true, false)[0] as CampaignMenu
+	var listed := campaign_menu.get("_campaign_list") as ItemList
+	print("MENU campaigns: %d, nodes listed %d, play %s" % [listed.item_count, (campaign_menu.get("_node_list") as ItemList).item_count, not (campaign_menu.get("_play") as Button).disabled])
+	if listed.item_count > 3:
+		listed.select(3)
+		listed.item_selected.emit(3)
+		await _wait(0.4)
+		_shot("menu_11_campaign_warchief")
+	campaign_menu.close()
+	await _wait(0.3)
 	menu.call("_open_lobby", false)
 	await _wait(0.6)
 	MatchSetup.set_slot(2, {"kind": MatchSetup.KIND_BOT})

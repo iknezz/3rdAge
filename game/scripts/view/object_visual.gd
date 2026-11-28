@@ -23,6 +23,10 @@ const DISTANCE_FADE := 0.08
 const SCENERY_DISTANCE := 140.0
 const RESOURCE_DISTANCE := 260.0
 const DANCER_BONE := "dancer"
+const FIRE_COMPONENT := "FireComp"
+const IDLE_ANIM := "Idle"
+var _fire_slots: Array[Dictionary] = []
+var _dance_level := 0
 
 var manifest: Dictionary = {}
 var model: Node3D = null
@@ -104,6 +108,7 @@ func set_progress(progress: float) -> bool:
 	if model:
 		model.queue_free()
 	_fires.clear()
+	_fire_slots.clear()
 	model = next
 	model_file = files[0]
 	model.name = "Model"
@@ -149,12 +154,34 @@ func _add_scope_attachments() -> void:
 
 
 func _attach_definition(parent: Node3D, definition: Dictionary) -> void:
-	for component: Variant in definition.get("components", {}).values():
+	var components: Dictionary = definition.get("components", {})
+	if components.keys().any(func(key: Variant) -> bool: return _fire_level_of(str(key)) >= 0):
+		var holder := Node3D.new()
+		parent.add_child(holder)
+		var slot := {"parent": parent, "definition": definition, "holder": holder}
+		_fire_slots.append(slot)
+		_fill_fire(slot, _dance_level)
+		return
+	var idle: Array = definition.get("anims", {}).get(IDLE_ANIM, {}).get("components", [])
+	var chosen_names: Array = components.keys() if idle.is_empty() else idle.filter(func(key: Variant) -> bool: return components.has(key))
+	_attach_components(parent, definition, chosen_names)
+
+
+func _attach_components(parent: Node3D, definition: Dictionary, chosen_names: Array) -> void:
+	var components: Dictionary = definition.get("components", {})
+	for key: Variant in chosen_names:
+		var component: Variant = components.get(key)
 		if not component is Dictionary:
 			continue
 		var chosen := Variants.pick(component.get("variants", []), selectors, _random)
 		for asset: Variant in chosen.get("assets", []):
-			if not asset is Dictionary or asset.get("type") != "GrannyModel":
+			if not asset is Dictionary:
+				continue
+			if str(asset.get("type", "")).to_lower() == "particlesystem":
+				for file: String in asset.get("files", []):
+					AoeParticles.attach_file_loop(parent, file)
+				continue
+			if asset.get("type") != "GrannyModel":
 				continue
 			for file: String in asset.get("files", []):
 				var info: Dictionary = manifest.get("models", {}).get(file, {})
@@ -162,12 +189,43 @@ func _attach_definition(parent: Node3D, definition: Dictionary) -> void:
 				if node:
 					parent.add_child(node)
 					UnitVisual.apply_team_color(node, player)
-	for file: String in UnitVisual._particle_files(definition):
-		AoeParticles.attach_file_loop(parent, file)
-	for nested: Variant in definition.get("attachments", {}).values():
-		if nested is Dictionary:
-			for file: String in UnitVisual._particle_files(nested):
-				AoeParticles.attach_file_loop(parent, file)
+		for spec: Variant in chosen.get("attach", []):
+			var nested: Variant = definition.get("attachments", {}).get(str(spec.get("attachment", "")) if spec is Dictionary else "")
+			if nested is Dictionary:
+				for file: String in UnitVisual._particle_files(nested):
+					AoeParticles.attach_file_loop(parent, file)
+
+
+static func _fire_level_of(component_name: String) -> int:
+	if not component_name.begins_with(FIRE_COMPONENT):
+		return -1
+	var digits := component_name.substr(FIRE_COMPONENT.length())
+	return int(digits) if digits.is_valid_int() else -1
+
+
+func _fill_fire(slot: Dictionary, level: int) -> void:
+	var holder: Node3D = slot["holder"]
+	for child in holder.get_children():
+		child.queue_free()
+	var definition: Dictionary = slot["definition"]
+	var best := ""
+	var best_level := -1
+	for key: Variant in definition.get("components", {}).keys():
+		var found := _fire_level_of(str(key))
+		if found >= 0 and found <= level and found > best_level:
+			best = str(key)
+			best_level = found
+	if best != "":
+		_attach_components(holder, definition, [best])
+
+
+func set_dance_level(level: int) -> void:
+	if level == _dance_level:
+		return
+	_dance_level = level
+	for slot: Dictionary in _fire_slots:
+		if is_instance_valid(slot["holder"]):
+			_fill_fire(slot, level)
 
 
 func dancer_points() -> Array[Vector3]:
