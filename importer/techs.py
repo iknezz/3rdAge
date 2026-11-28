@@ -249,6 +249,16 @@ def native_civs(catalog, rules, civ_section, strings, icon):
     return natives
 
 
+def army_units(catalog):
+    names = []
+    for rule in civ_rules(catalog.sources).values():
+        for army in rule.get("armies", []):
+            for name in [army["army"]] + [member for member, _ in army["units"]]:
+                if name and name not in names:
+                    names.append(name)
+    return names
+
+
 def alliance_units(catalog):
     tree = TechTree(catalog.sources)
     tribes = subcivs(catalog)
@@ -375,7 +385,7 @@ def powers(catalog, strings, icon):
     return found
 
 
-def build(catalog, civ_section, icon, extra_roots=()):
+def build(catalog, civ_section, icon, extra_roots=(), extra_techs=None):
     rules = civ_rules(catalog.sources)
     strings = catalog.strings()
     natives = native_civs(catalog, rules, civ_section, strings, icon)
@@ -385,6 +395,8 @@ def build(catalog, civ_section, icon, extra_roots=()):
     for key in sorted(chosen):
         tech = chosen[key]
         exported[tech.get("name")] = export_tech(tree, tech, strings, icon)
+    for entry in (extra_techs(tree, strings) if extra_techs else []):
+        exported.setdefault(entry["name"], entry)
     civs = {}
     for civ in civ_section:
         rule = rules.get(civ, {})

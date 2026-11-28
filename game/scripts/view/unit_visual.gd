@@ -130,7 +130,7 @@ func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.
 		push_error("unit %s is not in the asset cache" % unit_name)
 		return false
 	_selectors = Variants.selectors_for(selectors)
-	_random.randomize()
+	Variants.seed_random(_random)
 	Variants.choose_variation(manifest.get("body", []), _selectors, _random)
 	var variant := pick_variant(manifest.get("body", []))
 	if variant.has("submodel"):

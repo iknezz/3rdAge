@@ -1,5 +1,6 @@
 extends Node3D
 
+const INACTIVE_AI := "ailoaderinactive"
 const MUSKETEER_COUNT := 10
 const MUSKETEER_SPACING := 1.5
 const MUSKETEER_DISTANCE := 2.0
@@ -173,23 +174,64 @@ func _ready() -> void:
 	for player in MatchSetup.players():
 		if not MatchSetup.is_bot(player):
 			continue
-		var bot := EnemyAI.new()
-		bot.name = "EnemyAI%d" % player
-		add_child(bot)
-		bot.setup(self, player)
-		bot.wave_launched.connect(func(target: Node3D, size: int) -> void:
-			if target == null:
-				return
-			var text := "%s is attacking with %d soldiers!" % [str(MatchSetup.slot_of(player).get("name", "The enemy")), size]
-			for human in MatchSetup.players():
-				if not MatchSetup.is_bot(human) and GameConfig.is_enemy(player, human):
-					_tell(human, text))
-		bots.append(bot)
-		if enemy_ai == null and GameConfig.is_enemy(GameConfig.local_player, player):
-			enemy_ai = bot
+		_start_bot(player)
 	if Net.is_host():
 		Net.host_waiting()
 	_finish_ready()
+
+
+func _start_bot(player: int) -> EnemyAI:
+	var bot := EnemyAI.new()
+	bot.name = "EnemyAI%d" % player
+	add_child(bot)
+	bot.setup(self, player)
+	bot.wave_launched.connect(func(target: Node3D, size: int) -> void:
+		if target == null:
+			return
+		var text := "%s is attacking with %d soldiers!" % [str(MatchSetup.slot_of(player).get("name", "The enemy")), size]
+		for human in MatchSetup.players():
+			if not MatchSetup.is_bot(human) and GameConfig.is_enemy(player, human):
+				_tell(human, text))
+	bots.append(bot)
+	if enemy_ai == null and GameConfig.is_enemy(GameConfig.local_player, player):
+		enemy_ai = bot
+	return bot
+
+
+func take_over_simulation() -> void:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.puppet:
+			building.puppet = false
+			adopt_building(building)
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or not unit.puppet:
+			continue
+		unit.puppet = false
+		if unit.agent:
+			unit.agent.avoidance_enabled = true
+		if unit == hero:
+			continue
+		if not unit.controller is DirectController:
+			unit.set_controller(AIController.new())
+	if field:
+		field.navigation_enabled = true
+		field.request_rebake()
+	for player in MatchSetup.players():
+		if MatchSetup.is_bot(player) and not bots.any(func(bot: EnemyAI) -> bool: return bot.player == player):
+			_start_bot(player)
+
+
+func adopt_building(building: Building) -> void:
+	if not building.trained.is_connected(_on_trained):
+		building.trained.connect(_on_trained)
+		building.researched_here.connect(_on_researched_here)
+		building.destroyed.connect(func(_building: Building) -> void: field.request_rebake())
+		if building.unit_name == TradeRoutes.POST and trade_routes:
+			trade_routes.claim(building)
+		if not MatchSetup.is_bot(building.player):
+			building.damaged.connect(_on_building_damaged)
 
 
 func _campaign_starts() -> Dictionary:
@@ -229,11 +271,18 @@ func _start_campaign() -> void:
 	campaign.dialogue.connect(hud.show_dialogue)
 	campaign.ended.connect(_on_campaign_ended)
 	for player in MatchSetup.players():
+		var plan: Dictionary = WorldMap.data.player_ai.get(str(player), {}) if WorldMap.data else {}
+		var script := str(plan.get("script", ""))
+		var params: Dictionary = plan.get("params", {})
+		if script.to_lower() == INACTIVE_AI or str(params.get("cvInactiveAI", "false")) == "true":
+			continue
 		if MatchSetup.is_bot(player) and _owns_town_center(player):
 			var bot := EnemyAI.new()
 			bot.name = "EnemyAI%d" % player
 			add_child(bot)
 			bot.setup(self, player)
+			if script != "":
+				bot.apply_script(script, params)
 			bots.append(bot)
 			if enemy_ai == null and GameConfig.is_enemy(local, player):
 				enemy_ai = bot
@@ -284,6 +333,7 @@ func _place_treasures() -> void:
 
 
 func _finish_ready() -> void:
+	Economy.start_economy()
 	if _autotest_dir == "":
 		Music.play_category("gameplay")
 		var battle_music := BattleMusic.new()
@@ -510,14 +560,9 @@ func place_building(unit_name: String, at: Vector3, owner_player: int, complete:
 	if not building.setup(unit_name, owner_player, complete):
 		building.queue_free()
 		return null
-	building.trained.connect(_on_trained)
-	building.destroyed.connect(func(_building: Building) -> void: field.request_rebake())
-	if unit_name == TradeRoutes.POST and trade_routes:
-		trade_routes.claim(building)
+	adopt_building(building)
 	if field and field.grass:
 		field.grass.clear_area(building.global_position, building.radius + GRASS_CLEARANCE)
-	if not MatchSetup.is_bot(owner_player):
-		building.damaged.connect(_on_building_damaged)
 	field.request_rebake()
 	Net.register(building)
 	Economy.invalidate_counts()
@@ -740,6 +785,19 @@ func _on_shipment_sent(player: int, card: String) -> void:
 	_tell(player, "Shipment on its way: %s" % Techs.display(card))
 
 
+func _on_researched_here(building: Building, tech: String) -> void:
+	if not Net.simulates():
+		return
+	var index := 0
+	for item: Array in HomeCity.shipped(tech):
+		for count in int(item[1]):
+			_deliver_unit(building.player, str(item[0]), building, index)
+			index += 1
+	var shipment := HomeCity.card_text(tech)
+	if shipment != "":
+		_tell(building.player, "%s arrived at the %s: %s" % [Techs.display(tech), Techs.unit_display(building.player, building.unit_name), shipment])
+
+
 func _on_shipment_arrived(player: int, card: String) -> void:
 	if not Net.simulates():
 		return
@@ -951,6 +1009,7 @@ func _place_map_objects(props_only := false) -> void:
 		var resource: Variant = manifest.get("proto", {}).get("initialresource", null)
 		if resource != null and props_only:
 			continue
+		Variants.next_seed = int(obj.get("id", -1))
 		if resource != null:
 			var site := place_resource(unit_name, at, yaw)
 			if site:
@@ -963,6 +1022,7 @@ func _place_map_objects(props_only := false) -> void:
 			placed += 1
 			if campaign:
 				campaign.register(str(obj.get("name", "")), prop)
+		Variants.next_seed = -1
 	print("map %s: %d objects placed" % [map.id, placed])
 
 

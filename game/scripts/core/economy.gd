@@ -4,8 +4,11 @@ signal age_started(player: int, age: int)
 signal age_reached(player: int, age: int)
 signal wonder_finished(building: Building)
 
-const KINDS := ["Food", "Wood", "Gold"]
-const LABELS := {"Food": "Food", "Wood": "Wood", "Gold": "Coin"}
+const KINDS := ["Food", "Wood", "Gold", "Trade"]
+const GATHERED := ["Food", "Wood", "Gold"]
+const EXPORT := "Trade"
+const EXPORT_ACTION := "AutoGatherTrade"
+const LABELS := {"Food": "Food", "Wood": "Wood", "Gold": "Coin", "Trade": "Export"}
 const POPULATION_LIMIT := 200
 const AGE_NAMES := ["Discovery Age", "Colonial Age", "Fortress Age", "Industrial Age", "Imperial Age"]
 const AGE_NUMERALS := ["I", "II", "III", "IV", "V"]
@@ -32,6 +35,8 @@ var ages: Dictionary = {}
 var aging: Dictionary = {}
 var cheat_speed: Dictionary = {}
 var market: Dictionary = {}
+var _granted: Dictionary = {}
+var _deferring := false
 var _count_frame := -1
 var _counts: Dictionary = {}
 
@@ -251,7 +256,7 @@ func _extra_enabled(player: int, want_buildings: bool) -> Array[String]:
 		if listed.has(key):
 			continue
 		var manifest := AssetCache.unit(key)
-		if manifest.is_empty() or manifest.has("stub"):
+		if manifest.is_empty() or (manifest.has("stub") and Techs.army_members(player, key).is_empty()):
 			continue
 		var is_building := Techs.types_of(key).has("building")
 		if is_building == want_buildings and not Techs.types_of(key).has("abstractwall"):
@@ -280,8 +285,10 @@ func reset(player: int, amounts: Dictionary) -> void:
 	gathered[player] = {}
 	ages[player] = 0
 	aging.erase(player)
+	var early: Dictionary = _granted.get(player, {})
+	_granted.erase(player)
 	for kind: String in KINDS:
-		stock[player][kind] = float(amounts.get(kind, 0.0))
+		stock[player][kind] = float(amounts.get(kind, 0.0)) + float(early.get(kind, 0.0))
 		gathered[player][kind] = 0.0
 
 
@@ -344,8 +351,27 @@ func amount(player: int, kind: String) -> float:
 	return float(stock.get(player, {}).get(kind, 0.0))
 
 
+func clear_match() -> void:
+	stock.clear()
+	gathered.clear()
+	_granted.clear()
+	_deferring = true
+
+
+func start_economy() -> void:
+	_deferring = false
+	for player: int in _granted.keys():
+		if not stock.has(player):
+			reset(player, {})
+
+
 func add(player: int, kind: String, value: float) -> void:
 	if not stock.has(player):
+		if _deferring:
+			var early: Dictionary = _granted.get(player, {})
+			early[kind] = float(early.get(kind, 0.0)) + value
+			_granted[player] = early
+			return
 		reset(player, {})
 	stock[player][kind] = amount(player, kind) + value
 	gathered[player][kind] = float(gathered[player].get(kind, 0.0)) + value
@@ -400,6 +426,10 @@ func population_cap(player: int) -> int:
 		if building and building.player == player and building.is_complete():
 			total += building.pop_cap
 	return mini(total, POPULATION_LIMIT)
+
+
+func uses_export(player: int) -> bool:
+	return amount(player, EXPORT) > 0.0 or Techs.action_enabled(player, villager_for(player), EXPORT_ACTION)
 
 
 static func cost_of(proto: Dictionary) -> Dictionary:

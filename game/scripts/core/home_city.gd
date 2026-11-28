@@ -16,6 +16,7 @@ const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehome
 const LAST_AGE := 4
 const NATIVE_CULTURES := ["iroquois", "sioux", "aztec"]
 const ASIAN_CULTURES := ["japanese", "chinese", "indian"]
+const EXPLORER_FLAG := "ExplorerUpgrade"
 
 var _closed: Dictionary = {}
 var data: Dictionary = {}
@@ -136,7 +137,117 @@ func bought_count(civ: String) -> int:
 
 
 func new_cards(civ: String) -> int:
-	return maxi(0, level_of(civ) - 1 - bought_count(civ))
+	return maxi(0, level_of(civ) - 1 - bought_count(civ) - explorer_owned(civ).size())
+
+
+func scene_of(civ: String) -> Dictionary:
+	return civ_data(civ).get("scene", {})
+
+
+func explorer_upgrades() -> Array[String]:
+	Techs.is_ready()
+	var result: Array[String] = []
+	for name: String in Techs.techs:
+		if (Techs.techs[name].get("flags", []) as Array).has(EXPLORER_FLAG):
+			result.append(name)
+	result.sort_custom(func(a: String, b: String) -> bool:
+		var level_a := int(Techs.techs[a].get("level", 0))
+		var level_b := int(Techs.techs[b].get("level", 0))
+		return level_a < level_b or (level_a == level_b and a < b))
+	return result
+
+
+func explorer_owned(civ: String) -> Array:
+	var entry := city(civ)
+	if not entry.get("explorer") is Array:
+		entry["explorer"] = []
+	return entry["explorer"]
+
+
+func explorer_problem(civ: String, tech: String) -> String:
+	if explorer_owned(civ).has(tech):
+		return "already learned"
+	var data := Techs.entry(tech)
+	if data.is_empty():
+		return "unknown upgrade"
+	if int(data.get("level", 0)) > level_of(civ):
+		return "needs Home City level %d" % int(data.get("level", 0))
+	for needed: Variant in data.get("prereqs", []):
+		if not explorer_owned(civ).has(str(needed)):
+			return "needs %s first" % Techs.display(str(needed))
+	if new_cards(civ) <= 0:
+		return "no points left: you get one for each Home City level"
+	return ""
+
+
+func learn_explorer(civ: String, tech: String) -> bool:
+	if explorer_problem(civ, tech) != "":
+		return false
+	explorer_owned(civ).append(tech)
+	save_career()
+	return true
+
+
+func props_of(civ: String) -> Array:
+	return scene_of(civ).get("props", [])
+
+
+func props_owned(civ: String) -> Array:
+	var entry := city(civ)
+	if not entry.get("props") is Array:
+		var owned: Array = []
+		for prop: Dictionary in props_of(civ):
+			if bool(prop.get("active", false)):
+				owned.append(str(prop["name"]))
+		entry["props"] = owned
+		entry["active_props"] = owned.duplicate()
+	return entry["props"]
+
+
+func props_active(civ: String) -> Array:
+	props_owned(civ)
+	var entry := city(civ)
+	if not entry.get("active_props") is Array:
+		entry["active_props"] = []
+	return entry["active_props"]
+
+
+func customizations_left(civ: String) -> int:
+	var free := props_of(civ).filter(func(prop: Dictionary) -> bool: return bool(prop.get("active", false))).size()
+	return maxi(0, level_of(civ) - 1 - (props_owned(civ).size() - free))
+
+
+func prop_problem(civ: String, prop: Dictionary) -> String:
+	if props_owned(civ).has(str(prop.get("name", ""))):
+		return ""
+	if int(prop.get("level", 0)) > level_of(civ):
+		return "needs Home City level %d" % int(prop.get("level", 0))
+	if customizations_left(civ) <= 0:
+		return "no customizations left: you get one for each Home City level"
+	return ""
+
+
+func add_prop(civ: String, prop: Dictionary) -> bool:
+	var name := str(prop.get("name", ""))
+	if props_owned(civ).has(name) or prop_problem(civ, prop) != "":
+		return false
+	props_owned(civ).append(name)
+	set_prop_active(civ, prop, true)
+	return true
+
+
+func set_prop_active(civ: String, prop: Dictionary, on: bool) -> void:
+	var name := str(prop.get("name", ""))
+	var active := props_active(civ)
+	if on and str(prop.get("type", "")) == "LightSet":
+		for other: Dictionary in props_of(civ):
+			if str(other.get("type", "")) == "LightSet":
+				active.erase(str(other["name"]))
+	if on and not active.has(name) and props_owned(civ).has(name):
+		active.append(name)
+	elif not on:
+		active.erase(name)
+	save_career()
 
 
 func unlock_problem(civ: String, tech: String) -> String:
@@ -282,6 +393,9 @@ func setup_match() -> void:
 			deck = default_deck(civ)
 		_match[player] = {"civ": civ, "xp": 0.0, "total": 0.0, "earned": 0, "sent": [], "used": {}, "deck": deck.duplicate(), "transit": [],
 			"city": city_name(civ) if player == GameConfig.local_player else str(civ_data(civ).get("city_name", civ))}
+		if player == GameConfig.local_player and Net.simulates():
+			for tech: Variant in explorer_owned(civ):
+				Techs.activate(player, str(tech), false)
 
 
 func has_player(player: int) -> bool:

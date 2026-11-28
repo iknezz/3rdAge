@@ -5,6 +5,14 @@ const RANGED_NAMES := ["VolleyRangedAttack", "RangedAttack", "DefendRangedAttack
 const MELEE_NAMES := ["HandAttack", "VolleyHandAttack", "MeleeHandAttack", "DefendHandAttack"]
 const SPECIAL_WORDS := ["building", "sharpshoot", "crackshot", "swashbuckler", "heal", "convert"]
 const DEFAULT_HIT_TIME := 0.4
+const RANGED_WEAPONS := [["crossbow", "Crossbow"], ["blowgun", "Blowgun"], ["bow", "Bow"], ["rifle", "Rifle"], ["pistol", "Pistol"], ["musket", "Musket"],
+	["gun", "Musket"], ["javelin", "Javelin"], ["atlatl", "Atlatl"], ["sling", "Sling"], ["rocket", "Rockets"], ["bomb", "Bombs"]]
+const MELEE_WEAPONS := [["naginata", "Naginata"], ["katana", "Katana"], ["sword", "Sword"], ["sabre", "Sabre"], ["club", "Club"], ["tomahawk", "Tomahawk"],
+	["axe", "Axe"], ["lance", "Lance"], ["pike", "Pike"], ["spear", "Spear"], ["mace", "Mace"], ["stick", "Staff"], ["staff", "Staff"], ["knife", "Knife"],
+	["dagger", "Knife"], ["whip", "Whip"], ["urumi", "Urumi"], ["hammer", "Hammer"], ["flail", "Flail"], ["musket", "Bayonet"], ["gun", "Bayonet"]]
+const ARROW_WORD := "arrow"
+const GUN_IMPACT := "gun"
+const BARE_IMPACT := "melee_no_weapon"
 
 var name := ""
 var ranged := false
@@ -21,6 +29,28 @@ var outer_distance := 0.0
 var outer_factor := 0.0
 var projectile := ""
 var impact := ""
+var proc_chance := 0.0
+var proc_kind := ""
+var proc_factor := 1.0
+var damage_cap := 0.0
+
+
+static func weapon_name(manifest: Dictionary, attack: Attack) -> String:
+	var held: Array[String] = []
+	var anim: Variant = manifest.get("anims", {}).get(attack.anim)
+	if anim is Dictionary:
+		for spec: Variant in _as_array(anim.get("attach", [])):
+			if spec is Dictionary:
+				held.append(str(spec.get("attachment", "")).to_lower())
+	for pair: Array in (RANGED_WEAPONS if attack.ranged else MELEE_WEAPONS):
+		for name: String in held:
+			if name.contains(str(pair[0])):
+				return str(pair[1])
+	if attack.ranged:
+		if attack.projectile.to_lower().contains(ARROW_WORD):
+			return "Bow"
+		return "Musket" if attack.impact.contains(GUN_IMPACT) else "Ranged attack"
+	return "Fists" if attack.impact.contains(BARE_IMPACT) else "Melee"
 
 
 static func copy_stats(target: Attack, source: Attack) -> void:
@@ -34,6 +64,10 @@ static func copy_stats(target: Attack, source: Attack) -> void:
 	target.area = source.area
 	target.outer_distance = source.outer_distance
 	target.outer_factor = source.outer_factor
+	target.proc_chance = source.proc_chance
+	target.proc_kind = source.proc_kind
+	target.proc_factor = source.proc_factor
+	target.damage_cap = source.damage_cap
 
 
 static func from_manifest(manifest: Dictionary, want_ranged: bool) -> Attack:
@@ -74,6 +108,10 @@ static func _build(manifest: Dictionary, chosen: Dictionary, protos: Array, want
 	attack.area = _number(proto_action.get("damagearea", chosen.get("damagearea")), 0.0) * GameConfig.AOE3_UNIT_SCALE
 	attack.outer_distance = _number(chosen.get("outerdamageareadistance"), 0.0)
 	attack.outer_factor = _number(chosen.get("outerdamageareafactor"), 0.0)
+	attack.proc_chance = _number(proto_action.get("hitpercent"), 0.0) / 100.0
+	attack.proc_kind = _text(proto_action.get("hitpercenttype"))
+	attack.proc_factor = _number(proto_action.get("damagemultiplier"), 1.0)
+	attack.damage_cap = _number(proto_action.get("damagecap"), 0.0)
 	attack.projectile = _text(chosen.get("projectile"))
 	attack.impact = _text(chosen.get("impacteffect")).replace("\\", "/").get_file().to_lower()
 	var reach_units := _number(proto_action.get("maxrange", chosen.get("maxrange")), 12.0 if want_ranged else 1.75)

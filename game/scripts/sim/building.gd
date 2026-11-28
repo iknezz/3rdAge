@@ -3,6 +3,7 @@ extends StaticBody3D
 
 signal completed(building: Building)
 signal trained(building: Building, unit_name: String)
+signal researched_here(building: Building, tech: String)
 signal destroyed(building: Building)
 signal damaged(building: Building, amount: float, source: Node)
 
@@ -579,6 +580,7 @@ func _physics_process(delta: float) -> void:
 			Techs.activate(player, tech_of(finished))
 			Net.world_event("tech", [player, tech_of(finished)])
 			_route_upgrade(tech_of(finished))
+			researched_here.emit(self, tech_of(finished))
 		else:
 			for index in batch(finished):
 				trained.emit(self, finished)

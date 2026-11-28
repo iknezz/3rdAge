@@ -9,6 +9,9 @@ signal knocked_out(unit: Unit)
 signal revived(unit: Unit)
 
 const ACCELERATION := 30.0
+const DODGE_TECH := "YPDodge"
+const DODGE_POWER := "ypPowerDodge"
+const DODGE_FLASH := 0.3
 const TURN_RATE := 10.0
 const DEEP_WATER_LOOKAHEAD := 0.8
 const CAPSULE_RADIUS := 0.35
@@ -42,6 +45,7 @@ const STACK_GAP := 0.1
 const HEALED_TYPE := "LogicalTypeHealed"
 const FALLBACK_HEAL_RANGE := 12.0
 
+static var _dodge_rof: Dictionary = {}
 var unit_name := "Explorer"
 var title := ""
 var perch: Building = null
@@ -59,6 +63,9 @@ var gather_rates: Dictionary = {}
 var build_rate := 0.0
 var build_rates: Dictionary = {}
 var heal_rate := 0.0
+var export_rate := 0.0
+var critical_until := 0.0
+var dodge_ready_at := 0.0
 var heal_range := 0.0
 var regen_rate := 0.0
 var regen_idle := 0.0
@@ -201,6 +208,7 @@ func _read_proto(manifest: Dictionary) -> void:
 	build_rate = 0.0
 	build_rates.clear()
 	heal_rate = 0.0
+	export_rate = 0.0
 	armor.clear()
 	population = int(float(proto.get("populationcount", 0)))
 	var listed_types: Variant = proto.get("unittype", [])
@@ -216,6 +224,8 @@ func _read_proto(manifest: Dictionary) -> void:
 				continue
 			if action.get("name") == "Gather" or action.get("name") == "CrateGather":
 				gather_rates[str(rate["@type"])] = float(rate.get("#text", 0.0))
+			elif action.get("name") == Economy.EXPORT_ACTION and str(rate["@type"]) == Economy.EXPORT and Techs.action_enabled(player, unit_name, Economy.EXPORT_ACTION):
+				export_rate = float(rate.get("#text", 0.0))
 			elif action.get("name") == "Build":
 				build_rates[str(rate["@type"])] = float(rate.get("#text", 0.0))
 				if str(rate["@type"]) == "Building":
@@ -350,6 +360,27 @@ static func outgoing(source: Node, damage_type: String) -> float:
 	return factor
 
 
+func _dodges() -> bool:
+	if not _dodge_rof.has(unit_name):
+		var rof := 0.0
+		for entry: Variant in Techs.abilities.get(unit_name.to_lower(), []):
+			if entry is Dictionary and str(entry.get("power", "")) == DODGE_POWER:
+				rof = float(entry.get("rof", 0.0))
+		_dodge_rof[unit_name] = rof
+	var every: float = _dodge_rof[unit_name]
+	if every <= 0.0 or not Techs.is_active(player, DODGE_TECH):
+		return false
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < dodge_ready_at:
+		return false
+	dodge_ready_at = now + every
+	return true
+
+
+func always_critical() -> bool:
+	return Time.get_ticks_msec() / 1000.0 < critical_until
+
+
 func boost_of(key: String) -> float:
 	return float(boost.get(key, 1.0))
 
@@ -409,6 +440,9 @@ func stun(seconds: float) -> void:
 
 func take_damage(amount: float, damage_type: String, source: Node) -> void:
 	if not is_targetable() or (Powers.current and Powers.current.ceasefire() and source != null):
+		return
+	if source != null and _dodges():
+		flash(DODGE_FLASH)
 		return
 	var resisted := amount * outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
@@ -1056,6 +1090,8 @@ func _do_work(target: Node3D, delta: float) -> void:
 		var got := site.take(gather_rate_for(site) * delta)
 		if got > 0.0 and site.kind != Modes.DANCE:
 			Economy.add(player, site.kind, got)
+			if export_rate > 0.0:
+				Economy.add(player, Economy.EXPORT, export_rate * boost_of("export") * delta)
 		return
 	var building := target as Building
 	if building and building.player == player:

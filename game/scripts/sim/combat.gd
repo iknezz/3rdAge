@@ -6,6 +6,15 @@ signal hit_landed(target: Unit, amount: float)
 const EYE_HEIGHT := 1.55
 const RELOAD_GAP := 0.1
 const MELEE_ARC := cos(deg_to_rad(70.0))
+const CRITICAL := "CriticalAttack"
+const CRITICAL_DISCIPLE := "CriticalDisciple"
+const KILLING_BLOW := "KillingBlow"
+const SWEEP := "Sweep"
+const KILLING_SHARE := 0.25
+const DISCIPLE := "ypMonkDisciple"
+const SWEEP_POWER := "ypPowerSweep"
+const SWEEP_RADIUS := 4.0
+const SWEEP_SECONDS := 0.75
 
 var unit: Unit = null
 var ranged: Attack = null
@@ -208,8 +217,7 @@ func _fire() -> void:
 		victim = hit["collider"] as Unit
 	if victim and GameConfig.is_enemy(unit.player, victim.player) and victim.is_targetable():
 		var amount := _attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier(_attack, victim)
-		victim.take_damage(amount, _attack.damage_type, unit)
-		hit_landed.emit(victim, amount)
+		_land(victim, amount)
 	if unit.visual:
 		unit.visual.show_shot(direction, end, victim != null)
 	Net.unit_event(unit, "shot", [direction, end, victim != null])
@@ -374,8 +382,54 @@ func _strike() -> void:
 			unit.visual.show_strike(best.chest_position())
 		Net.unit_event(unit, "strike", [best.chest_position()])
 		var amount := _attack.damage * multiplier(_attack, best)
-		best.take_damage(amount, _attack.damage_type, unit)
-		hit_landed.emit(best, amount)
+		_land(best, amount)
+
+
+func _land(victim: Unit, amount: float) -> void:
+	var proc := _attack.proc_kind != "" and (randf() < _attack.proc_chance or unit.always_critical())
+	match _attack.proc_kind if proc else "":
+		CRITICAL, CRITICAL_DISCIPLE:
+			amount *= maxf(_attack.proc_factor, 1.0)
+		KILLING_BLOW:
+			if victim.hp <= victim.max_hp * KILLING_SHARE:
+				amount = maxf(amount, victim.hp + 1.0)
+		SWEEP:
+			_sweep(victim)
+	var was_alive := victim.is_alive()
+	victim.take_damage(amount, _attack.damage_type, unit)
+	hit_landed.emit(victim, amount)
+	if proc and _attack.proc_kind == CRITICAL_DISCIPLE and was_alive and not victim.is_alive():
+		var scene := unit.get_tree().current_scene
+		if scene and scene.has_method("spawn"):
+			var disciple: Unit = scene.spawn(DISCIPLE, victim.global_position, scene._civ(unit.player), unit.player)
+			if disciple:
+				disciple.set_controller(AIController.new())
+
+
+func _sweep(center_unit: Unit) -> void:
+	var power: Dictionary = Techs.powers.get(SWEEP_POWER, {})
+	var radius := Techs._number(power.get("radius", SWEEP_RADIUS)) * GameConfig.AOE3_UNIT_SCALE
+	var seconds := Techs._number(power.get("activetime", SWEEP_SECONDS))
+	var hurt := 0.0
+	for entry: Variant in Techs._list(Techs.proto(unit.player, unit.unit_name).get("protoaction", [])):
+		if entry is Dictionary and str(entry.get("name", "")) == str(power.get("stundamage", "")):
+			hurt = Techs._number(entry.get("damage", 0.0))
+	for other: Variant in UnitGrid.near(unit.get_tree(), center_unit.global_position, radius):
+		var victim := other as Unit
+		if victim and victim.is_targetable() and GameConfig.is_enemy(unit.player, victim.player) and victim.global_position.distance_to(center_unit.global_position) <= radius:
+			victim.stun(seconds)
+			if hurt > 0.0 and victim != center_unit:
+				victim.take_damage(hurt, "Hand", unit)
+
+
+static func multiplier_against(attack: Attack, types: Array) -> float:
+	var total := 1.0
+	if attack == null:
+		return total
+	for kind: String in attack.bonus:
+		if types.has(kind):
+			total *= float(attack.bonus[kind])
+	return total
 
 
 static func multiplier(attack: Attack, victim: Unit) -> float:

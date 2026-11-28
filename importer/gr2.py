@@ -38,6 +38,7 @@ class GrannyError(Exception):
 SHEAR_TOLERANCE = 1e-3
 REFERENCE_UNITS = 0.615157485
 SANE_TRANSLATION = 500.0
+IDENTITY_QUATERNION = (0.0, 0.0, 0.0, 1.0)
 MIN_AXIS = 1e-8
 
 
@@ -640,11 +641,19 @@ class Clip:
     channels: dict
 
 
+def insane_frames(values):
+    values = np.array(values, dtype=np.float64)
+    finite = np.all(np.isfinite(values), axis=1)
+    magnitude = np.where(finite[:, None], np.abs(np.nan_to_num(values)), np.inf).max(axis=1)
+    return magnitude > SANE_TRANSLATION
+
+
 def hold_sane(values):
     values = np.array(values, dtype=np.float64)
+    bad = insane_frames(values)
     last = None
     for frame in range(len(values)):
-        if np.all(np.isfinite(values[frame])) and float(np.abs(values[frame]).max()) <= SANE_TRANSLATION:
+        if not bad[frame]:
             last = values[frame].copy()
         else:
             values[frame] = last if last is not None else 0.0
@@ -665,13 +674,21 @@ def clip_from_samples(name, samples, model, retime_to=None):
             continue
         column_index = sample_bones.index(track)
         data = frames[:, column_index, :]
-        translation = hold_sane(conversion.points(data[:, 0:3]))
+        points = conversion.points(data[:, 0:3])
+        lost = insane_frames(points)
+        translation = hold_sane(points)
         turned = conversion.quaternions(data[:, 3:7])
         matrices = conversion.scale_shear(data[:, 7:16])
         scale = np.diagonal(matrices, axis1=1, axis2=2).copy()
         for frame in range(len(matrices)):
             if is_sheared(matrices[frame]):
                 turned[frame], scale[frame] = split_scale_shear(turned[frame], matrices[frame])
+        scale[lost] = 0.0
+        for frame in np.flatnonzero(lost):
+            if frame > 0:
+                turned[frame] = turned[frame - 1]
+        turned[~np.all(np.isfinite(turned), axis=1)] = IDENTITY_QUATERNION
+        scale[~np.all(np.isfinite(scale), axis=1)] = 0.0
         rotation = continuous_quaternions(turned)
         channels[bone_index[track]] = (times, translation, rotation, scale)
     return channels

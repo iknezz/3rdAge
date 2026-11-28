@@ -367,6 +367,8 @@ static func _gradient(p: Dictionary) -> Gradient:
 	offsets.sort()
 	var gradient := Gradient.new()
 	var base_opacity := clampf(float(p.get("opacity", 1.0)), 0.0, 1.0)
+	if bool(p.get("additive", false)) and not opacity_points.is_empty():
+		base_opacity = 1.0
 	var tint := _color_of(int(p.get("emissive", 16777215)))
 	var offsets_done: Array[float] = []
 	var colors_out: PackedColorArray = PackedColorArray()

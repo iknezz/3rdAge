@@ -43,6 +43,10 @@ func _ready() -> void:
 				if other.begins_with("--out="):
 					net_test.out_dir = other.substr("--out=".length())
 			add_child(net_test)
+		if argument.begins_with("--relay"):
+			var relay := RelayServer.new()
+			add_child(relay)
+			relay.start(int(argument.get_slice("=", 1)) if argument.contains("=") else RelayPeer.DEFAULT_PORT)
 		if argument.begins_with("--deck-shots="):
 			var decks := DeckShots.new()
 			decks.out_dir = argument.substr("--deck-shots=".length())
@@ -258,7 +262,8 @@ func _open_options() -> void:
 
 
 func _open_empire() -> void:
-	add_child(EditEmpire.new())
+	var nation := str(HomeCity.career.get("nation", "British")).to_lower()
+	add_child(HomeCityView.new() if not HomeCity.scene_of(nation).is_empty() else EditEmpire.new())
 
 
 func _show_credits() -> void:

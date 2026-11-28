@@ -65,7 +65,7 @@ func weapon_raised() -> bool:
 
 
 func local_input() -> Dictionary:
-	var keyboard := not GameConfig.ignore_player_input and not remote
+	var keyboard := not GameConfig.ignore_player_input and not GameConfig.controls_locked and not remote
 	var captured := keyboard and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	if hold_fire_until_release and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		hold_fire_until_release = false

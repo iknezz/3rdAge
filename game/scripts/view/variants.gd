@@ -72,6 +72,17 @@ static func first_variation(variants: Array, selectors: Dictionary) -> void:
 			return
 
 
+static var next_seed := -1
+
+
+static func seed_random(random: RandomNumberGenerator) -> void:
+	if next_seed >= 0:
+		random.seed = next_seed
+		next_seed = -1
+	else:
+		random.randomize()
+
+
 static func choose_variation(variants: Array, selectors: Dictionary, random: RandomNumberGenerator) -> void:
 	if selectors.has("Variation"):
 		return

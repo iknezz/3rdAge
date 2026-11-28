@@ -1493,3 +1493,36 @@ main.py DEFAULT_UI
     art/ui/home_city/*.ddt: the deck builder's art (hc_deck_ui, hc_deckbldr_byage_bot, the building tabs
     hc_ui_tabs / _native / _ind / _byage, card_check, infinity and 2x marks, lock, glow, the parchment
     hc_card_accept) and the Asian cards' icons.
+
+
+After the Home City cards
+homecity.py place_unplaced(cards, buildings)
+    Cards no building tree places (Holy Roman mercenaries for the British, Iroquois cavalry combat, Sioux
+    TEAM medicine men, Aztec canoes, Indian ranged cavalry 2) go under their parent card's building, in
+    the tier row of their level after the parent's row, or into the building whose rollover names
+    mercenaries; revolution cards (revoltcard) stay out (they come with a revolution).
+homecity.py read_scene, read_cam, read_lightset, read_props, explorer_upgrades (HOMECITY_FORMAT 3)
+    Each nation's 3D Home City: the city, water and background visuals and each building's visual and
+    bone become data-only units (scene_unit names HC_<civ>_city, HC_<civ>_<Building>, HCProp_<prop>) that
+    main.py plans like units (scene_proto gives them an AnimFile), so their models, attachments and
+    particles are converted. .cam files (version 6, 198 bytes): position at 0x0A, forward 0x16, up 0x22,
+    field of view (radians) at 0x66. Lightsets from art/lightsets/<name>.lgt. Props from
+    data/homecityprops (and the Asian and native files): Object, LightSet and ReplaceVisual ones the city
+    lists, with their level, bone, building and icon. explorer_upgrades reads the 22 Hero techs of the
+    cut explorer feature from data/sst269.xml into techs.json (flag ExplorerUpgrade, names from the tech
+    names, descriptions from the effects).
+gr2.py insane_frames / clip_from_samples (CLIP_VERSION 2)
+    In 328 sampled clips some debris bones' translations run away (to 1e33 in the worst): those bones are
+    hidden (scale 0) from their first broken frame instead of holding their last position in mid-air.
+    "animation index out of range" is a model used as an animation (rocket, atlatl, train idle): logged
+    as info now (NO_ANIMATION).
+techs.py army_units / main.py armies
+    Every banner army and its members are converted; an army whose anim file is missing becomes a stub
+    unit (units.stub_manifest) so it can still be trained.
+scenario.py _objects, _top_chunks, _camera_tracks, _camera_start, _ai_params; triggers.py _player_records
+    Objects with a custom proto (isCustom 1) use the base proto after it (183 objects in 51 scenarios were
+    dropped before: Town Centers, Trading Posts, heroes). Objects keep their scenario id. The CT chunk
+    after J1 holds the camera tracks (per track: waypoint count, duration in ms, name, BC waypoints of
+    position, quaternion and time), CM the starting camera. Player records (BP, versions 132-159) give
+    every scenario's player names (145 of 145, 11 before) and each player's AI loader, whose
+    preInit/postInit assignments (cv*, bt*, g* and the handicap) are read from the install's AI folders.

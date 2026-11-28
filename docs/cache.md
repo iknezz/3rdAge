@@ -107,6 +107,10 @@ and `cliff_texture` is the cache path of that type's piece texture.
 `trade_routes` lists each route as `{"points": [[x, y, z], ...], "terrain": "dirt"}` (AoE3 units, the
 route type from traderoutes.xml): random maps get them from the generator, campaign scenarios from
 their `Tr` chunks (the editor's waypoints; 38 scenarios have routes).
+Scenario maps also carry `camera_tracks` (`name`, `duration` in ms, `points` of `t` in ms, `at` in
+AoE3 units and `quat` x/y/z/w turning +Z into the view direction), `camera_start` (`at`, `dir`, `up`)
+and `player_ai` (per player number: `script`, the AI loader, and `params`, the values it sets).
+Objects carry their scenario `id`.
 `maps/<id>.bin` holds, little-endian: vertex heights (float32, (w+1)·(h+1), x-major), water surface
 heights (same), water colour (RGBA8 per vertex), texture palette index (uint16 per tile, 65535 none)
 and water type (uint8 per tile, 255 dry).
@@ -129,13 +133,18 @@ cache keeps them.
 ## Home City (`homecity.json`)
 
 Written by `importer/homecity.py`; the manifest's `homecity` field holds the file name.
-`{"format": 2, "levels": {"max_level", "xp_bonus", "levels": [{"xp", "max_deck"}]}, "civs": {...}}`.
+`{"format": 3, "levels": {"max_level", "xp_bonus", "levels": [{"xp", "max_deck"}]}, "civs": {...}}`.
 Each nation (`british`, `xpsioux`, `japanese` ...) has `city_name`, `hero_name`, `cards` (`tech`,
 `max_count` with -1 for no limit, `level` 0/10/25/40, `prereq` the card above it in the tree, `age`,
 `unit_count` the number printed on the card, `infinite_in_last_age`), `decks` (`name`, `default`,
 `cards`) and, since format 2, `buildings`: the Home City buildings that hold cards, in the file's
 order, each with `name`, `title`, `rollover`, `portrait`, `unlock_level`, `cards` (`tech`, `x` the
-column 0-7.7, `y` the row 1-7) and `starting` (the cards a new Home City owns there).
+column 0-7.7, `y` the row 1-7, `extra` for cards the importer placed) and `starting` (the cards a new
+Home City owns there). Format 3 adds `scene`: `city`, `water`, `background` (unit names of data-only
+units in `units/`), `camera` (`at`, `forward`, `up`, `fov` in radians), `lightset_name`, `lightset`
+(the .lgt values), `buildings` (`name`, `title`, `rollover`, `unit`, `bone`, `camera`, `customization`)
+and `props` (`name`, `type`, `title`, `description`, `level`, `unit`, `bone`, `building`, `icon`,
+`variation`, `lightset`, `lightset_values`, `active`). Cards have `revolt` for revolution cards.
 
 ## Campaigns (`campaigns.json`)
 

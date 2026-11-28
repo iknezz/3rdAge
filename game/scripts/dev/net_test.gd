@@ -5,6 +5,9 @@ const JOIN_TIMEOUT := 40.0
 
 var role := "host"
 var out_dir := ""
+var relay_address := ""
+var room := "TEST1"
+var migrate := false
 
 
 func _ready() -> void:
@@ -12,13 +15,22 @@ func _ready() -> void:
 	reparent.call_deferred(get_tree().root)
 	await get_tree().process_frame
 	GameConfig.ignore_player_input = true
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with("--relay-addr="):
+			relay_address = argument.get_slice("=", 1)
+		if argument == "--migrate":
+			migrate = true
+		if argument.begins_with("--room="):
+			room = argument.get_slice("=", 1)
 	Lan.status_changed.connect(func(text: String) -> void: print("NET %s status: %s" % [role, text]))
 	Lan.chat_received.connect(func(line: String) -> void: print("NET %s chat: %s" % [role, line]))
 	multiplayer.server_disconnected.connect(func() -> void: print("NET %s: server disconnected" % role))
 	multiplayer.connection_failed.connect(func() -> void: print("NET %s: connection failed" % role))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: print("NET %s: peer %d disconnected" % [role, id]))
 	multiplayer.connected_to_server.connect(func() -> void: print("NET %s: connected as %d" % [role, multiplayer.get_unique_id()]))
-	if role == "host":
+	if migrate:
+		await _migration()
+	elif role == "host":
 		await _host()
 	else:
 		await _client()
@@ -36,7 +48,10 @@ func _shot(label: String) -> void:
 
 
 func _host() -> void:
-	Lan.host()
+	if relay_address != "":
+		Lan.host_relay(relay_address, room)
+	else:
+		Lan.host()
 	MatchSetup.set_slot(1, {"kind": MatchSetup.KIND_OPEN})
 	MatchSetup.set_slot(2, {"kind": MatchSetup.KIND_BOT, "team": 2})
 	var waited := 0.0
@@ -81,9 +96,50 @@ func _host() -> void:
 	print("NET host: player 2 (%s) buildings %s; Gangsaw active %s" % [Techs.civ_of(2), ", ".join(houses), Techs.is_active(2, "Gangsaw")])
 
 
+func _migration() -> void:
+	if role == "host":
+		if relay_address != "":
+			Lan.host_relay(relay_address, room)
+		else:
+			Lan.host()
+		MatchSetup.set_slot(1, {"kind": MatchSetup.KIND_OPEN})
+		MatchSetup.set_slot(2, {"kind": MatchSetup.KIND_OPEN})
+		MatchSetup.set_slot(3, {"kind": MatchSetup.KIND_BOT, "team": 2})
+		var waited := 0.0
+		while MatchSetup.remote_humans() < 2 and waited < JOIN_TIMEOUT + 20.0:
+			await _wait(0.5)
+			waited += 0.5
+		print("NET host lobby: %s" % str(MatchSetup.active().map(func(slot: Dictionary) -> String: return "%s/%s/peer %d" % [slot["kind"], slot["name"], int(slot.get("peer", 0))])))
+		Lan.start_match()
+		await _wait(20.0)
+		print("NET host: quitting to test the takeover")
+		return
+	await _wait(2.0 if role == "client" else 4.0)
+	Lan.join(_address())
+	var waited := 0.0
+	while not Net.started and waited < 90.0:
+		await _wait(0.5)
+		waited += 0.5
+	print("NET %s: match started=%s as peer %d, successor %d" % [role, Net.started, Net.my_peer, Net.successor_peer()])
+	await _wait(60.0)
+	var simulated := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and not unit.puppet:
+			simulated += 1
+	var main := get_tree().current_scene
+	print("NET %s after takeover: role %s, hosting %s, peer %d, entities %d, simulated units %d, bots %d, peers %s, status '%s'" % [role,
+		Net.Role.keys()[Net.role], Lan.hosting, Net.my_peer, Net.entities.size(), simulated, (main.get("bots") as Array).size() if main and main.get("bots") is Array else -1,
+		str(Net.peers()), Lan.status])
+
+
+func _address() -> String:
+	return room + Lan.RELAY_MARK + relay_address if relay_address != "" else "127.0.0.1"
+
+
 func _client() -> void:
 	await _wait(2.0)
-	Lan.join("127.0.0.1")
+	Lan.join(_address())
 	var waited := 0.0
 	while Net.role != Net.Role.CLIENT and waited < JOIN_TIMEOUT + 20.0:
 		await _wait(0.5)
@@ -136,7 +192,7 @@ func _rejoin() -> void:
 	Lan.leave()
 	print("NET client: left the game on purpose")
 	await _wait(2.0)
-	Lan.join("127.0.0.1")
+	Lan.join(_address())
 	var waited := 0.0
 	var hero: Unit = null
 	while waited < 20.0:

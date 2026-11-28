@@ -11,15 +11,18 @@ const VILLAGER_TYPE := "AbstractVillager"
 const IDLE_REGEN_DELAY := 3.0
 const ALL_PREFIX := "configure all"
 const HANDLED_ACTIONS := ["DanceBonus", "AutoGather", "ModifyGather", "AutoRangedModify", "Maintain", "Spawn", "Attack", "Heal"]
-const BOOST_OF := {"maxhp": "hp", "damage": "damage", "unitdamage": "damage", "siegedamage": "siege", "speed": "speed", "gatherrate": "gather"}
+const BOOST_OF := {"maxhp": "hp", "damage": "damage", "unitdamage": "damage", "siegedamage": "siege", "speed": "speed", "gatherrate": "gather",
+	"autogatherrate": "export"}
 const PLAYER_MODIFIERS := ["bounty"]
 const ALL_UNITS := "Unit"
 const ALL_BUILDINGS := "Building"
 const POWER_BOOSTS := {"maximumvelocity": "speed", "hitpoints": "hp", "damage": "damage"}
 const FIRE_STEPS := [1, 9, 17]
+const AURA_TYPE := "AutoRangedModify"
 
 static var current: Modes = null
 static var _tactics: Dictionary = {}
+static var _unit_auras: Dictionary = {}
 
 var world: Node = null
 var _wait := 0.0
@@ -170,10 +173,24 @@ func _physics_process(delta: float) -> void:
 	_tick()
 
 
+static func unit_auras(unit_name: String) -> Array:
+	if not _unit_auras.has(unit_name):
+		_unit_auras[unit_name] = Techs.tactic_actions(unit_name, AURA_TYPE).filter(func(action: Dictionary) -> bool:
+			return str(action.get("persistent", "0")) == "1" and _supported(action))
+	return _unit_auras[unit_name]
+
+
 func _tick() -> void:
 	var factors := {}
 	var global_mods: Array[Dictionary] = []
 	var auras: Array[Dictionary] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var source := node as Unit
+		if source == null or source.puppet or source.player <= 0 or source.life != Unit.Life.ALIVE:
+			continue
+		for action: Dictionary in unit_auras(source.unit_name):
+			if Techs.action_enabled(source.player, source.unit_name, Techs._text(action.get("name"))):
+				_unit_aura(source, action, factors, global_mods, auras)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building == null or building.dying or building.puppet or not building.is_complete():
@@ -368,6 +385,52 @@ func _aura(building: Building, action: Dictionary, factors: Dictionary, global_m
 		auras.append({"player": building.player, "key": key, "abstract": abstract, "factor": factor, "center": building.global_position, "reach": reach + building.radius})
 
 
+func _unit_aura(source: Unit, action: Dictionary, factors: Dictionary, global_mods: Array[Dictionary], auras: Array[Dictionary]) -> void:
+	var modify := str(action.get("modifytype", "")).to_lower()
+	var factor := Techs._number(action.get("modifymultiplier", 1.0))
+	if modify == "bounty":
+		var mine: Dictionary = factors.get(source.player, {})
+		mine["bounty"] = float(mine.get("bounty", 1.0)) * factor
+		factors[source.player] = mine
+		return
+	var key: String = BOOST_OF.get(modify, "")
+	if key == "":
+		return
+	var entry := {"player": source.player, "key": key, "abstract": str(action.get("modifyabstracttype", ALL_UNITS)), "factor": factor,
+		"proto": str(action.get("modifyprotoid", "")), "enemy": str(action.get("targetenemy", "0")) == "1",
+		"exclusive": str(action.get("modifyexclusive", "0")) == "1"}
+	var reach := Techs._number(action.get("maxrange", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+	if reach <= 0.0:
+		global_mods.append(entry)
+		return
+	entry["center"] = source.global_position
+	entry["reach"] = reach
+	auras.append(entry)
+
+
+static func _stack(boost: Dictionary, entry: Dictionary) -> void:
+	var key: String = entry["key"]
+	var factor := float(entry["factor"])
+	var now := float(boost.get(key, 1.0))
+	if bool(entry.get("exclusive", false)):
+		boost[key] = maxf(now, factor) if factor >= 1.0 else minf(now, factor)
+	else:
+		boost[key] = now * factor
+
+
+static func _hits(entry: Dictionary, unit: Unit) -> bool:
+	var owner := int(entry["player"])
+	if bool(entry.get("enemy", false)):
+		if not GameConfig.is_enemy(owner, unit.player):
+			return false
+	elif owner != unit.player:
+		return false
+	var proto := str(entry.get("proto", ""))
+	if proto != "" and unit.unit_name != proto and not unit.unit_types.has(proto):
+		return false
+	return _matches(unit.unit_types, str(entry["abstract"]), false)
+
+
 static func _matches(types: Array, abstract: String, building: bool) -> bool:
 	if abstract == ALL_UNITS:
 		return not building
@@ -383,11 +446,11 @@ func _apply(global_mods: Array[Dictionary], auras: Array[Dictionary]) -> void:
 			continue
 		var boost := {}
 		for mod: Dictionary in global_mods:
-			if int(mod["player"]) == unit.player and _matches(unit.unit_types, str(mod["abstract"]), false):
-				boost[mod["key"]] = float(boost.get(mod["key"], 1.0)) * float(mod["factor"])
+			if _hits(mod, unit):
+				_stack(boost, mod)
 		for aura: Dictionary in auras:
-			if int(aura["player"]) == unit.player and _matches(unit.unit_types, str(aura["abstract"]), false) and unit.global_position.distance_to(aura["center"]) <= float(aura["reach"]):
-				boost[aura["key"]] = float(boost.get(aura["key"], 1.0)) * float(aura["factor"])
+			if _hits(aura, unit) and unit.global_position.distance_to(aura["center"]) <= float(aura["reach"]):
+				_stack(boost, aura)
 		unit.set_boost(boost)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building

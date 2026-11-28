@@ -6,18 +6,26 @@ signal changed(player: int)
 const PREFIX := "tech:"
 const AGE_TECH_NAMES := ["", "Colonialize", "Fortressize", "Industrialize", "Imperialize"]
 const PROTO_SUBTYPES := ["hitpoints", "damage", "damagebonus", "maximumrange", "los", "maximumvelocity", "workrate", "workratespecific",
-	"trainpoints", "buildpoints", "cost", "populationcapaddition", "buildlimit", "allowedage", "damagearea", "armor", "rof"]
+	"trainpoints", "buildpoints", "cost", "populationcapaddition", "buildlimit", "allowedage", "damagearea", "armor", "rof", "hitpercent", "hitpercenttype"]
 const PLAYER_SUBTYPES := ["populationcap", "resource", "resourcetricklerate"]
 const TECH_TARGETS := ["tech", "techwithflag", "techall"]
-const RESOURCES := ["Food", "Wood", "Gold"]
+const RESOURCES := ["Food", "Wood", "Gold", "Trade"]
 const FIELDS := {"hitpoints": ["maxhitpoints", "initialhitpoints"], "los": ["los"], "maximumvelocity": ["maxvelocity", "maxrunvelocity"],
 	"trainpoints": ["trainpoints"], "buildpoints": ["buildpoints"], "populationcapaddition": ["populationcapaddition"],
 	"buildlimit": ["buildlimit"], "allowedage": ["allowedage"]}
-const ACTION_FIELDS := {"damage": "damage", "maximumrange": "maxrange", "damagearea": "damagearea", "rof": "rof"}
+const ACTION_FIELDS := {"damage": "damage", "maximumrange": "maxrange", "damagearea": "damagearea", "rof": "rof", "hitpercent": "hitpercent"}
 const HIDDEN_FLAGS := ["HomeCity", "AgeUpgrade"]
 const SALOON_TECHS := ["SaloonTechOutlawPistol", "SaloonTechOutlawRider", "SaloonTechOutlawRifleman"]
 const WATER_SALOON_TECH := "SaloonTechPirate"
 const BLOCKING_EFFECTS := ["initiaterevolution", "setage", "blockade", "transformunit", "resourceexchange"]
+const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
+const INFINITE_FLAG := "YPInfiniteTech"
+const ALLY_FLAG := "YPConsulateTech"
+const SEQUESTER_FLAG := "YPSequesterTech"
+const CONSULATE := "ypConsulate"
+const ALLY_PREFIX := "ypBigConsulate"
+const SEQUESTER_PREFIX := "ypBigSequester"
+const PICK_TECH := "ypPickConsulateTech"
 
 var techs: Dictionary = {}
 var civs: Dictionary = {}
@@ -88,6 +96,7 @@ func reset() -> void:
 
 func setup_match() -> void:
 	reset()
+	Economy.clear_match()
 	for player in MatchSetup.players():
 		setup_player(player, MatchSetup.civ_selector(player))
 		_open_saloon(player)
@@ -108,7 +117,7 @@ func _open_saloon(player: int) -> void:
 func setup_player(player: int, civ: String) -> void:
 	_load()
 	_state[player] = {"civ": civ.to_lower(), "active": {}, "order": [], "status": {}, "effects": [], "tech_effects": [], "enabled": {}, "tactics": {},
-		"actions": {}, "names": {}, "pop_bonus": 0.0, "trickle": {}, "protos": {}}
+		"actions": {}, "names": {}, "pop_bonus": 0.0, "trickle": {}, "protos": {}, "ally": "", "applying": {}}
 	var ages := age_techs(player)
 	if not ages.is_empty():
 		activate(player, ages[0], false)
@@ -247,13 +256,26 @@ func activate(player: int, name: String, announce := true) -> void:
 	if state.is_empty() or data.is_empty():
 		return
 	var key := name.to_lower()
-	if state["active"].has(key):
+	var flags: Array = data.get("flags", [])
+	var infinite := flags.has(INFINITE_FLAG)
+	if state["active"].has(key) or (infinite and state["applying"].has(key)):
 		return
-	state["active"][key] = true
 	state["order"].append(canonical(name))
 	state["status"].erase(key)
+	if infinite:
+		state["applying"][key] = true
+	else:
+		state["active"][key] = true
+	if flags.has(ALLY_FLAG):
+		state["ally"] = canonical(name)
+	elif flags.has(SEQUESTER_FLAG):
+		state["ally"] = ""
 	for effect: Dictionary in data.get("effects", []):
 		_apply_effect(player, state, effect)
+	if infinite:
+		state["applying"].erase(key)
+		if not state["status"].has(key):
+			state["status"][key] = "obtainable"
 	state["protos"].clear()
 	state.erase("relevant")
 	_dirty[player] = true
@@ -424,7 +446,10 @@ func _modify(result: Dictionary, base: Dictionary, effect: Dictionary) -> void:
 			_modify_cost(result, base, str(effect.get("resource", "")), amount, relativity)
 		"armor":
 			_modify_armor(result, base, str(effect.get("unittype", effect.get("resource", ""))), amount, relativity)
-		"damage", "maximumrange", "damagearea", "rof":
+		"hitpercenttype":
+			for pair: Array in _matching_actions(result, base, effect):
+				pair[0]["hitpercenttype"] = str(effect.get("hitpercenttype", ""))
+		"damage", "maximumrange", "damagearea", "rof", "hitpercent":
 			for pair: Array in _matching_actions(result, base, effect):
 				var field: String = ACTION_FIELDS[subtype]
 				if pair[0].has(field) or relativity == "assign":
@@ -584,7 +609,16 @@ func action_enabled(player: int, unit_name: String, action_name: String) -> bool
 	var actions: Dictionary = _state.get(player, {}).get("actions", {})
 	if actions.has(key):
 		return actions[key]
+	if not actions.is_empty():
+		var suffix := "|" + action_name.to_lower()
+		for kind: String in types_of(unit_name):
+			if actions.has(kind + suffix):
+				return actions[kind + suffix]
 	return str(tactic_action(unit_name, action_name).get("active", "1")) != "0"
+
+
+func ally(player: int) -> String:
+	return str(_state.get(player, {}).get("ally", ""))
 
 
 static func tactic_action(unit_name: String, action_name: String) -> Dictionary:
@@ -666,6 +700,8 @@ func _effect_supported(effect: Dictionary) -> bool:
 				if subtype == "enable" or subtype == "actionenable":
 					return not AssetCache.unit(str(effect.get("target", ""))).is_empty()
 				return PROTO_SUBTYPES.has(subtype)
+			if SHIP_SUBTYPES.has(subtype):
+				return not AssetCache.unit(str(effect.get("unittype", ""))).is_empty()
 			if target_type == "player":
 				return PLAYER_SUBTYPES.has(subtype) and (subtype == "populationcap" or RESOURCES.has(str(effect.get("resource", ""))) or str(effect.get("resource", "")) == "XP")
 	return false
@@ -674,7 +710,10 @@ func _effect_supported(effect: Dictionary) -> bool:
 func offered_at(player: int, building_name: String) -> Array[String]:
 	var listed: Array = []
 	var seen := {}
-	for item: Variant in _list(proto(player, building_name).get("tech", [])):
+	var items := _list(proto(player, building_name).get("tech", []))
+	if building_name == CONSULATE:
+		items = _consulate_items(player, items)
+	for item: Variant in items:
 		var name := _text(item) if item is Dictionary else str(item)
 		var key := name.to_lower()
 		if name == "" or seen.has(key) or not _offered(player, name):
@@ -688,6 +727,23 @@ func offered_at(player: int, building_name: String) -> Array[String]:
 	var result: Array[String] = []
 	for item: Array in listed:
 		result.append(str(item[4]))
+	return result
+
+
+func _consulate_items(player: int, items: Array) -> Array:
+	var current := ally(player)
+	var result: Array = []
+	for item: Variant in items:
+		var name := _text(item) if item is Dictionary else str(item)
+		if name == PICK_TECH:
+			continue
+		if name.begins_with(SEQUESTER_PREFIX) and (current == "" or name != SEQUESTER_PREFIX + current.trim_prefix(ALLY_PREFIX)):
+			continue
+		result.append(item)
+	if current == "":
+		for name: String in techs:
+			if (techs[name].get("flags", []) as Array).has(ALLY_FLAG) and status(player, name) == "obtainable":
+				result.append(name)
 	return result
 
 

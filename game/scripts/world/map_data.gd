@@ -32,6 +32,9 @@ var triggers: Array = []
 var objectives: Array = []
 var player_names: Dictionary = {}
 var teams: Dictionary = {}
+var camera_tracks: Array = []
+var camera_start: Dictionary = {}
+var player_ai: Dictionary = {}
 var cliff_texture := ""
 
 
@@ -92,6 +95,9 @@ func _read(document: Dictionary) -> bool:
 	objectives = document.get("objectives", [])
 	player_names = document.get("player_names", {})
 	teams = document.get("teams", {})
+	camera_tracks = document.get("camera_tracks", [])
+	camera_start = document.get("camera_start", {})
+	player_ai = document.get("player_ai", {})
 	cliff_texture = str(document.get("cliff_texture", ""))
 	size = Vector2(width, depth) * tile_size * unit_scale
 	var data_path := str(document.get("data", ""))

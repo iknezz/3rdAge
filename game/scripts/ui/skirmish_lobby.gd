@@ -160,7 +160,7 @@ func _players_panel() -> Control:
 	var join_column := VBoxContainer.new()
 	games_row.add_child(join_column)
 	_address = LineEdit.new()
-	_address.placeholder_text = "Host IP (e.g. 26.x.x.x)"
+	_address.placeholder_text = "Host IP, or ROOM@relay for a relay"
 	_address.custom_minimum_size.x = 200
 	join_column.add_child(_address)
 	var join := Button.new()
@@ -173,6 +173,14 @@ func _players_panel() -> Control:
 		Lan.host()
 		_refresh())
 	join_column.add_child(host)
+	var relay_host := Button.new()
+	relay_host.text = "Host via relay"
+	relay_host.tooltip_text = "Type the relay's address (IP or IP:port) in the field above, then press this. Players join with the room code it shows."
+	relay_host.pressed.connect(func() -> void:
+		if _address.text.strip_edges() != "":
+			Lan.host_relay(_address.text.strip_edges().get_slice(Lan.RELAY_MARK, 1) if _address.text.contains(Lan.RELAY_MARK) else _address.text.strip_edges())
+		_refresh())
+	join_column.add_child(relay_host)
 	_chat_log = RichTextLabel.new()
 	_chat_log.custom_minimum_size.y = 70
 	_chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL

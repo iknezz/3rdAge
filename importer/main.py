@@ -1,6 +1,7 @@
 import argparse
 import hashlib
 import json
+import xml.etree.ElementTree as ET
 from types import SimpleNamespace
 import logging
 import os
@@ -37,7 +38,8 @@ WHEEL_VERSION = 1
 SKIN_VERSION = 1
 GENERATOR_PALETTE = Path(__file__).resolve().parent.parent / "World Generator" / "palette.json"
 UNITS_VERSION = 3
-CLIP_VERSION = 1
+CLIP_VERSION = 2
+NO_ANIMATION = "animation index out of range"
 OPTIONAL_MODEL_WORD = "deathmodel"
 GODOT_PROJECT_NAME = "3rdAge"
 CACHE_FOLDER = "aoe3_cache"
@@ -641,6 +643,12 @@ def write_maps(importer, archive_set, cache, maps, unit_files, cliffs=None, stri
             document["objectives"] = objectives
             document["player_names"] = {str(number): name for number, name in getattr(item, "player_names", {}).items()}
             document["teams"] = {str(number): team for number, team in getattr(item, "teams", {}).items()}
+        if getattr(item, "camera_tracks", None):
+            document["camera_tracks"] = item.camera_tracks
+        if getattr(item, "camera_start", None):
+            document["camera_start"] = item.camera_start
+        if getattr(item, "player_ai", None):
+            document["player_ai"] = {str(number): entry for number, entry in item.player_ai.items()}
         cache.path(json_relative).write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
         source = [f"loose:{item.source}", sha1_bytes(payload)]
         cache.record([json_relative, data_relative], Cache.fingerprint("map", [source]), [source], {"map": key})
@@ -674,7 +682,13 @@ def write_json(cache, relative, section):
     return relative
 
 
-def import_techs(importer, archive_set, cache, catalog, civ_section, extra_roots=()):
+def scene_proto(name, anim_file):
+    proto = ET.Element("Unit", {"name": name, "id": "0"})
+    ET.SubElement(proto, "animfile").text = anim_file
+    return proto
+
+
+def import_techs(importer, archive_set, cache, catalog, civ_section, extra_roots=(), extra_techs=None):
     def icon(path):
         if not path:
             return None
@@ -687,7 +701,7 @@ def import_techs(importer, archive_set, cache, catalog, civ_section, extra_roots
         except ddt.DdtError as error:
             log.warning("tech icon %s skipped: %s", path, error)
             return None
-    section = techs.build(catalog, civ_section, icon, extra_roots)
+    section = techs.build(catalog, civ_section, icon, extra_roots, (lambda tree, strings: extra_techs(tree, strings, icon)) if extra_techs else None)
     relative = techs.TECHS_FILE
     target = cache.path(relative)
     target.write_text(json.dumps(section, indent=1), encoding="utf-8")
@@ -830,10 +844,15 @@ def run(args):
             for item in entry["buildings"] + entry["units"] + [{"name": name} for name in entry.get("walls", [])]:
                 if item["name"] not in wanted_units and item["name"] not in civs.SKIPPED_UNITS:
                     wanted_units.append(item["name"])
-        homecity_section, nugget_section = homecity.build(catalog, civ_section) if civ_section else ({}, {})
+        scene_units = {}
+        homecity_section, nugget_section = homecity.build(catalog, civ_section, scene_units) if civ_section else ({}, {})
+        for name, anim_file in scene_units.items():
+            catalog.units[name.lower()] = scene_proto(name, anim_file)
+            if name not in wanted_units:
+                wanted_units.append(name)
         card_techs = homecity.card_names(homecity_section)
         extra_units = homecity.shipped_units(techs.TechTree(catalog.sources), card_techs) + homecity.nugget_units(nugget_section)
-        extra_units += homecity.trade_units(catalog) + techs.alliance_units(catalog) if civ_section else []
+        extra_units += homecity.trade_units(catalog) + techs.alliance_units(catalog) + techs.army_units(catalog) if civ_section else []
         trade_section = homecity.read_trade_routes(catalog.sources) if civ_section else {}
         for name in extra_units:
             if name.lower() in catalog.units and name not in wanted_units and name not in civs.SKIPPED_UNITS:
@@ -854,12 +873,16 @@ def run(args):
                 wanted_units.append(name)
         planned = []
         naval = {item["name"] for entry in civ_section.values() for item in entry["units"] if item.get("naval")}
+        armies = {army["army"] for rule in techs.civ_rules(catalog.sources).values() for army in rule.get("armies", [])} if civ_section else set()
         for name in wanted_units:
             try:
                 planned.append(importer.plan(catalog, name))
             except (units.UnitError, gr2.GrannyError, xmb.XmbError, ddt.DdtError) as error:
                 (log.error if name in args.units else log.warning)("unit %s failed: %s", name, error)
-                if name in naval:
+                if name in armies:
+                    planned.append(units.stub_manifest(catalog, name, str(error)))
+                    log.info("unit     %s written without models (an army, only its members are drawn)", name)
+                elif name in naval:
                     try:
                         stub, _ = units.plan_unit(catalog, name, args.lod)
                         stub["stub"] = str(error)
@@ -881,7 +904,10 @@ def run(args):
             try:
                 importer.clip(anim_path, sorted(users[anim_path]))
             except gr2.GrannyError as error:
-                log.error("clip %s failed: %s", anim_path, error)
+                if NO_ANIMATION in str(error):
+                    log.info("clip %s: the file holds no animation (a model used as an animation), skipped", anim_path)
+                else:
+                    log.error("clip %s failed: %s", anim_path, error)
         catalog_sounds = None
         if args.sounds:
             catalog_sounds = sounds.SoundCatalog(units.Sources(root, archive_set))
@@ -927,7 +953,8 @@ def run(args):
         ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
         font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
         effect_section = effects.import_effects(importer, archive_set, cache, [manifest for manifest, _ in planned])
-        tech_file = import_techs(importer, archive_set, cache, catalog, civ_section, card_techs + homecity.trade_techs(catalog) + campaign_techs(maps)) if civ_section else None
+        tech_file = import_techs(importer, archive_set, cache, catalog, civ_section, card_techs + homecity.trade_techs(catalog) + campaign_techs(maps),
+                                 lambda tree, strings, icon: homecity.explorer_upgrades(catalog.sources, strings, icon, tree)) if civ_section else None
         homecity_file = write_json(cache, homecity.HOMECITY_FILE, homecity_section) if homecity_section else None
         nugget_file = write_json(cache, homecity.NUGGETS_FILE, nugget_section) if nugget_section else None
         trade_file = write_json(cache, homecity.TRADE_FILE, trade_section) if trade_section else None

@@ -4,6 +4,8 @@ extends Node
 signal wave_launched(target: Node3D, size: int)
 signal decided(text: String)
 
+const RUSH_FACTOR := 0.7
+const BOOM_FACTOR := 1.4
 const THINK_INTERVAL := 1.0
 const GATHER_SHARE := {"Food": 0.5, "Wood": 0.3, "Gold": 0.2}
 const SETTLER_TARGET := 14
@@ -77,6 +79,9 @@ var _scout: Unit = null
 var _wave_units: Array = []
 var _wave_start_hp := 0.0
 var retreats := 0
+var max_age := 4
+var attacks_allowed := true
+var script_name := ""
 
 
 func setup(owner_world: Node3D, owner_player: int) -> void:
@@ -93,6 +98,37 @@ func setup(owner_world: Node3D, owner_player: int) -> void:
 	_wave_timer = first_wave
 	_random.seed = 7
 	navy.setup(self)
+
+
+func apply_script(script: String, params: Dictionary) -> void:
+	script_name = script
+	for key: String in params:
+		var value := str(params[key])
+		match key:
+			"cvMaxAge":
+				max_age = clampi(value.trim_prefix("cAge").to_int() - 1 if value.begins_with("cAge") else value.to_int(), 0, 4)
+			"btRushBoom":
+				first_wave *= RUSH_FACTOR if value.to_float() > 0.0 else (BOOM_FACTOR if value.to_float() < 0.0 else 1.0)
+				_wave_timer = first_wave
+			"btOffenseDefense":
+				if value.to_float() < 0.0:
+					attacks_allowed = false
+				elif value.to_float() > 0.5:
+					wave_interval *= RUSH_FACTOR
+			"gDelayAttacks":
+				if value == "true":
+					attacks_allowed = false
+			"cvOkToSelectMissions":
+				if value == "false":
+					attacks_allowed = false
+			"handicap":
+				Economy.cheat_speed[player] = float(Economy.cheat_speed.get(player, 1.0)) * clampf(value.to_float(), 0.1, 4.0)
+	log_lines.append("scenario AI %s: max age %d, attacks %s, first wave %.0f s" % [script, max_age, attacks_allowed, first_wave])
+
+
+func go_ahead() -> void:
+	attacks_allowed = true
+	_wave_timer = minf(_wave_timer, wave_interval * 0.5)
 
 
 func _physics_process(delta: float) -> void:
@@ -238,7 +274,7 @@ func _saving_for_age(workers: Array) -> bool:
 
 
 func _advance(workers: Array) -> void:
-	if not _saving_for_age(workers):
+	if Economy.age(player) >= max_age or not _saving_for_age(workers):
 		return
 	if Economy.uses_wonders(player):
 		_build_wonder()
@@ -437,7 +473,7 @@ func _affordable_with_reserve(price: Dictionary) -> bool:
 
 
 func _rich() -> bool:
-	for kind: String in Economy.KINDS:
+	for kind: String in Economy.GATHERED:
 		if Economy.amount(player, kind) < RICH:
 			return false
 	return true
@@ -589,7 +625,7 @@ func _command_army(soldiers: Array, home: Building) -> void:
 			if order == null or order.kind != Command.Kind.ATTACK or order.target is Building:
 				ai.command(Command.attack(nearest(intruders, unit.global_position), true))
 		return
-	if _wave_timer <= 0.0 and soldiers.size() >= wave_size:
+	if attacks_allowed and _wave_timer <= 0.0 and soldiers.size() >= wave_size:
 		var target := _enemy_target(home.global_position)
 		if target == null:
 			var search := _next_scout_goal(home)

@@ -22,6 +22,12 @@ TECH_ID_PARAM = "TechID"
 TECH_NAME_PARAM = "Tech"
 
 
+CHUNK_TAG = re.compile(rb"[A-Za-z0-9]{2}")
+AI_FOLDERS = ["AI3", "AI2", "AI"]
+AI_ASSIGNMENT = re.compile(r"\b((?:cv|bt|g)[A-Z]\w*)\s*=\s*(true|false|-?\d+(?:\.\d+)?|c[A-Z]\w*|\"[^\"]*\")\s*;")
+AI_HANDICAP = re.compile(r"kbSetPlayerHandicap\s*\(\s*cMyID\s*,\s*kbGetPlayerHandicap\s*\(\s*cMyID\s*\)\s*\*\s*([\d.]+)")
+
+
 class ScenarioError(Exception):
     pass
 
@@ -49,6 +55,9 @@ class Scenario:
     player_names: dict = field(default_factory=dict)
     teams: dict = field(default_factory=dict)
     trade_routes: list = field(default_factory=list)
+    camera_tracks: list = field(default_factory=list)
+    camera_start: dict = field(default_factory=dict)
+    player_ai: dict = field(default_factory=dict)
 
     def texture_of(self, tile):
         group = self.tile_group[tile]
@@ -242,7 +251,10 @@ def _objects(data, protos):
                 rest = body[6 + entity_length:]
                 if rest[:2] != b"UN":
                     raise ScenarioError("object without UN")
-                proto = struct.unpack_from("<i", rest, 6 + _u32(rest, 2))[0]
+                tail = 6 + _u32(rest, 2)
+                proto = struct.unpack_from("<i", rest, tail)[0]
+                if not 0 <= proto < len(protos) and len(rest) >= tail + 9 and rest[tail + 8] == 1:
+                    proto = struct.unpack_from("<i", rest, tail + 4)[0]
                 name_length = _u32(rest, 6) if _u32(rest, 2) >= 4 else 0
                 scenario_name = rest[10:10 + name_length].rstrip(b"\x00").decode("latin-1") if 0 < name_length < 128 else ""
                 player = _u32(entity, 8)
@@ -250,7 +262,7 @@ def _objects(data, protos):
                 fx, fy, fz = struct.unpack_from("<3f", entity, 44)
                 if 0 <= proto < len(protos):
                     found.append({"proto": protos[proto], "player": player, "at": [round(x, 3), round(y, 3), round(z, 3)],
-                                  "facing": [round(fx, 4), round(fz, 4)], "name": scenario_name})
+                                  "facing": [round(fx, 4), round(fz, 4)], "name": scenario_name, "id": _u32(entity, 0)})
                 else:
                     found.append({"proto": None, "player": player, "at": [x, y, z], "facing": [fx, fz]})
                 offset += 6 + length
@@ -296,6 +308,77 @@ def _trade_routes(data, width, height):
     return routes
 
 
+def _top_chunks(data):
+    offset = data.find(b"J1")
+    found = {}
+    while 0 <= offset and offset + 6 <= len(data):
+        tag = data[offset:offset + 2]
+        length = _u32(data, offset + 2)
+        if not CHUNK_TAG.fullmatch(tag) or offset + 6 + length > len(data):
+            break
+        found[tag.decode()] = (offset + 6, length)
+        offset += 6 + length
+    return found
+
+
+def _camera_tracks(data, chunks):
+    if "CT" not in chunks:
+        return []
+    start, length = chunks["CT"]
+    block = data[start:start + length]
+    tracks = []
+    try:
+        count = _u32(block, 21)
+        offset = 25
+        for _ in range(count):
+            points_count = _u32(block, offset + 4)
+            duration = struct.unpack_from("<f", block, offset + 8)[0]
+            name_length = _u32(block, offset + 12)
+            name = block[offset + 16:offset + 16 + name_length].rstrip(b"\x00").decode("latin-1")
+            offset += 16 + name_length
+            points = []
+            for _ in range(points_count):
+                if block[offset:offset + 2] != b"BC":
+                    raise ScenarioError("camera waypoint lost")
+                size = _u32(block, offset + 2)
+                if size >= 52:
+                    values = struct.unpack_from("<I12f", block, offset + 6)
+                    points.append({"t": round(values[8], 1), "at": [round(v, 3) for v in values[1:4]], "quat": [round(v, 5) for v in values[4:8]]})
+                offset += 6 + size
+            offset += 4
+            tracks.append({"name": name, "duration": round(duration, 1), "points": points})
+    except (ScenarioError, struct.error, IndexError):
+        return tracks
+    return tracks
+
+
+def _camera_start(data, chunks):
+    if "CM" not in chunks:
+        return {}
+    start, length = chunks["CM"]
+    if length < 52:
+        return {}
+    values = struct.unpack_from("<I12f", data, start)
+    return {"at": [round(v, 3) for v in values[1:4]], "dir": [round(v, 5) for v in values[4:7]], "up": [round(v, 5) for v in values[7:10]]}
+
+
+def _ai_params(root, script):
+    params = {}
+    if not script:
+        return params
+    for folder in AI_FOLDERS:
+        path = Path(root) / folder / (script + ".xs")
+        if path.is_file():
+            text = path.read_text(encoding="latin-1", errors="replace")
+            for name, value in AI_ASSIGNMENT.findall(text):
+                params[name] = value.strip()
+            handicap = AI_HANDICAP.search(text)
+            if handicap:
+                params["handicap"] = handicap.group(1)
+            break
+    return params
+
+
 def read(path, label=None):
     data = unpack(Path(path).read_bytes())
     terrain = _terrain(data)
@@ -312,8 +395,12 @@ def read(path, label=None):
     objectives = trigger_data.read_objectives(data)
     names, teams = trigger_data.read_players(data)
     routes = _trade_routes(data, terrain["width"] * terrain["tile_size"], terrain["height"] * terrain["tile_size"])
+    chunks = _top_chunks(data)
+    root = Path(path).resolve().parents[2]
+    player_ai = {number: {"script": script, "params": _ai_params(root, script)} for number, script in trigger_data.read_player_ai(data).items()}
     return Scenario(source=label or str(path), title=_title(data), protos=protos, objects=objects, triggers=triggers,
-                    objectives=objectives, player_names=names, teams=teams, trade_routes=routes, **terrain)
+                    objectives=objectives, player_names=names, teams=teams, trade_routes=routes, camera_tracks=_camera_tracks(data, chunks),
+                    camera_start=_camera_start(data, chunks), player_ai=player_ai, **terrain)
 
 
 def texture_art_path(name):

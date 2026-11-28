@@ -122,6 +122,8 @@ func _finish_blend() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameConfig.controls_locked:
+		return
 	if controller == null or GameConfig.ignore_player_input:
 		return
 	if mode == Mode.RTS:

@@ -2458,3 +2458,101 @@ autotest gather_point, hero_powers, ai_dance, heroes_check, stress300
     pose and moving. stress300 spawns 150 Musketeers a side and measures standing and fighting, with
     animation trees, avoidance, rendering, unit physics, visual processing, the enemy scan, the AI, shot
     effects switched off one at a time.
+
+
+Home City in 3D, Export and the Consulate, hero powers, campaign cameras, relay and host takeover
+==============================================================================================
+scripts/ui/home_city_view.gd (HomeCityView, main menu "Edit Empire")
+    The 3D Home City of your nation in a SubViewport: the city visual, its water (drawn with a plain
+    water material, the original's water shader is not converted) and background, every building's
+    visual placed at its bone of the city skeleton (_bone_transform, also a node of that name), and the
+    shown customizations. Light from the city's lightset (.lgt): sun colour, intensity, inclination and
+    rotation, ambient and the fog colour as background; a LightSet customization replaces it. The camera
+    starts from the city's .cam (position, forward, field of view; CAM_AXES turns AoE3's frame into the
+    model's) as an orbit around the ground point it looks at: right-drag turns, middle-drag or W A S D
+    moves, the wheel zooms. Hovering a building shows its name and rollover; clicking flies the camera
+    to that building's .cam and opens the deck builder on that building (EditEmpire.start_building), the
+    Tower of London / Palace opens the Explorer panel. Customize lists the city's props with their level;
+    Explorer lists the explorer upgrades. Without scene data (an old cache) the menu opens the deck
+    builder directly.
+HomeCity customizations and explorer upgrades (core/home_city.gd)
+    props_of / props_owned / props_active / add_prop / set_prop_active: a new city owns its props marked
+    active in the homecity file; each level after the first gives one more (customizations_left), a prop
+    needs its level (0, 5, 15 or 30); only one LightSet is active. explorer_upgrades() are the techs
+    flagged ExplorerUpgrade (the 22 Hero techs AoE3 cut, from data/sst269.xml); learning one spends the
+    same points as cards (new_cards counts them), needs its level and the upgrade before it. setup_match()
+    activates your learned upgrades for your player when a match starts.
+Export and the Consulate (core/economy.gd, core/techs.gd, sim/modes.gd, sim/unit.gd)
+    Export is the resource "Trade" (Economy.EXPORT, label Export, the install's resource_trade icon in
+    the top bar for nations that use it). Villagers with the AutoGatherTrade action (enabled for Asian
+    villagers by YPAAAsianStartingTechs) earn its rate (0.03 x 1.16) times the "export" boost while they
+    gather (Unit.export_rate). Techs that grant resources before the town is built (the 100 starting
+    Export) are kept until the town's starting resources are set (Economy.clear_match / start_economy).
+    The Consulate offers the ally techs (flag YPConsulateTech) while no ally is chosen, then that ally's
+    improvements and its own Sequester tech (Techs._consulate_items, ally()); YPInfiniteTech techs can be
+    researched again (not kept active, their status returns to obtainable unless their own effects
+    changed it). Its tax modes Tax5 / Tax10 are AutoRangedModify auras: gather rate x0.95 / x0.90 and the
+    new "export" boost x1.35 / x1.60. Improvements that ship units deliver them at the building that
+    researched them (Building.researched_here, main._on_researched_here). Armies whose art is missing
+    (the British Consulate armies) come as data-only units (stub) and still train.
+Unit auras (sim/modes.gd unit_auras, _unit_aura, _hits, _stack)
+    Units whose tactics have persistent AutoRangedModify actions give them around themselves (maxrange):
+    Daimyo damage x1.1, Shogun hit points x1.2, Mansabdars hit points and damage x1.1 on their base unit
+    (modifyprotoid), War Chiefs (Iroquois hit points, Lakota speed, Aztec bounty), monks' fear on enemies
+    (targetenemy) and the Chinese monk's disciple auras. modifyexclusive auras take the strongest instead
+    of multiplying.
+Attack procs (sim/attack.gd proc_*, sim/combat.gd _land, _sweep)
+    hitpercent / hitpercenttype / damagemultiplier / damagecap of the attack's protoaction: CriticalAttack
+    (Chinese monk, 20 % double damage; CriticalDisciple also turns the killed enemy into a disciple),
+    KillingBlow (Japanese monk, kills a target below a quarter of its hit points), Sweep (Indian monk,
+    stuns enemies around the target and deals SweepDamage). Techs HitPercent / HitPercentType change them.
+    Unit.always_critical() is the Roundhouse buff.
+Japanese monk powers (sim/unit.gd _dodges, sim/powers.gd)
+    Dodge: with YPDodge active the monk ignores one hit every 60 s (the ability's recharge; AoE3 keeps the
+    chance in the engine). Sabotage aims at the nearest enemy building to the crosshair point and deals
+    its 1500 Siege. Smoke Screen (EscapeToTC) returns the monk to the Town Center. Roundhouse also hits
+    every enemy in its damage area (capped) and makes hits critical for its active time.
+Hero card weapon (view/hud.gd _weapon_of, sim/attack.gd weapon_name)
+    The weapon name comes from the attachments the attack's animation shows (bows, sword, club, stick,
+    gun...), else from the projectile (Arrow: Bow) or the impact (gun: Musket, melee_no_weapon: Fists).
+Fire opacity (view/aoe_particles.gd _gradient)
+    Additive particles with opacity stages use the stages as their opacity (the base opacity of AoE3's
+    flames, 0.15-0.3, made fires a faint red haze, pink against the sky); smoke and other blended
+    particles keep base x stage.
+scripts/view/cinematic_camera.gd (CinematicCamera, created by Campaign.setup)
+    Plays a scenario's camera track (map camera_tracks): positions on a cubic curve through the
+    waypoints, turns slerped (each waypoint's quaternion turns AoE3's +Z into the view direction, +Y up;
+    AoE3's z is mirrored like map.to_world). Escape skips the track. Camera Cut sets the camera from its
+    pos/dir/up vectors; the camera is held while Cinematic Mode (black letterbox bars) or a User Controls
+    lock is on, and the game camera returns afterwards. Shake Camera shakes the current camera.
+    GameConfig.controls_locked stops the hero's keys and the session, RTS and camera input.
+Campaign: AI scripts, Modify Protounit, variations (sim/campaign.gd, sim/enemy_ai.gd apply_script)
+    Each scenario player's AI loader (map player_ai) with the values its XS sets: aiLoaderInactive or
+    cvInactiveAI keeps the player without AI; cvMaxAge caps its age; btRushBoom brings the first wave
+    earlier or later; btOffenseDefense below 0, gDelayAttacks or cvOkToSelectMissions false hold the
+    waves until the scenario's AI Func goAheadAndAttack; kbSetPlayerHandicap scales its speed. Modify
+    Protounit maps the fields the scenarios use (decoded from age3y.exe): 0 hit points, 1 speed, 2 sight,
+    3 train points, 4 build points, 7 population room, 10 build limit, 11 range, 15-22 costs, 31/33
+    armour, 40-59 damage bonuses, 60 hit chance. Scenario objects keep fixed variations: their scenario id
+    seeds the variation choice (Variants.next_seed, seed_random).
+Relay (net/relay_peer.gd RelayPeer, net/relay_server.gd RelayServer)
+    For players whose routers block incoming connections: the relay is this game started headless with
+    --relay[=port] (UDP 27462 by default) on any reachable machine. The host presses Host via relay with
+    the relay's address in the address field and gets a room code; players join with CODE@relay. The
+    relay forwards packets inside a room (DATA with target and source ids, transfer mode and channel);
+    RelayPeer is a MultiplayerPeerExtension, so the game's RPCs and snapshots run unchanged (the host is
+    peer 1, players 2 and up). The relay never loads the game's assets.
+Host takeover (net/net.gd successor_peer, promote, _on_host_lost; net/lan.gd take_over, reconnect_to;
+main.gd take_over_simulation, adopt_building, _start_bot)
+    If the host drops mid-match, every client picks the same successor: the remaining human with the
+    lowest peer id. The successor turns its copy of the world into the simulation (puppets become real
+    units and buildings with AI controllers, navigation baked, bots started again), marks the others as
+    dropped and opens the game again (the same relay room, or the game port on a LAN). The others wait
+    three seconds and reconnect (the relay room, or the address the lobby kept for that player) and come
+    back through the normal rejoin path. Tested with dev/net_test.gd --migrate: the successor took over
+    385 objects and its bot, the third player reconnected.
+autotest asian, deck_shots city, campaign shots
+    asian (--civ=Japanese/Chinese/Indians): Export accrual, the Consulate allies, taxes, armies,
+    improvements and sequester, auras, weapon names, procs, Dodge, Sabotage, Smoke Screen. deck_shots
+    also opens the Home City of the British, Sioux, Japanese and Indians, adds a customization and an
+    explorer upgrade. The campaign test takes two shots during the opening camera track.

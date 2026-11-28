@@ -802,6 +802,8 @@ const SCENARIOS := {
 	"campaign": [
 		[2.0, "campaign_report", "start"],
 		[0.0, "shot", "campaign_01_start"],
+		[3.0, "shot", "campaign_01b_track"],
+		[4.0, "shot", "campaign_01c_track"],
 		[0.0, "tab", null],
 		[0.5, "shot", "campaign_02_rts"],
 		[0.0, "speed", 4.0],
@@ -960,6 +962,10 @@ const SCENARIOS := {
 	],
 	"m9_wonders": [
 		[1.5, "m9_wonders", null],
+		[0.0, "quit", null],
+	],
+	"asian": [
+		[1.5, "asian_test", null],
 		[0.0, "quit", null],
 	],
 	"perch_upgrade": [
@@ -1835,6 +1841,8 @@ func _run() -> void:
 				await _m9_modes()
 			"m9_wonders":
 				await _m9_wonders()
+			"asian_test":
+				await _asian_test()
 			"perch_upgrade":
 				var hero: Unit = main.hero
 				var spot := hero.global_position + Vector3(0, 0, -6)
@@ -3059,6 +3067,10 @@ func _run() -> void:
 				if campaign == null:
 					print("AUTOTEST campaign %s: this map has no triggers" % step[2])
 					continue
+				if campaign.cinematic:
+					print("AUTOTEST campaign %s cinematic: playing %s, camera current %s, letterbox %s, controls locked %s, tracks %d, AI %s" % [step[2],
+						campaign.cinematic.playing(), campaign.cinematic.camera.current, campaign.cinematic.letterboxed, GameConfig.controls_locked,
+						campaign.map.camera_tracks.size(), str(main.bots.map(func(bot: EnemyAI) -> String: return "%d %s age<=%d attacks %s" % [bot.player, bot.script_name, bot.max_age, bot.attacks_allowed]))])
 				var active := 0
 				for id: int in campaign.triggers:
 					if bool(campaign.triggers[id]["on"]):
@@ -4448,6 +4460,114 @@ func _m9_place(unit_name: String, at: Vector3, player: int) -> Building:
 	if building:
 		building.add_build(building.build_points * 4.0)
 	return building
+
+
+func _asian_test() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	var foe_player := GameConfig.ENEMY_PLAYER
+	Economy.ages[player] = 3
+	var spot := hero.global_position + Vector3(0, 0, -22)
+	var consulate := _m9_place("ypConsulate", spot, player)
+	await _wait(0.5)
+	var villagers: Array[Unit] = []
+	var site: ResourceSite = null
+	var best := INF
+	for node in get_tree().get_nodes_in_group("resources"):
+		var candidate := node as ResourceSite
+		if candidate and not candidate is FieldSite and candidate.amount > 0.0 and candidate.kind != "" and candidate.global_position.distance_to(hero.global_position) < best:
+			best = candidate.global_position.distance_to(hero.global_position)
+			site = candidate
+	for index in 5:
+		var villager: Unit = main.spawn_settler(hero.global_position + Vector3(index * 1.5, 0, 4), player)
+		if villager and site:
+			(villager.controller as AIController).command(Command.gather(site))
+			villagers.append(villager)
+	var export_start := Economy.amount(player, Economy.EXPORT)
+	await _wait(12.0)
+	print("AUTOTEST asian %s: export %.1f -> %.1f with %d villagers on %s, uses export %s, villager export rate %.4f" % [MatchSetup.civ_selector(player), export_start,
+		Economy.amount(player, Economy.EXPORT), villagers.size(), site.kind if site else "-", Economy.uses_export(player), villagers[0].export_rate if not villagers.is_empty() else 0.0])
+	print("AUTOTEST asian consulate offers: %s" % str(Techs.offered_at(player, "ypConsulate")))
+	var ally := ""
+	for name: String in Techs.offered_at(player, "ypConsulate"):
+		if name.begins_with(Techs.ALLY_PREFIX):
+			ally = name
+			break
+	if ally != "":
+		Economy.add(player, Economy.EXPORT, 2000.0)
+		Techs.activate(player, ally)
+		await _wait(1.2)
+		print("AUTOTEST asian ally %s: current %s, offers now %s" % [ally, Techs.ally(player), str(Techs.offered_at(player, "ypConsulate"))])
+		var taxes: Array[String] = []
+		for tactic: Dictionary in Modes.choosable("ypConsulate"):
+			taxes.append("%s%s" % [tactic["name"], "" if Modes.lock_reason(player, tactic) == "" else "(locked)"])
+		consulate.set_option(Building.TACTIC_OPTION, "Tax10")
+		await _wait(1.5)
+		print("AUTOTEST asian taxes %s, chosen %s, villager gather x%.2f export x%.2f" % [str(taxes), str(consulate.tactic_entry().get("name", "-")),
+			villagers[0].boost_of("gather") if not villagers.is_empty() else 0.0, villagers[0].boost_of("export") if not villagers.is_empty() else 0.0])
+		var armies := Economy.trainable_for(player).filter(func(name: String) -> bool: return name.begins_with("ypConsulateArmy"))
+		print("AUTOTEST asian armies trainable: %s" % str(armies))
+		var improvement := ""
+		for name: String in Techs.offered_at(player, "ypConsulate"):
+			if not HomeCity.shipped(name).is_empty():
+				improvement = name
+				break
+		var units_before := get_tree().get_nodes_in_group("units").size()
+		if improvement != "":
+			consulate.researched_here.emit(consulate, improvement)
+		await _wait(0.5)
+		print("AUTOTEST asian improvement %s ships %s: units %+d" % [improvement, HomeCity.card_text(improvement), get_tree().get_nodes_in_group("units").size() - units_before])
+		var sequester := Techs.SEQUESTER_PREFIX + ally.trim_prefix(Techs.ALLY_PREFIX)
+		Techs.activate(player, sequester)
+		await _wait(0.6)
+		print("AUTOTEST asian after %s: ally '%s', allies offered again %s" % [sequester, Techs.ally(player), str(Techs.offered_at(player, "ypConsulate").filter(func(name: String) -> bool: return name.begins_with(Techs.ALLY_PREFIX)).size())])
+	var base := hero.global_position + Vector3(14, 0, 8)
+	var leader_name: String = {"japanese": "ypDaimyoKiyomasa", "indians": "ypSepoyMansabdar", "chinese": "ypMonkChinese"}.get(MatchSetup.civ_selector(player), "")
+	var follower_name: String = {"japanese": "ypKensei", "indians": "ypSepoy", "chinese": "ypMonkDisciple"}.get(MatchSetup.civ_selector(player), "")
+	if leader_name != "":
+		var leader: Unit = main.spawn(leader_name, base, main._civ(player), player)
+		var follower: Unit = main.spawn(follower_name, base + Vector3(2, 0, 0), main._civ(player), player)
+		var far: Unit = main.spawn(follower_name, base + Vector3(60, 0, 0), main._civ(player), player)
+		Techs.activate(player, "ypMonasteryDiscipleAura")
+		await _wait(1.5)
+		print("AUTOTEST asian aura %s on %s: near %s, far %s, auras %d" % [leader_name, follower_name, str(follower.boost if follower else {}), str(far.boost if far else {}),
+			Modes.unit_auras(leader_name).size()])
+	for hero_name: String in ["Explorer", "ypMonkJapanese", "ypMonkChinese", "ypMonkIndian", "xpAztecWarchief", "xpIroquoisWarChief", "Longbowman", "Musketeer"]:
+		var names: Array[String] = []
+		for ranged: bool in [true, false]:
+			var weapon_attack := Attack.from_manifest(AssetCache.unit(hero_name), ranged)
+			if weapon_attack:
+				names.append("%s %s" % ["ranged" if ranged else "melee", Attack.weapon_name(AssetCache.unit(hero_name), weapon_attack)])
+		print("AUTOTEST asian weapon %s: %s" % [hero_name, ", ".join(names)])
+	for monk_name: String in ["ypMonkChinese", "ypMonkJapanese", "ypMonkIndian"]:
+		var attack := Attack.from_manifest(Techs.manifest(player, monk_name), false)
+		print("AUTOTEST asian proc %s: %s %.0f%% x%.1f cap %.0f" % [monk_name, attack.proc_kind if attack else "-", (attack.proc_chance * 100.0) if attack else 0.0,
+			attack.proc_factor if attack else 0.0, attack.damage_cap if attack else 0.0])
+	if MatchSetup.civ_selector(player) == "japanese":
+		var monk: Unit = main.spawn("ypMonkJapanese", base + Vector3(0, 0, 6), main._civ(player), player)
+		Techs.activate(player, "ypMonasteryJapaneseCombat")
+		Techs.activate(player, "ypMonasteryRangedSplash")
+		await _wait(0.5)
+		var hp_before := monk.hp
+		monk.take_damage(20.0, "Hand", hero)
+		var after_first := monk.hp
+		monk.take_damage(20.0, "Hand", hero)
+		print("AUTOTEST asian dodge: %s, hp %.0f -> %.0f -> %.0f" % [Techs.is_active(player, "YPDodge"), hp_before, after_first, monk.hp])
+		var target: Building = main.place_building("Barracks", monk.global_position + Vector3(10, 0, 0), foe_player, true)
+		await _wait(0.5)
+		var building_hp := target.hp if target else 0.0
+		var abilities: Array[String] = []
+		for ability: Dictionary in Powers.unit_abilities(monk):
+			abilities.append("%s(%s)" % [ability["name"], ability["kind"]])
+		var problem: String = main.powers.cast_unit(monk, "ypPowerSabotage", null, target.global_position if target else Vector3.INF)
+		await _wait(0.5)
+		print("AUTOTEST asian sabotage: abilities %s, problem '%s', barracks hp %.0f -> %.0f" % [str(abilities), problem, building_hp, target.hp if is_instance_valid(target) else -1.0])
+		var start := monk.global_position
+		Techs._state[player]["actions"]["ypmonkjapanese|smokebomb"] = true
+		problem = main.powers.cast_unit(monk, "ypPowerSmokeBomb", null, Vector3.INF)
+		await _wait(0.3)
+		print("AUTOTEST asian smoke screen: problem '%s', moved %.1f m to %s" % [problem, start.distance_to(monk.global_position), str(monk.global_position)])
+	await _camera_shot("asian_consulate", spot + Vector3(18, 16, 18), spot, 60.0)
 
 
 func _m9_stock(player: int) -> Array:

@@ -151,6 +151,7 @@ const INPUT_KEYS := {
 }
 
 var ignore_player_input := false
+var controls_locked := false
 
 var first_person_fov := 80.0:
 	set(value):

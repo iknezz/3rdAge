@@ -3,7 +3,7 @@ extends CanvasLayer
 
 const FRAME_ART := "art/ui/ingame/ingame/mission_objectives"
 const CARD_PORTRAIT := 56.0
-const RESOURCE_ICONS := {"Food": "art/ui/ingame/ingame/resource_food", "Wood": "art/ui/ingame/ingame/resource_wood", "Gold": "art/ui/ingame/ingame/resource_gold"}
+const RESOURCE_ICONS := {"Food": "art/ui/ingame/ingame/resource_food", "Wood": "art/ui/ingame/ingame/resource_wood", "Gold": "art/ui/ingame/ingame/resource_gold", "Trade": "art/ui/ingame/resource_trade"}
 const POPULATION_ICON := "art/ui/ingame/ingame/resource_population"
 const IDLE_ICON := "art/ui/banners/idle_villager"
 const IDLE_REGION := Rect2(0, 0, 32, 78)
@@ -50,6 +50,7 @@ var _power_slots: Array[Dictionary] = []
 var _radial: RadialMenu
 var _resources: HBoxContainer
 var _resource_values: Dictionary = {}
+var _weapons: Dictionary = {}
 var _placing: Label
 var _console: Console = null
 var _idle_button: TextureButton = null
@@ -334,8 +335,11 @@ func _resource_entry(icon_art: String, fallback: String) -> Label:
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon.tooltip_text = fallback
 		_resources.add_child(icon)
 	var value := Label.new()
+	if icon_texture:
+		value.set_meta("icon", _resources.get_child(_resources.get_child_count() - 1))
 	value.add_theme_font_size_override("font_size", 16)
 	value.add_theme_color_override("font_color", UiArt.PARCHMENT)
 	value.add_theme_color_override("font_outline_color", UiArt.SHADOW)
@@ -387,6 +391,12 @@ func _update_resource_bar() -> void:
 	for kind: String in RESOURCE_ICONS:
 		var label: Label = _resource_values[kind]
 		label.text = str(label.get_meta("prefix", "")) + str(floori(Economy.amount(player, kind) + 0.01))
+		if kind == Economy.EXPORT:
+			var shown := Economy.uses_export(player)
+			label.visible = shown
+			var icon: Variant = label.get_meta("icon", null)
+			if icon is Control:
+				(icon as Control).visible = shown
 	var population: Label = _resource_values["Population"]
 	population.text = str(population.get_meta("prefix", "")) + "%d/%d" % [Economy.population(player), Economy.population_cap(player)]
 	var progress := Economy.age_progress(player)
@@ -699,10 +709,18 @@ func _weapon_text() -> String:
 	var attack := hero.combat.current()
 	if attack == null:
 		return status
+	var weapon := _weapon_of(hero, attack)
 	if attack.ranged:
 		var state := "reloading %.1f s" % hero.combat.cooldown if hero.combat.reloading() else ("firing" if hero.combat.busy > 0.0 else "loaded")
-		return "%s  —  Musket (%s)  %d dmg" % [status, state, roundi(attack.damage)]
-	return "%s  —  Sword  %d dmg" % [status, roundi(attack.damage)]
+		return "%s  —  %s (%s)  %d dmg" % [status, weapon, state, roundi(attack.damage)]
+	return "%s  —  %s  %d dmg" % [status, weapon, roundi(attack.damage)]
+
+
+func _weapon_of(hero: Unit, attack: Attack) -> String:
+	var key := "%s|%s|%s" % [hero.unit_name, attack.name, attack.anim]
+	if not _weapons.has(key):
+		_weapons[key] = Attack.weapon_name(AssetCache.unit(hero.unit_name), attack)
+	return _weapons[key]
 
 
 func _style(background: Color, border: Color, width: int, padding := 0) -> StyleBoxFlat:

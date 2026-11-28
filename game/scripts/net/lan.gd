@@ -18,6 +18,12 @@ const TIMEOUT_MIN_MS := 20000
 const TIMEOUT_MAX_MS := 60000
 const UPNP_TIMEOUT_MS := 2000
 const UPNP_DESCRIPTION := "3rdAge"
+const RELAY_MARK := "@"
+const ROOM_LETTERS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+const ROOM_LENGTH := 5
+
+var relay_room := ""
+var relay_address := ""
 
 var hosting := false
 var joined := false
@@ -37,7 +43,9 @@ func _ready() -> void:
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(func() -> void: _leave_with("Could not connect to the host."))
-	multiplayer.server_disconnected.connect(func() -> void: _leave_with("The host closed the lobby."))
+	multiplayer.server_disconnected.connect(func() -> void:
+		if not (Net.started and Net.is_client()):
+			_leave_with("The host closed the lobby."))
 	MatchSetup.changed.connect(_on_setup_changed)
 
 
@@ -107,6 +115,44 @@ func browse() -> void:
 		_listener = null
 
 
+func host_relay(relay_address: String, chosen_code := "") -> bool:
+	leave()
+	var parts := relay_address.strip_edges().split(":")
+	var code := chosen_code.to_upper()
+	while code.length() < ROOM_LENGTH:
+		code += ROOM_LETTERS[randi() % ROOM_LETTERS.length()]
+	var peer := RelayPeer.new()
+	var error := peer.open(parts[0], int(parts[1]) if parts.size() > 1 else RelayPeer.DEFAULT_PORT, code, true)
+	if error != OK:
+		_set_status("Could not reach the relay %s (error %d)." % [relay_address, error])
+		return false
+	peer.refused.connect(func(reason: String) -> void: _leave_with("The relay refused: %s." % reason))
+	multiplayer.multiplayer_peer = peer
+	hosting = true
+	relay_room = code
+	self.relay_address = relay_address
+	MatchSetup.lan = true
+	MatchSetup.slots[0]["peer"] = 1
+	_set_status("Hosting through the relay %s. Players join with %s%s" % [relay_address, code, RELAY_MARK + relay_address])
+	return true
+
+
+func join_relay(code: String, relay_address: String) -> bool:
+	leave()
+	var parts := relay_address.strip_edges().split(":")
+	var peer := RelayPeer.new()
+	var error := peer.open(parts[0], int(parts[1]) if parts.size() > 1 else RelayPeer.DEFAULT_PORT, code, false)
+	if error != OK:
+		_set_status("Could not reach the relay %s (error %d)." % [relay_address, error])
+		return false
+	peer.refused.connect(func(reason: String) -> void: _leave_with("The relay refused: %s." % reason))
+	multiplayer.multiplayer_peer = peer
+	relay_room = code.to_upper()
+	self.relay_address = relay_address
+	_set_status("Joining room %s through the relay %s..." % [relay_room, relay_address])
+	return true
+
+
 func stop_browsing() -> void:
 	if _listener:
 		_listener.close()
@@ -116,6 +162,8 @@ func stop_browsing() -> void:
 
 
 func join(address: String) -> bool:
+	if address.contains(RELAY_MARK):
+		return join_relay(address.get_slice(RELAY_MARK, 0), address.get_slice(RELAY_MARK, 1))
 	leave()
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_client(address.strip_edges(), GAME_PORT)
@@ -132,6 +180,8 @@ func leave() -> void:
 		_upnp.delete_port_mapping(GAME_PORT, "UDP")
 		_upnp = null
 	external_address = ""
+	relay_room = ""
+	relay_address = ""
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -260,6 +310,66 @@ func _on_setup_changed() -> void:
 		_sync.rpc(MatchSetup.to_dict())
 
 
+func _peer_address(id: int) -> String:
+	var peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null or peer.get_peer(id) == null:
+		return ""
+	return peer.get_peer(id).get_remote_address()
+
+
+func take_over(old_peer: int) -> bool:
+	var room := relay_room
+	var relay := relay_address
+	for index in MatchSetup.slots.size():
+		var slot: Dictionary = MatchSetup.slots[index]
+		if slot["kind"] != MatchSetup.KIND_HUMAN:
+			continue
+		var peer := int(slot.get("peer", 0))
+		if peer == old_peer:
+			slot["peer"] = 1
+			slot["dropped"] = false
+		elif peer == 1:
+			slot["peer"] = 0
+			slot["dropped"] = false
+			slot["left"] = true
+		else:
+			slot["peer"] = 0
+			slot["dropped"] = true
+	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	var opened := false
+	if relay != "":
+		var parts := relay.split(":")
+		var link := RelayPeer.new()
+		opened = link.open(parts[0], int(parts[1]) if parts.size() > 1 else RelayPeer.DEFAULT_PORT, room, true) == OK
+		if opened:
+			multiplayer.multiplayer_peer = link
+			relay_room = room
+			relay_address = relay
+	else:
+		var server := ENetMultiplayerPeer.new()
+		opened = server.create_server(GAME_PORT, MAX_CLIENTS) == OK
+		if opened:
+			multiplayer.multiplayer_peer = server
+	hosting = opened
+	joined = false
+	MatchSetup.lan = true
+	MatchSetup.changed.emit()
+	_set_status("You took over as host." if opened else "Could not open the game for the others.")
+	return opened
+
+
+func reconnect_to(slot: Dictionary) -> void:
+	var room := relay_room
+	var relay := relay_address
+	if relay != "":
+		join_relay(room, relay)
+	elif str(slot.get("address", "")) != "":
+		join(str(slot["address"]))
+	else:
+		_leave_with("The new host could not be reached.")
+
+
 func _leave_with(text: String) -> void:
 	leave()
 	MatchSetup.reset()
@@ -283,7 +393,7 @@ func _request_join(player_name: String, protocol: String) -> void:
 		for index in MatchSetup.slots.size():
 			var slot: Dictionary = MatchSetup.slots[index]
 			if slot["kind"] == MatchSetup.KIND_HUMAN and bool(slot.get("dropped", false)) and str(slot.get("name", "")) == player_name:
-				MatchSetup.set_slot(index, {"peer": id, "dropped": false})
+				MatchSetup.set_slot(index, {"peer": id, "dropped": false, "address": _peer_address(id)})
 				Net.rejoin(MatchSetup.player_of(index), id)
 				_begin.rpc_id(id, MatchSetup.to_dict(), MatchSetup.game_seed)
 				_chat.rpc("%s rejoined the game." % player_name)
@@ -292,7 +402,7 @@ func _request_join(player_name: String, protocol: String) -> void:
 		return
 	for index in MatchSetup.slots.size():
 		if MatchSetup.slots[index]["kind"] == MatchSetup.KIND_OPEN:
-			MatchSetup.set_slot(index, {"kind": MatchSetup.KIND_HUMAN, "name": player_name, "peer": id})
+			MatchSetup.set_slot(index, {"kind": MatchSetup.KIND_HUMAN, "name": player_name, "peer": id, "address": _peer_address(id)})
 			_chat.rpc("%s joined the lobby." % player_name)
 			return
 	_refuse.rpc_id(id, "The lobby is full.")

@@ -108,6 +108,8 @@ func _on_hero_revived(_unit: Unit) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameConfig.controls_locked:
+		return
 	if GameConfig.ignore_player_input:
 		return
 	if event.is_action_pressed("toggle_rts"):

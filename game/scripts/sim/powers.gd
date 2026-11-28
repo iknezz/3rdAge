@@ -18,6 +18,10 @@ const MELEE_REACH_UNITS := 1.0
 const RANGE_SLACK := 1.5
 const FALLBACK_REVEAL := 24.0
 const STUN_FALLBACK := 4.0
+const ESCAPE := "escape"
+const ESCAPE_TACTIC := "EscapeToTC"
+const BUILDING_PICK := 8.0
+const ESCAPE_RING := 4.0
 var revealers: Array[Dictionary] = []
 
 static var current: Powers = null
@@ -83,6 +87,8 @@ static func _unit_kind(unit: Unit, power: Dictionary) -> String:
 	if action == STUN or action == CONVERT_ACTION:
 		return action
 	var tactic := Techs.tactic_action(unit.unit_name, action)
+	if str(tactic.get("type", "")) == ESCAPE_TACTIC:
+		return ESCAPE
 	if str(tactic.get("type", "")) == "Attack" and Attack.named(AssetCache.unit(unit.unit_name), action) != null:
 		return "attack"
 	return ""
@@ -114,7 +120,12 @@ func cast_unit(caster: Unit, power_name: String, target: Unit, point: Vector3) -
 		return "ready in %d s" % ceili(left)
 	var power: Dictionary = ability["power"]
 	var seconds := Techs._number(power.get("activetime", DEFAULT_ACTIVE))
-	if needs_target(ability):
+	var building: Building = null
+	if str(ability["kind"]) == "attack" and (target == null or not is_instance_valid(target) or not fits_target(ability, target)) and point != Vector3.INF:
+		building = _building_target(caster, ability, point)
+		if building:
+			target = null
+	if needs_target(ability) and building == null:
 		if target == null or not is_instance_valid(target) or not target.is_targetable():
 			return "no target"
 		if not fits_target(ability, target):
@@ -123,17 +134,36 @@ func cast_unit(caster: Unit, power_name: String, target: Unit, point: Vector3) -
 			return "not an enemy"
 	match str(ability["kind"]):
 		"attack":
-			var attack := Attack.named(AssetCache.unit(caster.unit_name), str(power.get("unitaction", "")))
+			var attack := Attack.named(Techs.manifest(caster.player, caster.unit_name), str(power.get("unitaction", "")))
 			var reach_units := _action_range(caster, str(power.get("unitaction", "")))
 			attack.ranged = reach_units > 0.0
 			var reach := (reach_units if reach_units > 0.0 else MELEE_REACH_UNITS + Techs._number(power.get("radius", 0.0))) * GameConfig.AOE3_UNIT_SCALE
-			if caster.global_position.distance_to(target.global_position) > reach + RANGE_SLACK:
-				return "out of range"
-			caster.combat.cooldown = 0.0
-			caster.combat.melee_cooldown = 0.0
+			if building:
+				if caster.global_position.distance_to(building.global_position) > reach + building.radius + RANGE_SLACK:
+					return "out of range"
+				caster.combat.cancel()
+				caster.combat.start(attack, building.global_position + Vector3.UP * 2.0, null, 0.0)
+				building.take_damage(attack.damage * Combat.multiplier_against(attack, building.unit_types()), attack.damage_type, caster)
+			else:
+				if caster.global_position.distance_to(target.global_position) > reach + RANGE_SLACK:
+					return "out of range"
+				caster.combat.cooldown = 0.0
+				caster.combat.melee_cooldown = 0.0
+				caster.combat.cancel()
+				if not caster.combat.start(attack, target.chest_position(), target, 0.0):
+					return "busy"
+				if attack.area > 0.0:
+					_area_hit(caster, attack, target)
+				if seconds > 0.0 and str(power.get("rollover", "")).to_lower().contains("critical"):
+					caster.critical_until = Time.get_ticks_msec() / 1000.0 + seconds
+		ESCAPE:
+			var home: Building = world._home_of(caster.player) if world and world.has_method("_home_of") else null
+			if home == null:
+				return "no Town Center to return to"
 			caster.combat.cancel()
-			if not caster.combat.start(attack, target.chest_position(), target, 0.0):
-				return "busy"
+			if caster.controller is AIController:
+				(caster.controller as AIController).command(Command.hold())
+			caster.global_position = home.global_position + home.global_basis.z * (home.radius + ESCAPE_RING)
 		STUN:
 			var radius := Techs._number(power.get("radius", 0.0)) * GameConfig.AOE3_UNIT_SCALE
 			var stunned := 0
@@ -161,6 +191,35 @@ func cast_unit(caster: Unit, power_name: String, target: Unit, point: Vector3) -
 				"follow": caster if follow else null, "radius": sight if sight > 0.0 else FALLBACK_REVEAL, "left": seconds})
 	_ready_at[_key(caster, power_name)] = clock + float(ability["rof"])
 	return ""
+
+
+func _building_target(caster: Unit, ability: Dictionary, point: Vector3) -> Building:
+	var wanted := str(ability["power"].get("abstractattacktargettype", ANY_TARGET))
+	var best: Building = null
+	var best_gap := BUILDING_PICK
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or not building.is_targetable() or not GameConfig.is_enemy(caster.player, building.player):
+			continue
+		if wanted != ANY_TARGET and not wanted.begins_with("LogicalType") and not building.unit_types().has(wanted):
+			continue
+		var gap := Vector2(building.global_position.x - point.x, building.global_position.z - point.z).length() - building.radius
+		if gap < best_gap:
+			best_gap = gap
+			best = building
+	return best
+
+
+func _area_hit(caster: Unit, attack: Attack, center: Unit) -> void:
+	for node: Variant in UnitGrid.near(get_tree(), center.global_position, attack.area):
+		var other := node as Unit
+		if other == null or other == center or not other.is_targetable() or not GameConfig.is_enemy(caster.player, other.player):
+			continue
+		if other.global_position.distance_to(center.global_position) <= attack.area:
+			var amount := attack.damage * Combat.multiplier(attack, other)
+			if attack.damage_cap > 0.0:
+				amount = minf(amount, attack.damage_cap)
+			other.take_damage(amount, attack.damage_type, caster)
 
 
 func _action_range(unit: Unit, action_name: String) -> float:

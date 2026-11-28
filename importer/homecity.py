@@ -1,5 +1,7 @@
 import json
 import logging
+import re
+import struct
 import sys
 
 import techs
@@ -16,9 +18,26 @@ ROUTE_TYPES_SOURCE = "art/terrain/traderoutes.xml.xmb"
 ROUTE_LEVELS_SOURCE = "data/traderoutes.xml.xmb"
 TRADE_UNITS = ["TradingPost", "Travois", "Stagecoach", "TrainEngine", "TrainCoalcar", "TrainCar", "TrainCarWood", "TrainCarFood",
                "TrainCarCoin", "TrainCaboose"]
-HOMECITY_FORMAT = 2
+HOMECITY_FORMAT = 3
 SHIP_SUBTYPES = {"freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"}
 LAND_NUGGET_LIMIT = 99
+TIER_ROWS = [(10, [1, 2]), (25, [3, 4]), (40, [5, 6]), (10 ** 6, [7])]
+COLUMN_STEP = 0.7
+COLUMN_COUNT = 11
+HC_ART = "homecity/"
+PROPS_SOURCES = ["data/homecityprops.xml.xmb", "data/asianhomecityprops.xml.xmb", "data/nativehomecityprops.xml.xmb"]
+LIGHTSET_FOLDER = "art/lightsets/"
+CAM_MAGIC = b"CM"
+CAM_POSITION = 0x0A
+CAM_FORWARD = 0x16
+CAM_UP = 0x22
+CAM_FOV = 0x66
+HERO_SOURCE = "data/sst269.xml.xmb"
+HERO_PREFIX = "Hero"
+HERO_FLAG = "ExplorerUpgrade"
+SCENE_PROP_TYPES = {"Object", "LightSet", "ReplaceVisual"}
+WORD_BREAK = re.compile(r"(?<!^)(?=[A-Z])")
+UNIT_SAFE = re.compile(r"[^A-Za-z0-9_]")
 
 
 def text(element, tag, default=""):
@@ -69,6 +88,7 @@ def read_homecity(sources, relative, strings):
             "age": int(number(card, "age", 0)),
             "unit_count": int(number(card, "displayunitcount", 0)),
             "infinite_in_last_age": text(card, "infiniteinlastage") == "1",
+            "revolt": techs.find(card, "revoltcard") is not None,
         })
     buildings = []
     for building in techs.find_all(root, "building"):
@@ -88,6 +108,7 @@ def read_homecity(sources, relative, strings):
             "cards": placed,
             "starting": [units.text(tech) for tech in techs.find_all(active, "tech")] if active is not None else [],
         })
+    place_unplaced(cards, buildings)
     decks = []
     for deck in techs.find_all(techs.find(root, "decks"), "deck"):
         decks.append({
@@ -103,6 +124,198 @@ def read_homecity(sources, relative, strings):
         "decks": decks,
         "buildings": buildings,
     }
+
+
+def tier_rows(level):
+    for limit, rows in TIER_ROWS:
+        if level < limit:
+            return rows
+    return TIER_ROWS[-1][1]
+
+
+def free_column(taken, row, start):
+    columns = [start] + [index * COLUMN_STEP for index in range(COLUMN_COUNT)]
+    for column in columns:
+        if all(abs(column - x) >= COLUMN_STEP - 0.05 for x, y in taken if y == row):
+            return column
+    return None
+
+
+def place_unplaced(cards, buildings):
+    if not buildings:
+        return
+    where = {}
+    for building in buildings:
+        for spot in building["cards"]:
+            where[spot["tech"].lower()] = (building, spot)
+    mercenary = next((building for building in buildings if "mercenar" in building["rollover"].lower()), buildings[-1])
+    for card in cards:
+        if card["revolt"] or card["tech"].lower() in where:
+            continue
+        parent = where.get(card["prereq"].lower()) if card["prereq"] else None
+        building = parent[0] if parent else mercenary
+        taken = [(spot["x"], spot["y"]) for spot in building["cards"]]
+        rows = tier_rows(card["level"])
+        if parent and parent[1]["y"] + 1 in rows:
+            rows = [parent[1]["y"] + 1] + [row for row in rows if row != parent[1]["y"] + 1]
+        start = parent[1]["x"] if parent else 0.0
+        for row in rows:
+            column = free_column(taken, row, start)
+            if column is not None:
+                spot = {"tech": card["tech"], "x": column, "y": float(row), "extra": True}
+                building["cards"].append(spot)
+                where[card["tech"].lower()] = (building, spot)
+                log.info("homecity: %s placed in the %s at %.1f, %d", card["tech"], building["title"], column, row)
+                break
+        else:
+            log.warning("homecity: no room for %s in the %s", card["tech"], building["title"])
+
+
+def scene_unit(name):
+    return UNIT_SAFE.sub("", name)
+
+
+def slashes(path):
+    return path.replace("\\", "/")
+
+
+def read_cam(sources, relative):
+    if not relative:
+        return {}
+    entry = sources.archive_set.get("art/" + HC_ART + slashes(relative))
+    data = entry.read() if entry is not None else None
+    if not data or data[:2] != CAM_MAGIC or len(data) < CAM_FOV + 4:
+        return {}
+
+    def vector(offset):
+        return [round(value, 4) for value in struct.unpack_from("<3f", data, offset)]
+
+    return {"at": vector(CAM_POSITION), "forward": vector(CAM_FORWARD), "up": vector(CAM_UP), "fov": round(struct.unpack_from("<f", data, CAM_FOV)[0], 4)}
+
+
+def read_lightset(sources, name):
+    if not name:
+        return {}
+    root, _ = sources.xml(LIGHTSET_FOLDER + name.lower() + ".lgt.xmb")
+    if root is None:
+        return {}
+    return {child.tag.lower(): units.text(child) for child in root if len(child) == 0 and units.text(child)}
+
+
+def read_props(sources, strings):
+    props = {}
+    for relative in PROPS_SOURCES:
+        root, _ = sources.xml(relative)
+        if root is None:
+            continue
+        for prop in root.iter("prop"):
+            name = text(prop, "name")
+            if not name:
+                continue
+            position = techs.find(prop, "position")
+            icon = text(prop, "icon")
+            props[name] = {
+                "name": name,
+                "type": text(prop, "type"),
+                "title": strings.get(text(prop, "displaynamestringid"), "") or text(prop, "displayname") or name,
+                "description": strings.get(text(prop, "descriptionstringid"), "") or text(prop, "description"),
+                "level": int(number(prop, "levelprereq", 0)),
+                "visual": text(prop, "visual"),
+                "bone": text(position, "bone") if position is not None else "",
+                "building": text(position, "building") if position is not None else "",
+                "icon": "art/" + slashes(icon).lower() if icon else "",
+                "variation": int(number(prop, "variationid", -1)),
+                "lightset": text(prop, "lightset"),
+            }
+    return props
+
+
+def read_scene(sources, civ, root, strings, all_props, synthetic):
+    def visual_unit(suffix, relative):
+        if not relative:
+            return ""
+        name = scene_unit("HC_%s_%s" % (civ, suffix))
+        synthetic[name] = "homecity\\" + relative
+        return name
+
+    scene = {
+        "city": visual_unit("city", text(root, "visual")),
+        "water": visual_unit("water", text(root, "watervisual")),
+        "background": visual_unit("background", text(root, "backgroundvisual")),
+        "camera": read_cam(sources, text(root, "camera")),
+        "lightset_name": text(root, "lightset"),
+        "lightset": read_lightset(sources, text(root, "lightset")),
+        "buildings": [],
+        "props": [],
+    }
+    for building in techs.find_all(root, "building"):
+        visual = techs.find(building, "visual")
+        name = text(building, "name")
+        scene["buildings"].append({
+            "name": name,
+            "title": strings.get(text(building, "displaynamestringid"), name),
+            "rollover": strings.get(text(building, "rolloverstringid"), ""),
+            "unit": visual_unit(name, text(visual, "file")) if visual is not None else "",
+            "bone": text(visual, "bone") if visual is not None else "",
+            "camera": read_cam(sources, text(building, "camera")),
+            "customization": techs.find(building, "customizationbuilding") is not None,
+        })
+    obtainable = techs.find(root, "obtainableprops")
+    for prop in techs.find_all(obtainable, "prop") if obtainable is not None else []:
+        entry = all_props.get(units.text(prop))
+        if entry is None or entry["type"] not in SCENE_PROP_TYPES:
+            continue
+        chosen = dict(entry)
+        chosen["active"] = prop.get("active") == "1"
+        if entry["visual"]:
+            chosen["unit"] = scene_unit("HCProp_" + entry["name"])
+            synthetic[chosen["unit"]] = entry["visual"]
+        if entry["lightset"]:
+            chosen["lightset_values"] = read_lightset(sources, entry["lightset"])
+        scene["props"].append(chosen)
+    return scene
+
+
+def spaced(name):
+    return WORD_BREAK.sub(" ", name).strip()
+
+
+def describe_effect(effect):
+    subtype = effect.get("subtype", "")
+    amount = effect.get("amount", 0.0)
+    relativity = effect.get("relativity", "").lower()
+    if subtype.lower() == "resource":
+        return "+%d %s when a match starts" % (round(amount), effect.get("resource", ""))
+    if subtype.lower() == "actionenable":
+        return "%s learns %s" % (spaced(effect.get("target", "").replace("Abstract", "")) or "Explorer", spaced(effect.get("action", "")).lower())
+    if subtype.lower() == "cost":
+        return "%s cost %s %d" % (spaced(effect.get("target", "")), effect.get("resource", ""), round(amount))
+    if relativity in ("basepercent", "percent"):
+        change = "x%g" % amount
+    else:
+        change = "%+g" % amount
+    target = spaced(effect.get("target", "").replace("Abstract", "")) or "Explorer"
+    return "%s %s %s" % (target, spaced(subtype).lower(), change)
+
+
+def explorer_upgrades(sources, strings, icon, tree):
+    root, label = sources.xml(HERO_SOURCE)
+    if root is None:
+        return []
+    found = [tech for tech in root.iter("tech") if (tech.get("name") or "").startswith(HERO_PREFIX)]
+    names = {tech.get("name") for tech in found}
+    result = []
+    for tech in found:
+        entry = techs.export_tech(tree, tech, strings, lambda path: icon(path.rstrip(".")) if path else None)
+        entry["flags"] = list(entry["flags"]) + [HERO_FLAG]
+        entry["display_name"] = spaced(tech.get("name")[len(HERO_PREFIX):])
+        entry["rollover"] = "; ".join(describe_effect(effect) for effect in entry["effects"])
+        entry["prereqs"] = [name for name in entry["prereqs"] if name in names]
+        entry["level"] = int(number(tech, "homecitylevel", 0))
+        entry["status"] = "obtainable"
+        result.append(entry)
+    log.info("homecity %d explorer upgrades from %s", len(result), label)
+    return result
 
 
 def read_levels(sources):
@@ -248,9 +461,11 @@ def nugget_units(nuggets, map_types=None):
     return found
 
 
-def build(catalog, civ_section):
+def build(catalog, civ_section, synthetic=None):
     strings = catalog.strings()
     files = homecity_files(catalog.sources)
+    all_props = read_props(catalog.sources, strings)
+    synthetic = {} if synthetic is None else synthetic
     civs = {}
     for civ in civ_section:
         relative = files.get(civ)
@@ -258,6 +473,8 @@ def build(catalog, civ_section):
         if entry is None:
             log.warning("home city of %s not found (%s)", civ, relative)
             continue
+        root, _ = catalog.sources.xml(relative)
+        entry["scene"] = read_scene(catalog.sources, civ, root, strings, all_props, synthetic)
         civs[civ] = entry
     section = {"format": HOMECITY_FORMAT, "levels": read_levels(catalog.sources), "civs": civs}
     nuggets = read_nuggets(catalog.sources, strings)

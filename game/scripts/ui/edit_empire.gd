@@ -79,6 +79,7 @@ var _total: Label = null
 var _header_new: Label = null
 var _dialog: Control = null
 var _civ := "british"
+var start_building := ""
 var _building := 0
 var _by_age_mode := false
 var _message_serial := 0
@@ -370,6 +371,12 @@ func _load_nation() -> void:
 		var cards: Array = deck.get("cards", [])
 		deck["cards"] = cards.filter(func(tech: Variant) -> bool: return HomeCity.owns(_civ, str(tech)))
 	_building = 0
+	if start_building != "":
+		var listed := HomeCity.buildings_of(_civ)
+		for index in listed.size():
+			if str((listed[index] as Dictionary).get("name", "")) == start_building:
+				_building = index
+		start_building = ""
 	_refresh_all()
 
 

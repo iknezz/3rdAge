@@ -3,6 +3,52 @@ extends Node
 
 const NATIONS := ["British", "XPSioux", "Japanese", "Indians", "XPAztec"]
 const TEST_XP := 150000.0
+const CITY_NATIONS := ["British", "XPSioux", "Japanese", "Indians"]
+
+
+func _city(nation: String) -> void:
+	var civ := nation.to_lower()
+	HomeCity.career["nation"] = nation
+	HomeCity.career["cities"].erase(civ)
+	HomeCity.city(civ)["xp"] = TEST_XP
+	var view := HomeCityView.new()
+	menu.add_child(view)
+	await _wait(1.5)
+	_shot("city_%s_1_view" % civ)
+	var buildings: Array = view.get("_buildings")
+	var city: ObjectVisual = view.get("_city")
+	var names: Array[String] = []
+	for building: Dictionary in buildings:
+		names.append("%s at %s" % [str(building["entry"].get("name", "")), str((building["node"] as Node3D).global_position.snapped(Vector3.ONE * 0.1))])
+	var camera: Camera3D = view.get("_camera")
+	print("DECK city %s: city model %s, buildings %s, camera %s looking %s fov %.0f" % [civ, city != null and city.model != null, ", ".join(names),
+		str(camera.global_position.snapped(Vector3.ONE * 0.1)), str((-camera.global_basis.z).snapped(Vector3.ONE * 0.01)), camera.fov])
+	if not buildings.is_empty():
+		var target: Node3D = buildings[0]["node"]
+		var screen := camera.unproject_position(target.global_position)
+		var picked: Dictionary = view.call("_picked", screen)
+		print("DECK city %s: pick at %s -> %s" % [civ, str(screen), str(picked.get("entry", {}).get("name", "-"))])
+	for prop: Dictionary in HomeCity.props_of(civ):
+		if str(prop.get("unit", "")) != "" and HomeCity.prop_problem(civ, prop) == "" and not HomeCity.props_owned(civ).has(str(prop["name"])):
+			HomeCity.add_prop(civ, prop)
+			view.call("_apply_props")
+			print("DECK city %s: added %s (%s) -> props shown %d, left %d" % [civ, str(prop["name"]), str(prop.get("title", "")), (view.get("_props") as Array).size(), HomeCity.customizations_left(civ)])
+			break
+	view.call("_show_customize")
+	await _wait(0.5)
+	_shot("city_%s_2_customize" % civ)
+	var upgrades := HomeCity.explorer_upgrades()
+	var learned := ""
+	for tech: String in upgrades:
+		if HomeCity.learn_explorer(civ, tech):
+			learned = tech
+			break
+	view.call("_show_explorer")
+	await _wait(0.4)
+	_shot("city_%s_3_explorer" % civ)
+	print("DECK city %s: %d explorer upgrades, learned %s (%s), points left %d" % [civ, upgrades.size(), learned, Techs.rollover(learned), HomeCity.new_cards(civ)])
+	view.queue_free()
+	await _wait(0.3)
 
 var out_dir := ""
 var menu: Control = null
@@ -12,6 +58,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await _wait(1.5)
 	var saved: Dictionary = HomeCity.career.duplicate(true)
+	for nation: String in CITY_NATIONS:
+		await _city(nation)
 	for nation: String in NATIONS:
 		await _nation(nation)
 	HomeCity.career = saved

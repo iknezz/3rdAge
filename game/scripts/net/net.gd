@@ -7,6 +7,7 @@ signal connection_lost
 
 enum Role { OFFLINE, HOST, CLIENT }
 
+const MIGRATION_DELAY := 3.0
 const SNAPSHOT_INTERVAL := 0.05
 const SLOW_EVERY := 4
 const INPUT_INTERVAL := 1.0 / 30.0
@@ -16,6 +17,8 @@ const WORK_ANIMS := ["", "GatherChop", "GatherBush", "GatherMine", "GatherFarm",
 const MENU_SCENE := "res://scenes/menu.tscn"
 
 var role := Role.OFFLINE
+var my_peer := 0
+var migrating := false
 var world: Node3D = null
 var entities := {}
 var remote_heroes := {}
@@ -76,6 +79,26 @@ func reset() -> void:
 func begin_match(as_host: bool) -> void:
 	reset()
 	role = Role.HOST if as_host else Role.CLIENT
+	my_peer = multiplayer.get_unique_id()
+	migrating = false
+
+
+func successor_peer() -> int:
+	var best := 0
+	for slot: Dictionary in MatchSetup.slots:
+		var peer := int(slot.get("peer", 0))
+		if slot.get("kind") == MatchSetup.KIND_HUMAN and peer > 1 and not bool(slot.get("dropped", false)) and (best == 0 or peer < best):
+			best = peer
+	return best
+
+
+func promote() -> void:
+	role = Role.HOST
+	started = true
+	waiting_for.clear()
+	remote_heroes.clear()
+	if world and world.has_method("take_over_simulation"):
+		world.take_over_simulation()
 
 
 func make_ai() -> AIController:
@@ -415,6 +438,21 @@ func _on_host_lost() -> void:
 	if not is_client():
 		return
 	connection_lost.emit()
+	var successor := successor_peer()
+	if started and world != null and successor != 0:
+		migrating = true
+		var heir := str(MatchSetup.slot_of(player_of_peer(successor)).get("name", "another player"))
+		if successor == my_peer:
+			notice_received.emit("The host left the game. You take over as host; the others reconnect to you.")
+			var old_peer := my_peer
+			promote()
+			Lan.take_over(old_peer)
+			my_peer = 1
+		else:
+			notice_received.emit("The host left the game. %s takes over; reconnecting..." % heir)
+			var slot := MatchSetup.slot_of(player_of_peer(successor)).duplicate()
+			get_tree().create_timer(MIGRATION_DELAY, true).timeout.connect(func() -> void: Lan.reconnect_to(slot))
+		return
 	notice_received.emit("The host left the game.")
 	get_tree().create_timer(4.0, true).timeout.connect(func() -> void:
 		reset()

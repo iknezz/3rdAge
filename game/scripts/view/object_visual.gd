@@ -67,7 +67,7 @@ func build(unit_name: String, owner_player: int, progress := 100.0, overrides :=
 		push_error("%s is not in the asset cache" % unit_name)
 		return false
 	player = owner_player
-	_random.randomize()
+	Variants.seed_random(_random)
 	var wanted := overrides
 	if owner_player > 0 and not overrides.has("Civ"):
 		wanted = overrides.duplicate()

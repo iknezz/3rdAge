@@ -30,6 +30,8 @@ var _double_click := false
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if GameConfig.controls_locked:
+		return
 	if not active or rig == null or GameConfig.ignore_player_input:
 		return
 	if placer and placer.active():

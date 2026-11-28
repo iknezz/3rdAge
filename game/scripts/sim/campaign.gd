@@ -26,13 +26,22 @@ const EDITOR_FLAG := "onlyineditor"
 const PROP_FLAGS := ["notselectable", "nounitai"]
 const RESOURCE_NAMES := {"food": "Food", "wood": "Wood", "gold": "Gold", "coin": "Gold"}
 const TECH_STATUSES := {"0": "unobtainable", "1": "obtainable", "2": "active"}
-const PROTO_FIELDS := {"0": "Hitpoints", "1": "MaximumVelocity", "2": "LOS"}
-const QUIET_EFFECTS := ["Camera Track", "Camera Cut", "Cinematic Mode", "User Controls", "Stop Current Control Actions", "Unit Speaking",
+const PROTO_FIELDS := {"0": {"subtype": "Hitpoints"}, "1": {"subtype": "MaximumVelocity"}, "2": {"subtype": "LOS"}, "3": {"subtype": "TrainPoints"},
+	"4": {"subtype": "BuildPoints"}, "7": {"subtype": "PopulationCapAddition"}, "10": {"subtype": "BuildLimit"}, "11": {"subtype": "MaximumRange"},
+	"15": {"subtype": "Cost", "resource": "Gold"}, "16": {"subtype": "Cost", "resource": "Wood"}, "17": {"subtype": "Cost", "resource": "Food"},
+	"22": {"subtype": "Cost", "resource": "Trade"}, "31": {"subtype": "Armor", "unittype": "Siege"}, "33": {"subtype": "Armor", "unittype": "Hand"},
+	"60": {"subtype": "HitPercent"}}
+const BONUS_TYPES := ["Hero", "AbstractCavalry", "AbstractInfantry", "AbstractArcher", "AbstractArtillery", "AbstractTower", "Ship", "Building",
+	"AbstractVillager", "Huntable"]
+const HAND_BONUS_FIELD := 40
+const RANGED_BONUS_FIELD := 50
+const QUIET_EFFECTS := ["Stop Current Control Actions", "Unit Speaking",
 	"SetIdleProcessing", "SetObscuredUnits", "Fake Player : De-Fakify", "Set Lighting", "Player : Toggle TC Spawning", "Player : Toggle CW Spawning",
 	"Trade Route Toggle State", "Fake Player : Fakify", "Player : Override Civilization for Sounds"]
 const DEFEND_TICK := 1.0
 const FADE_MILLISECONDS := 1000.0
 var _plans: Dictionary = {}
+var cinematic: CinematicCamera = null
 var _plan_timer := 0.0
 
 var main: Node3D = null
@@ -114,6 +123,10 @@ static func infer_civ(scenario: MapData, player: int) -> String:
 func setup(world: Node3D, scenario: MapData) -> void:
 	main = world
 	map = scenario
+	GameConfig.controls_locked = false
+	cinematic = CinematicCamera.new()
+	cinematic.setup(scenario)
+	world.add_child.call_deferred(cinematic)
 	for entry: Dictionary in map.triggers:
 		var trigger := entry.duplicate()
 		trigger["on"] = bool(entry.get("active", false))
@@ -138,7 +151,9 @@ func place_objects() -> Unit:
 			if scenario_name != "" and not named.has(scenario_name):
 				register(scenario_name, _marker(map.to_world(obj["at"]), scenario_name))
 			continue
+		Variants.next_seed = int(obj.get("id", -1))
 		var node := place(str(obj.get("proto", "")), player, map.to_world(obj["at"]), map.yaw_of(obj.get("facing", [0.0, 1.0])))
+		Variants.next_seed = -1
 		if node == null:
 			node = _marker(map.to_world(obj["at"]), scenario_name)
 		register(scenario_name, node)
@@ -493,12 +508,17 @@ func _effect(effect: Dictionary) -> void:
 				else:
 					Techs.set_status(tech_player, tech, status)
 		"Modify Protounit":
-			var subtype: String = PROTO_FIELDS.get(str(p.get("Field", "")), "")
-			if subtype == "":
-				_note(kind + " field " + str(p.get("Field", "")))
+			var field := _int(p.get("Field", -1), -1)
+			var template: Dictionary = PROTO_FIELDS.get(str(field), {})
+			if template.is_empty() and field >= HAND_BONUS_FIELD and field < RANGED_BONUS_FIELD + BONUS_TYPES.size():
+				template = {"subtype": "DamageBonus", "unittype": BONUS_TYPES[(field - HAND_BONUS_FIELD) % BONUS_TYPES.size()]}
+			if template.is_empty():
+				_note(kind + " field " + str(field))
 			else:
-				Techs.add_effect(_int(p.get("PlayerID", 1), 1), {"type": "Data", "subtype": subtype, "amount": _float(p.get("Delta", 0)), "relativity": "Absolute",
-					"target_type": "ProtoUnit", "target": str(p.get("ProtoUnit", ""))})
+				var change := {"type": "Data", "amount": _float(p.get("Delta", 0)), "relativity": "Absolute", "target_type": "ProtoUnit",
+					"target": str(p.get("ProtoUnit", ""))}
+				change.merge(template)
+				Techs.add_effect(_int(p.get("PlayerID", 1), 1), change)
 		"Unforbid and Enable Unit":
 			Techs.set_enabled(_int(p.get("PlayerID", 1), 1), str(p.get("ProtoUnit", "")), true)
 		"Revealer : Create":
@@ -542,6 +562,33 @@ func _effect(effect: Dictionary) -> void:
 					(node as Unit).flash(maxf(_float(p.get("Duration", 2.0)), 0.5))
 		"Flare Minimap":
 			Minimap.flare(_point(p.get("Position", [])), maxf(_float(p.get("Duration", 3.0)), 1.0))
+		"Camera Track":
+			var track := _camera_track(str(p.get("TrackName", "")))
+			var seconds := cinematic.play(track) if cinematic and not track.is_empty() else 0.0
+			if track.is_empty():
+				_note(kind + " " + str(p.get("TrackName", "")))
+			_later(p.get("EventID", -1), maxf(seconds, EVENT_DELAY))
+		"Camera Cut":
+			if cinematic:
+				cinematic.cut(str(p.get("CameraInfo", "")))
+		"Cinematic Mode":
+			if cinematic:
+				cinematic.set_letterbox(str(p.get("Enter", "true")).to_lower() == "true")
+		"User Controls":
+			GameConfig.controls_locked = str(p.get("Active", "true")).to_lower() != "true"
+			if cinematic and not GameConfig.controls_locked:
+				cinematic.release_if_idle()
+		"AI Func":
+			for bot: Variant in main.get("bots") if main.get("bots") is Array else []:
+				if bot is EnemyAI and (bot as EnemyAI).player == _int(p.get("PlayerID", 2), 2):
+					match str(p.get("FnName", "")):
+						"goAheadAndAttack":
+							(bot as EnemyAI).go_ahead()
+						"myFunc":
+							(bot as EnemyAI).apply_script((bot as EnemyAI).script_name, {"btRushBoom": str(p.get("Parameter", "0"))})
+		"Shake Camera":
+			if cinematic:
+				cinematic.shake(_float(p.get("Duration", 0.5)), _float(p.get("Strength", 0.25)))
 		"Fade To Color", "Fade to Color":
 			var hud: Node = main.get("hud")
 			if hud and hud.has_method("fade"):
@@ -799,6 +846,13 @@ func _alive(node: Node3D) -> bool:
 	return true
 
 
+func _camera_track(track_name: String) -> Dictionary:
+	for track: Variant in map.camera_tracks:
+		if track is Dictionary and str(track.get("name", "")).to_lower() == track_name.to_lower():
+			return track
+	return {}
+
+
 func _point(value: Variant) -> Vector3:
 	if value is Array and (value as Array).size() >= 3:
 		var at := map.to_world(value)
@@ -913,3 +967,7 @@ static func _float(value: Variant) -> float:
 static func _int(value: Variant, fallback: int) -> int:
 	var text := str(value).strip_edges()
 	return int(text) if text.is_valid_int() else (int(float(text)) if text.is_valid_float() else fallback)
+
+
+func _exit_tree() -> void:
+	GameConfig.controls_locked = false

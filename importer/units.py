@@ -481,6 +481,31 @@ def plan_unit(catalog, name, lod="normal", filters=None):
     return manifest, jobs
 
 
+def stub_manifest(catalog, name, reason):
+    unit = catalog.unit(name)
+    display_id = text(unit.find("displaynameid"))
+    manifest = {
+        "format": MANIFEST_FORMAT,
+        "unit": unit.get("name"),
+        "proto_id": int(unit.get("id")) if unit.get("id", "").isdigit() else unit.get("id"),
+        "display_name": catalog.strings().get(display_id),
+        "proto_source": catalog.proto_label,
+        "anim_file": "",
+        "anim_file_found_in": catalog.proto_label,
+        "body": [],
+        "decal": None,
+        "attachments": {},
+        "anims": {},
+        "anim_models": {},
+        "submodels": {},
+        "proto": element_to_json(unit),
+        "tactics": None,
+        "warnings": [],
+        "stub": reason,
+    }
+    return manifest, {"body_models": [], "attachment_models": [], "anims": []}
+
+
 def civ_cultures(sources):
     for relative in CIV_SOURCES:
         root, _ = sources.xml(relative)
