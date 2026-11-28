@@ -12,7 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![No game files included](https://img.shields.io/badge/AoE3%20files%20included-none-critical)](#%EF%B8%8F-legal)
 
-**[⬇️ Download](https://github.com/iknezz/3rdAge/releases)** · **[🚀 Quick start](#-quick-start)** · **[🎮 Controls](#-controls)** · **[🗺️ World Generator](#%EF%B8%8F-world-generator)** · **[🧰 Importer](#-importer)**
+**[⬇️ Download](https://github.com/iknezz/3rdAge/releases)** · **[⚔️ Discord](https://discord.gg/bZfjkdCPX)** · **[🚀 Quick start](#-quick-start)** · **[🎮 Controls](#-controls)** · **[🗺️ World Generator](#%EF%B8%8F-world-generator)** · **[🧰 Importer](#-importer)**
 
 </div>
 
