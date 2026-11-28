@@ -80,7 +80,7 @@ func _players_panel() -> Control:
 	box.size_flags_stretch_ratio = 1.4
 	box.add_theme_constant_override("separation", 6)
 	var header := HBoxContainer.new()
-	for item: Array in [["Player", 230], ["Nation", 150], ["Color", 120], ["Team", 70]]:
+	for item: Array in [["Player", 230], ["Nation", 150], ["Color", 120], ["Team", 70], ["Level", 110]]:
 		var label := Label.new()
 		label.text = item[0]
 		label.custom_minimum_size.x = item[1]
@@ -107,7 +107,7 @@ func _players_panel() -> Control:
 		var civ := OptionButton.new()
 		civ.custom_minimum_size.x = 150
 		for nation: String in MatchSetup.CIVS:
-			civ.add_item(nation)
+			civ.add_item(MatchSetup.civ_label(nation))
 		civ.item_selected.connect(func(choice: int) -> void: _edit(index, {"civ": MatchSetup.CIVS[choice]}))
 		row.add_child(civ)
 		var color := OptionButton.new()
@@ -124,8 +124,14 @@ func _players_panel() -> Control:
 			team.add_item(team_name)
 		team.item_selected.connect(func(choice: int) -> void: _edit(index, {"team": choice}))
 		row.add_child(team)
+		var level := OptionButton.new()
+		level.custom_minimum_size.x = 110
+		for difficulty: String in MatchSetup.DIFFICULTIES:
+			level.add_item(difficulty)
+		level.item_selected.connect(func(choice: int) -> void: _edit(index, {"difficulty": choice}))
+		row.add_child(level)
 		box.add_child(row)
-		_rows.append({"row": row, "swatch": swatch, "who": who, "name": name_label, "civ": civ, "color": color, "team": team})
+		_rows.append({"row": row, "swatch": swatch, "who": who, "name": name_label, "civ": civ, "color": color, "team": team, "level": level})
 	var tip := Label.new()
 	tip.text = "Team \"-\" plays alone against everyone."
 	tip.add_theme_font_size_override("font_size", 13)
@@ -281,6 +287,10 @@ func _refresh() -> void:
 		(row["civ"] as OptionButton).selected = maxi(MatchSetup.CIVS.find(str(slot["civ"])), 0)
 		(row["color"] as OptionButton).selected = int(slot["color"])
 		(row["team"] as OptionButton).selected = int(slot["team"])
+		var level := row["level"] as OptionButton
+		level.visible = playing and kind == MatchSetup.KIND_BOT
+		level.disabled = not editable_row
+		level.selected = int(slot.get("difficulty", MatchSetup.DEFAULT_DIFFICULTY))
 	_fog_box.button_pressed = MatchSetup.fog_of_war
 	_cheat_box.button_pressed = MatchSetup.cheats
 	_fog_box.disabled = not _can_edit_match()

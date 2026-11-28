@@ -227,6 +227,14 @@ func _desired_fov() -> float:
 	return GameConfig.THIRD_PERSON_FOV * aim
 
 
+func _excluded() -> Array[RID]:
+	var result: Array[RID] = [target.get_rid()]
+	var unit := target as Unit
+	if unit and is_instance_valid(unit.perch):
+		result.append(unit.perch.get_rid())
+	return result
+
+
 func _crosshair_point() -> Vector3:
 	var origin := camera.global_position
 	var forward := -camera.global_basis.z
@@ -236,7 +244,7 @@ func _crosshair_point() -> Vector3:
 		return far
 	var query := PhysicsRayQueryParameters3D.create(origin, far,
 		GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS))
-	query.exclude = [target.get_rid()]
+	query.exclude = _excluded()
 	var hit := space.intersect_ray(query)
 	crosshair_unit = hit.get("collider") as Unit if not hit.is_empty() else null
 	controller.crosshair_building = hit.get("collider") as Building if not hit.is_empty() else null
@@ -263,7 +271,7 @@ func _desired_transform() -> Transform3D:
 		query.transform = Transform3D(Basis.IDENTITY, pivot)
 		query.motion = reach
 		query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
-		query.exclude = [target.get_rid()]
+		query.exclude = _excluded()
 		var hit := space.cast_motion(query)
 		if hit.size() > 0:
 			fraction = hit[0]

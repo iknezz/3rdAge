@@ -13,6 +13,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	GameConfig.ignore_player_input = true
 	Lan.status_changed.connect(func(text: String) -> void: print("NET %s status: %s" % [role, text]))
+	Lan.chat_received.connect(func(line: String) -> void: print("NET %s chat: %s" % [role, line]))
 	multiplayer.server_disconnected.connect(func() -> void: print("NET %s: server disconnected" % role))
 	multiplayer.connection_failed.connect(func() -> void: print("NET %s: connection failed" % role))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: print("NET %s: peer %d disconnected" % [role, id]))
@@ -71,7 +72,7 @@ func _host() -> void:
 	if remote_hero:
 		(main.get("rig") as CameraRig).focus_on(remote_hero.global_position)
 	await _shot("net_host")
-	await _wait(26.0)
+	await _wait(45.0)
 	var houses: Array = []
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
@@ -125,6 +126,40 @@ func _client() -> void:
 	print("NET client: musketeers now around %s" % str((center / maxf(mine.size(), 1)).snapped(Vector3.ONE * 0.1)))
 	await _shot("net_client")
 	await _client_techs(main)
+	await _rejoin()
+
+
+func _rejoin() -> void:
+	var before: Unit = get_tree().current_scene.get("hero")
+	var old_scene := get_tree().current_scene
+	var where := before.global_position if before else Vector3.ZERO
+	Lan.leave()
+	print("NET client: left the game on purpose")
+	await _wait(2.0)
+	Lan.join("127.0.0.1")
+	var waited := 0.0
+	var hero: Unit = null
+	while waited < 20.0:
+		await _wait(0.5)
+		waited += 0.5
+		var scene := get_tree().current_scene
+		if scene and scene != old_scene and scene.get("hero") is Unit and is_instance_valid(scene.get("hero")):
+			hero = scene.get("hero")
+			break
+	var entities := Net.entities.size()
+	print("NET client: rejoined %s after %.1f s, hero %s at %s (was at %s), entities %d, slot %d" % [hero != null, waited, hero.unit_name if hero else "-",
+		str(hero.global_position.snapped(Vector3.ONE * 0.1)) if hero else "-", str(where.snapped(Vector3.ONE * 0.1)), entities, Lan.local_slot()])
+	if hero:
+		await _wait(3.0)
+		var start := hero.global_position
+		var direct := hero.controller as DirectController
+		if direct:
+			direct.scripted_move = Vector2(0, 1)
+			await _wait(3.0)
+			direct.scripted_move = Vector2.ZERO
+		await _wait(1.0)
+		print("NET client: after rejoin the hero walked %.1f m (direct control %s), entities %d" % [start.distance_to(hero.global_position), direct != null, Net.entities.size()])
+		await _shot("net_client_rejoined")
 
 
 func _client_techs(main: Node) -> void:

@@ -777,9 +777,13 @@ scripts/world/world_map.gd (data mode)
     handmade Twin Fords. size() and half_extents() replace the old fixed FIELD_SIZE.
 
 scripts/world/field.gd (map mode)
-    The field is still sampled on a 1 m grid from WorldMap.height (so collision, navmesh and the
-    terrain mesh do not care where the heights come from), but its size follows the map and can be
-    non-square. A loaded map gets shaders/terrain_tiles.gdshader: the map's textures in a
+    Collision and the navmesh are still sampled on a 1 m grid from WorldMap.height, but its size
+    follows the map and can be non-square. The visible terrain of a loaded map (_tile_mesh) is built on
+    the map's own vertex grid instead (one vertex per AoE3 tile corner, 1.7 m apart, the exact heights),
+    so cliff tiles can be cut out of it tile by tile; its normals ignore a neighbour across a cliff edge
+    (Cliffs.beside), otherwise the triangles along a cliff top tilted towards the drop and showed a dark
+    and light sawtooth. Twin Fords keeps its 1 m mesh (its splat material reads UV2) and leaves out the
+    2 x 2 cells under each of its 2 m cliff tiles. A loaded map gets shaders/terrain_tiles.gdshader: the map's textures in a
     Texture2DArray (all resized to 512 px, "blackmap" drawn black) and an R8 image with one layer
     index per tile. The water is a mesh over the wet tiles at their own surface height, tinted with the
     scenario's water colour, plus a flat one-tile margin at the neighbouring water height so the shore
@@ -787,7 +791,53 @@ scripts/world/field.gd (map mode)
 
 shaders/terrain_tiles.gdshader
     Blends the four tiles around each pixel with noise-jittered weights (AoE3-like soft tile edges) and
-    projects the textures three ways on steep slopes.
+    projects the textures three ways on steep slopes. cliff_tex / cliff_mix / cliff_meters: the cliff
+    pieces use a copy of the terrain material with cliff_mix 1, so faces whose normal is less than
+    about 0.55-0.8 upright show the map's cliff rock texture (projected three ways, 6 m a repeat) while
+    the flat tops and bottoms of the pieces keep the terrain's own tile layers and meet the ground
+    without a seam. The terrain itself has cliff_mix 0.
+
+scripts/world/cliffs.gd (Cliffs)
+    Cliffs as meshes, the way AoE3 builds them: data/clifftypes.xml names three piece models
+    (art/terrain/cliffs/straight, bottom_diagonal = outer corner, top_diagonal = inner corner). Each is
+    one terrain tile (2 x 2 AoE3 units) and 2 units tall, untextured, with its high corners at
+    straight (-1,-1) and (1,-1) (wall facing +Z), outer (1,-1), inner every corner but (-1,1); each
+    piece covers one tile on a cliff edge and is stretched from the low ground to the cliff top.
+    setup(): the grid is the map's vertex grid (heights in metres, Z running opposite to the map's j)
+    or, on Twin Fords, a 2 m grid sampled from WorldMap.height. _levels() labels every vertex high or
+    low once: high when it is above the middle of the lowest and highest height among its 3 x 3
+    neighbours. Labelling per tile instead gave a shared corner "high" in one tile and "low" in the next
+    wherever a rise spans two tiles, so pieces disagreed and left teeth. A smooth slope labels every
+    vertex low (no pieces); a sharp step labels its top row high. Vertices with fewer than MIN_ALIKE (2)
+    equally labelled direct neighbours are flipped, which removes single-vertex peaks (rock pillars)
+    and pits.
+    _detect(): a tile becomes a cliff tile when its corners are mixed, an edge between a high and a low
+    corner rises at least RISE (1.5 m), its lowest high corner is at least half of RISE above its
+    highest low corner (otherwise the piece would come out upside down and show its culled back), and,
+    on a map, it is not a water tile that stays under the water surface (on Twin Fords no tile touching
+    water, so the river banks stay earth). Two diagonal high corners keep only the higher one. _match()
+    finds the piece and quarter turn whose high corners land on the tile's high corners.
+    build(): every piece is copied into one mesh per 32 x 32 tiles: each vertex turned, placed in the
+    tile, and lifted between a bottom and a top surface, both bilinear over the tile's corners (a low
+    corner's bottom is its own height and its top the tile's highest high corner; a high corner's top
+    is its own height and its bottom the tile's lowest low corner), so the piece's flat parts meet the
+    surrounding terrain exactly. Normals follow the stretch (divided by each axis' scale). The corner
+    pieces do not cover their whole tile (AoE3 draws terrain in the corner they leave open), so a flat
+    floor at the bottom heights, FLOOR_DROP (2 cm) lower, fills the rest of each cut-out tile. The pieces
+    use the terrain material (see terrain_tiles.gdshader above), so walls get the map's cliff texture
+    and fog of war applies to them. A cache without the three piece models gets no cliff tiles and the
+    terrain stays whole, as before.
+    The cost on Rockies, the map with the most cliffs (1265 tiles, 97 000 vertices), is about 0.2 s of
+    loading.
+scripts/world/world_map.gd PLATEAU_EDGE
+    1 m (was 2.5): Twin Fords' plateau now rises within one 2 m cliff tile, so it gets one rock wall
+    instead of two stacked rows.
+autotest cliffs (--map=<id>)
+    Prints the cliff grid, the number of each piece and the piece meshes' bounds and winding, finds the
+    tile with the most cliff neighbours and shoots it from the low side, from above, wide, straight
+    down and from the ground.
+autotest plateau
+    Three views of Twin Fords' plateau and ramp.
 
 main.gd (match startup)
     MatchSetup decides the players; --map=<id> on the command line overrides the map. Start spots:
@@ -818,8 +868,28 @@ scenes/menu.tscn, scripts/ui/main_menu.gd
     The main scene. Background: the original loading-screen painting (art/ui/load_screen, a 4 x 3 tile
     mosaic) with a slow zoom; the left frame is the original pregame menu frame with its logo part cut
     off and the 3rdAge title drawn above it; the red exit button is the original one. Buttons: Single
-    Player, LAN Game, Options, Help, Credits (the Microsoft notice lives there), Exit Game.
+    Player, LAN Game, Edit Empire, Options, Help & Credits (opens CreditsScreen), Exit Game.
     --autotest or --skip-menu go straight to the game; --menu-shots=<dir> takes screenshots.
+
+scripts/ui/credits_screen.gd (CreditsScreen)
+    The credits screen, the one place in the game that shows the Microsoft notice (never the HUD). A
+    framed panel in the shared UI theme with two tabs:
+    Credits: a roll that waits ROLL_PAUSE (2.5 s), scrolls up at ROLL_SPEED (32 px/s) and starts over
+    after a longer pause at the end. Entries come from CREDITS: the title, the creator (as in LICENSE),
+    the original game and its studios, the engine with Godot's MIT copyright line and the running
+    version (Engine.get_version_info), the legal notice read from ../legaldisclaimer.txt next to the
+    game folder, paragraph by paragraph (CREDITS_FALLBACK when the file is missing), and the license.
+    The wheel or dragging scrolls by hand and holds the roll for MANUAL_HOLD (4 s).
+    Help: the controls and modes from HELP_SECTIONS.
+    Back or Escape closes it. notice_text() is static so tests can read the notice.
+    Opened from the main menu and from the in-game Game Menu.
+autotest route_ends (--map=rm_new_england)
+    Shoots the first route's end on the dirt, stone and train levels and a close-up of the seam between
+    the swept rails and the end model; prints the cap length, the ribbon's surfaces, the end models'
+    positions and axes and where the swept track starts.
+autotest credits
+    Opens the screen in a match, shoots the start of the roll, the roll after 9 s and the Help tab,
+    then closes it.
 
 scripts/ui/skirmish_lobby.gd (SkirmishLobby)
     Eight slots: you in slot 1, the others Open, Closed or Bot, each with nation, colour and team
@@ -848,7 +918,8 @@ scripts/ui/ui_art.gd (UiArt)
     (red 256x32 buttons, dropdown pieces, gold text with outlines). Falls back to flat styles.
 
 scripts/ui/game_menu.gd (GameMenu)
-    F10 or the Menu button: pauses the tree; Return to Game, Options, Quit to Main Menu, Exit Game.
+    F10 or the Menu button: pauses the tree; Return to Game, Options, Help & Credits, Quit to Main Menu,
+    Exit Game.
 
 
 In-game console
@@ -1718,6 +1789,21 @@ scripts/world/trade_routes.gd (TradeRoutes, TradeRoutes.current)
     Y up, scaled by AOE3_UNIT_SCALE) so the rails run unbroken through the curves. Vertices low on the bed
     follow the terrain beside the track, the rail tops stay level at the path height. rail_top is the
     height of the rail tops above the path.
+    Route ends (_build_mesh, _add_ribbon, _stations, _build_track_ends, _model_start): AoE3's route types
+    also name an end piece (<end> in art/terrain/traderoutes.xml): a decal whose road runs in from the
+    left (U 0) and fades out or stops on the right (U 1) - dirt and stone fade, snow ends in a turning
+    loop, train has a buffer stop - and, for the train only, a model (train_end_a.gr2: the rails and
+    ballast from X -8 to 4.6 ending in a sloped bed). A route at least END_MIN_BLOCKS (3) blocks long is
+    drawn in three surfaces: one block (cap) at each end with the end decal and the middle with the
+    straight decal. _stations() gives the path points between two distances plus exact points at both
+    cuts, so the surfaces meet without a gap. The middle's U is stretched to a whole number of repeats so
+    both joins land on the texture's left edge; the start piece runs U from 1 to 0 and turns V around, so
+    it is the end decal turned 180 degrees and fades towards the route's start. On rails the end model
+    stands in each end block: X along the route pointing outwards, tilted with the path, scaled by
+    AOE3_UNIT_SCALE, its join edge (the lowest X of its meshes) on the cut. The swept track stops
+    END_OVERLAP (0.3 m) inside the end model: meeting exactly left a dark seam where the swept bed bends
+    down to the terrain and the rigid model does not. Routes shorter than three blocks, or caches without
+    the end textures, keep the old single ribbon.
     Travellers (_build_travelers, bounds, _process): their order and spacing come from the route type's
     unit list; AoE3 gives each unit a distance from the one before it (engine, coal car 3.2 units back,
     coin car 3.2, wagons and caboose 6.3), used as centre-to-centre spacing along the path (CAR_GAP 6.5 m
@@ -1789,3 +1875,338 @@ autotest cavalry
     riders are at about 2.2-2.3 m), the locomotion state and the shown attachments, at rest and riding;
     checks every voice set and the hoof step set; shots at rest, close up, riding, and Hussars against
     Musketeers in melee.
+
+Healing (sim/unit.gd can_heal / heals / _do_work, sim/controllers/ai_controller.gd HEAL, sim/command.gd heal,
+view/rts_controls.gd, sim/building.gd _heal_area, core/game_config.gd WORK_ANIMS)
+    A unit heals when its proto has a Heal action with a LogicalTypeHealed rate (Priest, Missionary, Imam,
+    Surgeon: 10 hit points a second; the tactics file's rate is the fallback) and the action is on
+    (Techs.action_enabled: the Explorer's heal is off until a card turns it on); the range is the tactics
+    action's maxrange (12 units). It heals living units of its own or an allied player whose proto has the
+    LogicalTypeHealed type (soldiers, villagers, artillery; not ships or buildings), never itself.
+    The HEAL command walks into range, faces the patient and plays the Heal clip (registered with the work
+    clips) until the patient is full. Idle or holding healers look for the nearest wounded friend within
+    their line of sight at every think tick and heal it on their own; healers whose tactic has runaway=1
+    are not aggressive. Right-clicking a wounded friendly unit sends the selected healers to heal it (the
+    others follow it). Buildings with a Heal action heal every friendly healable unit within its range
+    twice a second: the Field Hospital, 3 hit points a second within 20 units (no longer left out of the
+    build lists).
+Units standing on units (sim/unit.gd _unit_below / _step_off)
+    Units collide with each other, so a unit spawned inside another (a healer placed where the hero's
+    escort stood) could end up on its head; the two then lifted each other about 100 m a second. When
+    move_and_slide leaves a unit on top of another (slide normal pointing up), it steps off beside it at
+    ground height.
+
+autotest healing (and spawn_probe, healing_bare)
+    Four Musketeers at 30 % next to a Priest, an Imam and a Surgeon, and two Pikemen beside a Field
+    Hospital: the hit points after 0, 6 and 12 seconds, what each healer is doing and whether its Heal clip
+    plays. spawn_probe spawns units at given spots and prints their height for the first 0.35 s.
+
+Market trading (core/economy.gd market_*, core/techs.gd market_factor, net/net.gd _market, view/console.gd)
+    A finished Market shows four buttons with AoE3's own icons (art/ui/command/trade_buy_food ...): buy or
+    sell 100 food or wood. Each player has a price per resource in coin per 100 (MARKET_START 100):
+    buying costs the price times the Market BuyFactor and raises the price by MARKET_STEP (4 %), selling
+    pays MARKET_SELL_SHARE (70 %) of the price times the SellFactor and lowers it by 4 %; prices stay
+    between 20 and 600 and drift back toward 100 (MARKET_RECOVERY). The factors come from the data: the
+    Advanced Market cards (HCAdvancedMarket, HCAdvancedMarketGerman) set BuyFactor 0.8 and SellFactor 1.2
+    through "Market" effects. A sale never pays more than 95 % of what buying back would cost
+    (MARKET_SPREAD), so no buy-and-sell loop makes coin even with those cards. AoE3 keeps the base market
+    numbers in its engine, not its data; these are an approximation with the same behaviour. Trading needs
+    a finished Market; clients trade through the host (request_market) and prices reach them in the slow
+    snapshot.
+Factory and buildings that choose what they gather (sim/building.gd gather_options, set_option)
+    Buildings with several AutoGather actions (the Factory: coin, food or wood at 5.5 a second) keep all of
+    them in gather_options and produce one, the gather_choice meta (first option by default); the console
+    shows one button per resource (art/ui/command/generate_*_icon). set_option() changes a building
+    setting on the host (clients send request_option; the host applies it and sends an "option" event), so
+    the Trading Post's coin / XP switch now also works for LAN clients, where it used to change only the
+    client's own copy.
+Buildings built by wagons (importer/main.py trained_buildings)
+    A wagon names its building in its proto's Train list (with a build rate for it), so the importer now
+    converts every building a converted unit trains: the Factory, Bank, Capitol, Field Hospital and
+    others the Home City wagons build.
+
+autotest market
+    Places a Market, buys food three times, sells wood twice (prices and coin after each trade), applies
+    the Advanced Market card, screenshots the Market's command panel, checks prices 30 s later, then a
+    Factory producing wood and then food for 10 s each.
+
+Livestock (sim/resource_site.gd herd, claim_herd, _herd_think, _walk, _converter_near, _nearest_pen,
+view/object_visual.gd set_walking, main.gd _on_trained)
+    Herdable animals (Sheep, Cow, Llama) stay resource sites but get an owner. A wild herd (owner 0) is
+    claimed by the first player whose unit or building with AoE3's ConvertsHerds type (almost every land
+    unit and building) comes within CONVERT_RANGE (6 m). An owned herd walks at its proto speed (walk clip
+    while moving) to its owner's nearest finished building that its Gather action lists (LivestockPen,
+    Farm, ...; within 80 m), to its own spot around it, and there fattens at that rate (Sheep 0.5, Llama
+    0.75, Cow 1.0 food a second) up to its carry capacity (Sheep 300, Cow 500); owned herds also earn their
+    owner their AutoGatherXP rate (Sheep 0.08 XP a second). Rates follow the owner's economy speed. While
+    villagers gather a herd (take) it stands still for a moment, so they butcher it where it is. The
+    Livestock Pen is no longer left out of the build lists; the animals it trains (Sheep) appear as owned
+    herds beside it instead of as units. Ownership and walking goals reach clients as "herd" events and
+    clients walk the herds the same way.
+
+autotest livestock
+    A Livestock Pen trains a Sheep, the hero claims a wild Sheep, a Cow far away stays wild; after 70 game
+    seconds the herds' owners, food (fattening) and distance to the pen; then a villager butchers one and
+    the food it brought after 40 s.
+
+Nations' starts (main.gd _build_town, _place_starting_units; importer/techs.py civ_rules)
+    civs.xml gives each nation its starting stockpile (food, wood, gold: 0 for all eight, as in AoE3,
+    where the opening is gathering the crates) and its townstartingunit list: six Settlers and two food
+    and two wood crates for the British, three Settler Wagons and three crates for the Germans, four coin
+    crates and a wood crate for the Dutch, five crates of food for the Russians, and so on (CrateofFood /
+    Wood / Coin hold 100 each). techs.json carries them per nation ("resources", "town_starting_units");
+    the Town Center gets those units at its spawn points and the crates in an arc in front of it. A cache
+    without the lists falls back to five villagers and GameConfig.STARTING_RESOURCES. The bots' nearest-site
+    rule makes them gather their crates first.
+Regeneration (sim/unit.gd _regenerate; civs.xml unitregen)
+    A unit whose type a nation's unitregen lists heals at that rate once it has taken no damage for the
+    idle time: every nation's Hero (the Explorer) 0.25 hit points a second after 3.5 s, the Ottomans'
+    Spahis too; a negative rate (Minuteman, -2) wears the unit down. Host only.
+Resource display (view/console.gd, view/hud.gd)
+    Stockpiles are floats summed from many small gathers, so 200 could show as 199; the labels round
+    with a 0.01 margin.
+
+autotest start_units (--civ=<Nation>)
+    The nation's starting units and crates, the stockpile, the hero's hit points after 200 damage, then
+    every villager on the crates for 20 s: resources gathered and the hero's regeneration.
+
+Walls (view/build_placer.gd wall_mode, _layout_wall, _confirm_wall; sim/placement.gd is_wall,
+footprint_depth; sim/building.gd collider; importer/civs.py walls)
+    A wall is three AoE3 pieces: WallConnector posts (2 units), WallStraight5 (10 units) and WallStraight2
+    (4 units) sections, 5 wood each. The build menu lists one "Wall" entry (WallStraight5; civs.py keeps the
+    nation's other wall pieces in "walls" so they convert too). Choosing it starts the wall tool: the
+    first click anchors the start, then a row of ghost pieces follows the cursor (a post at each end, long
+    sections while they fit, a short one for the rest, posts between them; at most 41 pieces), each red or
+    green by its own placement check; the second click places every piece that fits, pays their total and
+    queues all of them for the selected (or nearest) builders. Placement and building colliders now use
+    the proto's obstructionradiusz for the depth, so a wall section is a long thin box rather than a
+    square, and wall pieces do not block each other (their check box is 10 % smaller so neighbours that
+    touch pass). Clients send one placement request per piece.
+
+autotest walls
+    Lays a 30 m wall with the wall tool (pieces, cost, wood spent), lets four villagers build it at 8x and
+    reports the finished pieces with a screenshot.
+
+Bot difficulty, scouting and retreats (sim/enemy_ai.gd LEVELS, _look, _scout_ahead, _should_retreat;
+core/match_setup.gd DIFFICULTIES; ui/skirmish_lobby.gd Level column; main.gd --difficulty=)
+    Each bot slot has a level, AoE3's four: Easy, Moderate (default), Hard, Expert. The level sets the
+    villager target (10 / 14 / 20 / 25), the first wave (8 / 4 / 3.5 / 3 minutes), the time between waves
+    (240 / 150 / 120 / 100 s), the wave size (4 / 6 / 8 / 10) and an economy handicap through
+    Economy.cheat_speed (0.8 on Easy, 1.15 on Expert), like AoE3's handicaps. The lobby shows a Level
+    picker on bot rows; autotests pass --difficulty= for slot 2.
+    The bot no longer knows where your buildings are: _look() remembers enemy buildings that come into the
+    sight of its units (their line of sight) or near its own buildings, and only those (or enemy units it
+    sees now) are attack targets. Until it knows of one, its fastest soldier scouts the other players'
+    start positions, nearest first; a wave that is due before anything is found marches to the nearest
+    start position still unexplored and attacks what it finds there.
+    A wave remembers its soldiers and their hit points; when 60 % of them are dead or the rest are down to
+    35 % of the wave's hit points, the survivors fall back to the rally point, and the next wave waits at
+    least half an interval.
+
+autotest ai_levels (--difficulty=<Level>)
+    Nine game minutes at 8x with the bot on: villagers against its target, army, waves, retreats, the
+    buildings it has spotted, its scout and handicap every 3 minutes; then a wave of ten is broken on
+    purpose to check the retreat.
+
+Native villagers (view/object_visual.gd _start_modes / _process, main.gd _place_prop)
+    The people of a native village are AoE3 settlement members (SMTupiCookpot, SMTupiStoryTelling,
+    SMTupiPickerSitting, SMTupiMixerPoker ...): nature units with no plain Idle clip but work modes and the
+    transitions between them (Mode1_Idle, Mode1_Mode2, Mode2_Idle, Mode2_Mode1, Mode1_Mode3, ...). Map props
+    were built without animation, so they stood still in their bind pose. Props whose manifest has an Idle
+    or Mode1_Idle clip are now animated, and a settlement member runs AoE3's cycle: it loops one mode for
+    6-14 s, plays a transition to another mode that has one, loops that, and so on, each on its own timer.
+
+autotest natives (--map=rm_new_england)
+    Lists the settlement members and the clip each plays at the start and 12 s later, with front-on shots
+    of three of them.
+
+The WarChiefs and Asian Dynasties nations (core/match_setup.gd CIVS / CIV_LABELS / civ_label /
+civ_from_label, core/economy.gd VILLAGERS, main.gd hero_unit, ui/skirmish_lobby.gd, ui/edit_empire.gd)
+    Iroquois, Sioux and Aztecs (civs.xml names XPIroquois, XPSioux, XPAztec, shown without the XP) and the
+    Japanese, Chinese and Indians are playable, data-driven like the European eight: their buildings and
+    units come from their Age0 techs, their home cities, decks, age techs and starting units from civs.xml,
+    their building models from their cultures (iroquois, sioux, aztec, japanese, chinese, indian). Their
+    villagers (SettlerNative, ypSettlerJapanese, ypSettlerAsian, ypSettlerIndian) count as villagers. The
+    hero is the first starting unit with the Hero type: the War Chief for the native nations, the Monk for
+    the Asian ones (the Explorer for Europeans and as the fallback); the other starting units (the second
+    Monk, the Japanese berry wagon, the Chinese disciple, the Aztec medicine man, the Iroquois builder
+    travois) join the town, and the Chinese starting goat is an owned herd. --civ= accepts both names.
+    Not built yet: the native Fire Pit dances and other nation-specific buildings' special actions (they
+    are placeable, build and train their units, research their techs).
+Asian Wonders (core/economy.gd wonder_age / uses_wonders / wonder_built, sim/building.gd, view/console.gd,
+sim/enemy_ai.gd _build_wonder / _place)
+    The Japanese, Chinese and Indians advance by building a Wonder, as in AoE3: each has five per age
+    (AbstractWonder buildings whose name ends in the target age, 2 = Colonial ... 5 = Imperial, costing the
+    age-up price). The build menu offers only the next age's Wonders and none while one for that age is
+    already placed; the Town Center has no age-up for them (age_up_problem says to build a Wonder);
+    finishing the Wonder advances the age at once (age_reached, so age techs and building models follow).
+    Bots of these nations save for the age and place one of the Wonders instead of aging at the Town
+    Center. The Wonders' own powers are not built yet.
+
+autotest wonders (--civ=Japanese|Chinese|Indians)
+    The Wonders offered, the Town Center's refusal, villagers building the first Wonder at 8x, then the age
+    and the next age's Wonders.
+
+Internet hosting (net/lan.gd _open_router_port, _map_port)
+    When hosting, a background thread asks the router (UPnP, 2 s discovery) to forward UDP 27460 and reads
+    the external address; the lobby status then tells the host the address internet players can join at.
+    If the router refuses, the status says to forward the port or use a VPN. The mapping is removed when
+    the host leaves. Skipped in autotests.
+Rejoining (net/lan.gd _on_peer_disconnected / _request_join, net/net.gd rejoin)
+    A player who loses the connection during a match keeps their slot (marked dropped) instead of it
+    being opened; their hero, town and army stay. Joining the same game again with the same player name
+    puts them back in that slot: the host reattaches their hero's input (remote_heroes), starts the match
+    scene on their machine and, when it has loaded, sends the whole world like for a late client.
+    The hero is put back under direct control whatever mode it was left in (a dropped player's hero
+    may have been in RTS mode with an AIController, whose queue is cleared), so the client, which starts
+    the new scene in direct control, steers it at once.
+dev/net_test.gd _rejoin
+    The client leaves on purpose after its tests, joins again 2 s later and waits for a new match scene
+    with a hero, then walks the hero for 3 s to check the host accepted its input again.
+Client prediction (sim/unit.gd _puppet_process, _lead, _follow)
+    On a client the local hero no longer waits a round trip for the host: its own input moves it at once
+    (a lead added to the position followed from the host's snapshots), the lead fades out at LEAD_DECAY
+    (4 a second) as the host's positions catch up, and a snap beyond PUPPET_SNAP resets it. It faces where
+    the player aims straight away.
+
+Campaign scenarios
+==================
+scripts/sim/campaign.gd (Campaign)
+    Plays a campaign scenario's own setup and triggers (single player only, when the map document has
+    triggers).
+    configure(): before the match, the lobby's slots are rebuilt from the scenario: every player who owns
+    objects or has a name becomes a slot (player 1 the human, the others bots at the lobby's bot
+    difficulty), named as in the scenario, in the scenario's teams (players without a team get a team of
+    their own) and with the nation whose units and buildings overlap most with what that player owns.
+    place_objects(): every object owned by a player is created for that player (resources as resource
+    sites, buildings complete, units with an AIController) and registered under its scenario name;
+    objects without a converted model and Mother Nature objects get an invisible marker so triggers can
+    still use them as places. The first hero of player 1 becomes the hero the player controls.
+    Triggers: each trigger keeps whether it is on and when it was switched on. Every TICK (0.25 s) the
+    triggers that are on are checked in file order; when all their conditions hold their effects run in
+    order and the trigger switches off unless it loops. Fire Event and Activate Trigger switch a trigger
+    on (its timers count from then), Disable Trigger switches it off. Effects that report back through an
+    event (dialogue, sounds, moves, work, timers) fire it later: dialogue after its reading time (15
+    characters a second, 2.5-9 s, or its own Seconds), moves when every unit is within 5 m of the target
+    or after 30 s, everything else after its Duration or 1 s, so cinematic chains keep going although the
+    camera work is not played.
+    Conditions: Always, Timer (s and ms), Is Dead / Is Alive, Difficulty Level (the lobby's 0-3), army
+    alive/dead/owned/distance/visible, Units in Area, distances to units and points, Percent Damaged,
+    visible / in LOS (a unit of the player within SIGHT, 28 m), Player Unit Count (proto or unit type),
+    resources, population, all units and/or buildings dead, Units Owned, Quest Var Check, Nugget Has Been
+    Collected (the object is gone or emptied), Player Controls Socket (a Trading Post of the player within
+    8 m). Distances in the scenario are AoE3 units and are scaled by AOE3_UNIT_SCALE.
+    Effects: objectives (discover, show, complete), dialogue, overlay and win/lose texts as subtitles, You
+    Win / You Lose, resources and tribute, Unit Create (and Multi), Army Deploy (armies are the units their
+    deploy effects created, keyed "player,army"), moves and work orders for units and armies (work becomes
+    gather, build or attack by what the target is), AI attack plans as a move of the army, destroy, kill,
+    damage, convert and change unit type (the object is replaced by a new one for the new owner or proto
+    with the same share of hit points, keeping its scenario name and armies), teleport, Player : SetAge,
+    quest variables, Counter:Add Timer, Diplomacy. Camera, cinematic, sound, lighting, revealer and user
+    interface effects are skipped; unsupported counts how often each skipped kind ran.
+    Outcome: You Win / You Lose end the match through ended; the usual "every enemy building and settler
+    gone" check is off in campaigns.
+main.gd campaign start (_campaign_starts, _start_campaign, _owns_town_center, _on_campaign_ended)
+    A campaign map skips the standard start (town, squad, practice range): starts are each player's Town
+    Center or first object, scenario objects near them are kept, every player begins with
+    STARTING_RESOURCES and only bots that own a Town Center get an EnemyAI (the others act through the
+    triggers). Map objects placed by _place_map_objects are registered under their scenario names too.
+scripts/view/hud.gd show_objectives / show_dialogue
+    The objectives panel (top right, under the menu button) lists the discovered objectives with [ ] or
+    [x]; scenario dialogue and texts show as a subtitle above the console for their reading time. Both use
+    the same framed panel art as the other HUD labels.
+scripts/world/map_data.gd
+    triggers, objectives, player_names and teams from the map document.
+autotest campaign (--map=<scenario>)
+    Reports the triggers (on, fired), named objects, armies, objectives, quest variables and the most
+    common skipped effects at the start and after four minutes at 4x, with screenshots.
+scripts/view/object_visual.gd LOCKED_VARIATION, scripts/view/variants.gd first_variation
+    Objects AoE3 flags VariationLocked (16 protos, mostly campaign props such as SPCFlag) get their
+    variation fixed by the scenario, which is not decoded yet; they now take their first variation
+    (SPCFlag: the short pole) instead of a random one, which gave flagpoles as tall as the RTS camera.
+    Free variations (trees, houses, settlers) stay random.
+
+Grass, land beyond the map, perching
+====================================
+scripts/world/grass.gd (Grass)
+    Ground grass from the install's own grass models (converted as props: Great Plains, Carolina,
+    California, Bayou, Andes, North-West Territory, Pampas). The map's region is the terrain folder its
+    tiles use most; REGION_SETS maps regions to a grass set (Carolina's short grass by default and on
+    Twin Fords). A map texture counts as grassland when its name has none of SKIP_WORDS (road, dirt,
+    sand, snow, shore, cliff, rock and the like) and its colour, averaged over an 8 x 8 sample, is
+    green-dominant (green at least 35.5 % of the sum, not brighter than 0.78, green >= blue): AoE3's
+    terrain types only tell passable land from water, not grass from dirt. Clumps are scattered on a
+    SPACING (3 m) grid with jitter, in patches: the chance of a clump follows a noise field
+    (PATCH_FREQUENCY, rising from PATCH_START to PATCH_FULL), so meadows alternate with open ground instead
+    of an even carpet. Random model, turn and size (0.55-0.95), skipping water and its
+    margin, cliff tiles, slopes steeper than MAX_STEP over 1 m, forests on Twin Fords and the ground
+    around towns. Each 24 m chunk holds one MultiMeshInstance3D per model, drawn only within
+    VISIBLE_RANGE (85 m, fading over 15 m) and without shadows, so grass costs little. The model meshes
+    are copied without their skin (instanced meshes cannot be skinned) and with their node offsets baked
+    in, and without their flat triangles (_upright: faces whose normal is within FLAT_NORMAL of vertical):
+    the grass models carry ground patches from their texture atlas (stony dirt, a bone) that showed as
+    white rocks everywhere. clear_area() hides the clumps under a building when it is placed (main.place_building).
+    Settings "grass" (Options > Grass) turns it off for the next match.
+scripts/world/outskirts.gd (Outskirts)
+    Land beyond the playable map, so the world does not end at a cliff of nothing. A skirt mesh is
+    extruded from the map border (a point every 3 m, the heights sampled just inside the edge) through
+    rings at growing distances out to 310 m, so it meets the terrain without cracks. Where the border is
+    land it rises into mountains: MOUNTAIN_HEIGHT (42 m) of ridged noise, starting after 6 m and full
+    after 150 m. Where the border is water (smoothed over 12 border points, so coasts blend) the sea floor
+    sinks SEA_DEPTH below the water within SEA_SLOPE (20 m) and an ocean ring continues at the border's
+    water level with the map's water material and its average water colour. Where land and water share
+    the border, a coast noise moves the line between them as it goes outward (COAST_WANDER, full after
+    COAST_REACH) and mountains stay low near the water (scaled by the square of the land share), so the
+    coast meanders instead of running straight out as a ridge. The land uses a copy of the cliff
+    material without fog of war whose tile map is a single texel: the most common land texture on the
+    map's edge (Field._edge_layer). Reading the edge tiles directly stretched each one outward into a
+    streak. No collision, no navigation, no shadows. Twin Fords is ringed by mountains only.
+Building.perch_kind / perch_point / can_man / manual_fire / manned, Unit.enter_perch / leave_perch / _perched /
+_manning, PlayerSession.nearest_perch / climb_up / climb_down
+    G next to one of your wall posts (square wall pieces such as WallConnector and fort corners) or
+    watchtowers (Outposts and anything named a tower) enters it; G again leaves on the side you look at.
+    Wall post: the hero stands on its top, cannot walk, but turns, aims and fires his musket down at the
+    enemy; he drops off when the post is destroyed or he is knocked out. The top is Building.top, the
+    upper edge of the model's bounds (height is the bounds' size, which starts below the ground and put
+    him 0.8-1.2 m in the air). It is read every frame, so when an upgrade swaps the model (Bastion turns
+    the wooden corner post into a stone one, 3.9 m -> 5.4 m) he stands on the new top.
+    Watchtower with guns (can_man): you become the tower, like boarding a ship. The hero is hidden inside
+    (no collision, not targetable), the third-person camera orbits the tower top at its width plus 9 m,
+    and left-click fires the tower's own guns at the enemy nearest to the crosshair point (within 3 m;
+    otherwise the shot lands where you aim), at the tower's reload rate (ranged_rate), with its damage,
+    damage bonuses and reach. While manned the tower does not pick targets by itself. The hero card shows
+    the tower's hit points and whether its guns are loaded. The aim, camera and musket rays leave out the
+    building the hero is in. Climbing down restores the camera distance and mode; a destroyed tower puts
+    the hero back on the ground.
+    command_shot(): on a tower you only stand on (no guns of its own to man), its fire follows your target.
+autotest perch
+    Places a wall post, an Outpost and four enemy musketeers, enters each, steers the crosshair onto three
+    enemies and fires, and reports the enemies' hit points before and after, whether the hero mans the
+    tower (hidden, not targetable, camera distance) and where he ends up after leaving.
+autotest perf (--map=<id>)
+    Measures 120 frames (fps, average and worst frame time, draw calls, objects, primitives, process and
+    physics time, node count) in the hero and RTS views, then with shadows, trees and props, units,
+    grass, the outskirts and fog of war switched off one at a time, then with the per-frame processing
+    of each system (ObjectVisual, Console, Minimap, HudBars, Hud, UnitVisual, RtsControls, CameraRig,
+    SkyCycle) off one at a time, to show what each costs; process_census counts the nodes that process.
+
+Frame rate (autotest perf on Great Plains: RTS view 47 -> 123 fps, hero view 94 -> 132 fps)
+    MatchSetup.map_title: the console asked for the map's title every frame, and map_title rebuilt the
+    whole map list each time (sorting 191 maps and reading every custom map from disk): about 10 ms a
+    frame. Titles are now cached by maps(). That alone doubled the RTS frame rate.
+    Console._process: the command grid, info panel and shipment plate refresh every REFRESH_INTERVAL
+    (0.15 s) and at once when the selection changes, instead of every frame.
+    FogOfWar._update: the fog and overlay images are written as byte arrays in one pass instead of two
+    set_pixel calls per 2 m cell; resources and props still hidden are kept in a list and only those are
+    checked (explored ground never becomes unexplored), with a full pass every FULL_SCENERY_PASS updates
+    (3 s) for new objects.
+    ObjectVisual: processing is on only for visuals that cycle idle modes (native villagers); the other
+    thousands of trees, mines and props no longer run _process every frame.
+    Draw distances (ObjectVisual.limit_distance): scenery props end at SCENERY_DISTANCE (140 m), trees and
+    other resources at RESOURCE_DISTANCE (260 m), units at UnitVisual.UNIT_DISTANCE (300 m), each fading
+    over the last 8 %; buildings, terrain and water have none. Applied to the whole unit visual after its
+    attachments, so a culled soldier never leaves a floating musket.
+autotest perch_upgrade
+    perch_upgrade: stands the hero on a wooden wall post, researches Bastion, refreshes the buildings and
+    reports the post's top and the hero's feet before and after, with screenshots.
+

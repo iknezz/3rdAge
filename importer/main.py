@@ -19,6 +19,7 @@ import gr2
 import homecity
 import randommap
 import scenario
+import triggers
 import sounds
 import techs
 import units
@@ -31,6 +32,10 @@ IMPORTER_VERSION = "0.1.1"
 CACHE_LAYOUT = 1
 MATERIAL_VERSION = 2
 WHEEL_VERSION = 1
+SKIN_VERSION = 1
+GENERATOR_PALETTE = Path(__file__).resolve().parent.parent / "World Generator" / "palette.json"
+UNITS_VERSION = 3
+CLIP_VERSION = 1
 OPTIONAL_MODEL_WORD = "deathmodel"
 GODOT_PROJECT_NAME = "3rdAge"
 CACHE_FOLDER = "aoe3_cache"
@@ -38,17 +43,22 @@ DEFAULT_UNITS = ["Explorer", "Musketeer", "Settler", "TownCenter", "Manor", "Bar
 DEFAULT_TEXTURES = ["art/terrain/new_england/ground*.ddt", "art/terrain/carolinas/grass*.ddt", "art/terrain/new_england/shoreline*_ne.ddt",
                     "art/terrain/new_england/cliff_side_ne.ddt", "art/terrain/new_england/cliff_top_ne.ddt", "art/terrain/new_england/cliff_diffuse_ne.ddt",
                     "art/terrain/new_england/river1_ne.ddt", "art/terrain/new_england/underwater*_ne.ddt", "art/terrain/water/lake1/lake1000?.ddt",
-                    "art/terrain/trade_route/*_straight_a.ddt"]
+                    "art/terrain/trade_route/*_straight_a.ddt", "art/terrain/trade_route/*_straight_end_a.ddt",
+                    "art/terrain/trade_route/snow_end_a.ddt", "art/terrain/trade_route/train_end_a.ddt", "art/terrain/trade_route/temp_end_a.ddt"]
 DEFAULT_PROPS = ["art/terrain/new_england/cliff_rock_?_ne.gr2", "art/terrain/new_england/underbrush_rock_?_ne.gr2",
                  "art/terrain/new_england/underbrush_bush_?_ne.gr2", "art/terrain/new_england/lake_rocks?_ne.gr2",
-                 "art/terrain/trade_route/train_straight_a.gr2"]
+                 "art/terrain/trade_route/train_straight_a.gr2", "art/terrain/trade_route/train_end_a.gr2",
+                 "art/terrain/cliffs/straight.gr2", "art/terrain/cliffs/bottom_diagonal.gr2", "art/terrain/cliffs/top_diagonal.gr2",
+                 "art/terrain/great_plains/grass?_gp.gr2", "art/terrain/carolinas/grass_small?_car.gr2", "art/terrain/california/grass?_cal.gr2",
+                 "art/terrain/bayou/grass?_bay.gr2", "art/terrain/andes/underbrush_grass?_and.gr2", "art/terrain/nwterritory/underbrush_grass?_nwt.gr2",
+                 "art/terrain/pampas/plant_grass_?_pam.gr2"]
 DEFAULT_MAPS = ["Campaign/**/*.age3scn", "Campaign/**/*.age3Xscn", "Campaign/**/*.age3Yscn"]
 DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", "ypBerryBush*", "Mine", "MineGold", "MineCopper", "MineTin", "MineSilver", "BerryBush", "Underbrush*", "*Rocks*",
                        "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
                        "RuinWall*", "FenceRock", "Rubble", "Skulls", "Graves", "BigProp*", "PropDeadTree", "Openbrush*",
                        "Nugget*", "Native*", "Socket*", "PropsNative*", "SM*"]
 DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
-              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt"]
+              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt"]
 DEFAULT_FONTS = ["fonts/*.ttf"]
 EXECUTABLES = ["age3.exe", "age3x.exe", "age3y.exe"]
 MUSIC_FOLDERS = {
@@ -224,7 +234,7 @@ class Importer:
             return None
         relative = cache_path(art_path, "models", ".gltf")
         parts = [relative, relative[:-5] + ".bin"]
-        options = {"materials": MATERIAL_VERSION}
+        options = {"materials": MATERIAL_VERSION, "skin": SKIN_VERSION, "units": UNITS_VERSION}
         if art_path.replace("\\", "/").lower().startswith(gr2.WHEEL_PREFIXES):
             options["wheels"] = WHEEL_VERSION
         fingerprint = Cache.fingerprint("model", [source], options)
@@ -289,7 +299,7 @@ class Importer:
         model_entry, model_source = self.source(sampler)
         relative = cache_path(anim_path, "anims", ".gltf")
         parts = [relative, relative[:-5] + ".bin"]
-        fingerprint = Cache.fingerprint("anim", [anim_source, model_source], {"fps": self.fps})
+        fingerprint = Cache.fingerprint("anim", [anim_source, model_source], {"fps": self.fps, "skin": SKIN_VERSION, "units": UNITS_VERSION, "clip": CLIP_VERSION})
         meta = self.cache.reusable(parts, fingerprint)
         if meta is not None:
             self.cache.keep(parts)
@@ -321,8 +331,9 @@ class Importer:
         manifest, jobs = units.plan_unit(catalog, name, self.lod)
         log.info("unit     %s: %d body models, %d attachment models, %d clip files",
                  manifest["unit"], len(jobs["body_models"]), len(jobs["attachment_models"]), len(jobs["anims"]))
+        attachment_set = set(jobs["attachment_models"])
         for art_path in jobs["body_models"] + jobs["attachment_models"]:
-            if OPTIONAL_MODEL_WORD in art_path.lower():
+            if OPTIONAL_MODEL_WORD in art_path.lower() or art_path in attachment_set:
                 try:
                     self.model(art_path)
                 except (gr2.GrannyError, ValueError) as error:
@@ -343,8 +354,10 @@ class Importer:
         }
         result = {}
         for key, value in wanted.items():
+            if isinstance(value, list):
+                value = value[0] if value else None
             name = value.get("#text") if isinstance(value, dict) else value
-            if not name:
+            if not name or not isinstance(name, str):
                 continue
             entry = self.archive_set.get("art/" + name.strip().replace("\\", "/") + ".ddt")
             if entry is None:
@@ -402,6 +415,19 @@ def import_sounds(importer, catalog, manifests, extra=()):
             "found_in": catalog.found_in}
 
 
+def trained_buildings(catalog, name):
+    unit = catalog.units.get(name.lower())
+    found = []
+    for child in (unit if unit is not None else []):
+        if child.tag != "train":
+            continue
+        target = units.text(child)
+        proto = catalog.units.get(target.lower()) if target else None
+        if proto is not None and units.is_building(proto):
+            found.append(proto.get("name", target))
+    return found
+
+
 def read_maps(root, patterns):
     found = {}
     root = Path(root)
@@ -434,12 +460,27 @@ def generate_random_maps(root, archive_set, catalog, args):
     return generated
 
 
+def generator_objects(catalog):
+    if not GENERATOR_PALETTE.is_file():
+        return []
+    try:
+        data = json.loads(GENERATOR_PALETTE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [str(entry.get("object")) for entry in data.get("objects", []) if entry.get("object") and str(entry["object"]).lower() in catalog.units]
+
+
 def map_object_protos(maps, patterns, catalog=None):
     names = set()
     resources = {}
     for item in maps.values():
+        scripted = bool(getattr(item, "triggers", None))
+        if scripted:
+            names.update(name for name in triggers.protos_in(item.triggers) if catalog is None or name.lower() in catalog.units)
         for obj in item.objects:
             if obj["player"] != 0:
+                if scripted and (catalog is None or obj["proto"].lower() in catalog.units):
+                    names.add(obj["proto"])
                 continue
             proto = obj["proto"]
             if any(fnmatch.fnmatchcase(proto, pattern) for pattern in patterns):
@@ -453,13 +494,50 @@ def map_object_protos(maps, patterns, catalog=None):
     return sorted(names)
 
 
-def write_maps(importer, archive_set, cache, maps, unit_files):
+def map_cliff(importer, archive_set, item, counts, cliffs):
+    names = list(getattr(item, "cliff_types", None) or [])
+    if not names and cliffs:
+        def plain(texture):
+            key = randommap.texture_key(texture)
+            return key[len("terrain/"):] if key.startswith("terrain/") else key
+        painted = Counter()
+        folders = Counter()
+        for texture, count in counts.items():
+            painted[plain(texture)] += count
+            folders[plain(texture).split("/")[0]] += count
+        best = max(cliffs, key=lambda name: painted.get(plain(cliffs[name].get("side", "")), 0))
+        if painted.get(plain(cliffs[best].get("side", "")), 0) > 0:
+            names = [best]
+        else:
+            for folder, _ in folders.most_common():
+                matching = [name for name in cliffs if plain(cliffs[name].get("piecetex", "")).split("/")[0] == folder]
+                if matching:
+                    names = [matching[0]]
+                    break
+    for name in names:
+        piece = cliffs.get(name, {}).get("piecetex", "")
+        if not piece:
+            continue
+        entry = archive_set.get("art/" + randommap.texture_key(piece) + ".ddt")
+        if entry is None:
+            continue
+        try:
+            return {"type": name, "texture": importer.texture(entry)["png"]}
+        except ddt.DdtError as error:
+            log.warning("cliff texture %s skipped: %s", piece, error)
+    return None
+
+
+def write_maps(importer, archive_set, cache, maps, unit_files, cliffs=None, strings=None):
     section = {}
     for key, item in sorted(maps.items()):
         palette = {}
         textures = []
+        counts = Counter()
         for tile in range(item.width * item.height):
             name = item.texture_of(tile)
+            if name:
+                counts[name.lower()] += 1
             if not name or name.lower() in palette:
                 continue
             entry = archive_set.get(scenario.texture_art_path(name))
@@ -504,6 +582,16 @@ def write_maps(importer, archive_set, cache, maps, unit_files):
             document["trade_routes"] = item.trade_routes
         if getattr(item, "mercs", None):
             document["mercs"] = list(item.mercs)
+        cliff = map_cliff(importer, archive_set, item, counts, cliffs or {})
+        if cliff:
+            document["cliff_type"] = cliff["type"]
+            document["cliff_texture"] = cliff["texture"]
+        if getattr(item, "triggers", None):
+            objectives = triggers.resolve_text(item.triggers, getattr(item, "objectives", []), strings or {})
+            document["triggers"] = item.triggers
+            document["objectives"] = objectives
+            document["player_names"] = {str(number): name for number, name in getattr(item, "player_names", {}).items()}
+            document["teams"] = {str(number): team for number, team in getattr(item, "teams", {}).items()}
         cache.path(json_relative).write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
         source = [f"loose:{item.source}", sha1_bytes(payload)]
         cache.record([json_relative, data_relative], Cache.fingerprint("map", [source]), [source], {"map": key})
@@ -690,7 +778,7 @@ def run(args):
         wanted_units = list(args.units)
         civ_section = civs.civ_content(catalog, args.civs) if args.civs else {}
         for entry in civ_section.values():
-            for item in entry["buildings"] + entry["units"]:
+            for item in entry["buildings"] + entry["units"] + [{"name": name} for name in entry.get("walls", [])]:
                 if item["name"] not in wanted_units and item["name"] not in civs.SKIPPED_UNITS:
                     wanted_units.append(item["name"])
         homecity_section, nugget_section = homecity.build(catalog, civ_section) if civ_section else ({}, {})
@@ -701,7 +789,18 @@ def run(args):
         for name in extra_units:
             if name.lower() in catalog.units and name not in wanted_units and name not in civs.SKIPPED_UNITS:
                 wanted_units.append(catalog.units[name.lower()].get("name", name))
-        for name in map_object_protos(maps, args.map_objects, catalog):
+        start_rules = techs.civ_rules(catalog.sources) if civ_section else {}
+        for civ in civ_section:
+            rule = start_rules.get(civ, {})
+            for name in rule.get("starting_units", []) + rule.get("town_starting_units", []):
+                proto = catalog.units.get(name.lower())
+                if proto is not None and proto.get("name", name) not in wanted_units:
+                    wanted_units.append(proto.get("name", name))
+        for name in list(wanted_units):
+            for building in trained_buildings(catalog, name):
+                if building not in wanted_units and building not in civs.SKIPPED_UNITS:
+                    wanted_units.append(building)
+        for name in map_object_protos(maps, args.map_objects, catalog) + generator_objects(catalog):
             if name not in wanted_units:
                 wanted_units.append(name)
         planned = []
@@ -770,7 +869,12 @@ def run(args):
                     continue
                 if info:
                     props[entry.path] = info["gltf"]
-        map_section = write_maps(importer, archive_set, cache, maps, unit_files)
+        cliff_library = randommap.TerrainLibrary(catalog.sources, archive_set, catalog).cliffs if maps else {}
+        try:
+            map_strings = catalog.strings() if maps else {}
+        except units.UnitError:
+            map_strings = {}
+        map_section = write_maps(importer, archive_set, cache, maps, unit_files, cliff_library, map_strings)
         ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
         font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
         effect_section = effects.import_effects(importer, archive_set, cache, [manifest for manifest, _ in planned])

@@ -58,12 +58,17 @@ func intent(delta: float) -> UnitIntent:
 	if unit == null:
 		return result
 	_think -= delta
+	var thought := false
 	if _think <= 0.0:
 		_think += GameConfig.AI_THINK_INTERVAL
 		_spotted = _nearest_enemy() if unit.aggressive else null
+		thought = true
 	if not is_instance_valid(_spotted) or not _spotted.is_targetable():
 		_spotted = null
 	var order := current()
+	if thought:
+		_seek_patient(order)
+		order = current()
 	if order == null:
 		if _spotted:
 			command(Command.attack(_spotted, true))
@@ -125,6 +130,12 @@ func intent(delta: float) -> UnitIntent:
 				queue.pop_front()
 			else:
 				_work_intent(building, building.radius * SQUARE_CORNER, GameConfig.BUILD_ANIM, result)
+		Command.Kind.HEAL:
+			var patient := live as Unit
+			if patient == null or not unit.can_heal() or not unit.heals(patient):
+				queue.pop_front()
+			else:
+				_heal_intent(patient, result)
 		Command.Kind.CHARGE:
 			var victim := live as Unit
 			if victim == null or not victim.is_targetable():
@@ -135,6 +146,40 @@ func intent(delta: float) -> UnitIntent:
 			else:
 				_charge_intent(victim, result)
 	return result
+
+
+func _seek_patient(order: Command) -> void:
+	if not unit.can_heal() or (order != null and order.kind != Command.Kind.HOLD):
+		return
+	var patient := _nearest_patient()
+	if patient:
+		queue.push_front(Command.heal(patient, true))
+
+
+func _nearest_patient() -> Unit:
+	var best: Unit = null
+	var best_distance := maxf(unit.line_of_sight, unit.heal_range)
+	for node in unit.get_tree().get_nodes_in_group("units"):
+		var other := node as Unit
+		if other == null or not unit.heals(other):
+			continue
+		var distance := other.global_position.distance_to(unit.global_position)
+		if distance <= best_distance:
+			best = other
+			best_distance = distance
+	return best
+
+
+func _heal_intent(patient: Unit, result: UnitIntent) -> void:
+	var offset := patient.global_position - unit.global_position
+	offset.y = 0.0
+	if offset.length() > unit.heal_range * RANGE_MARGIN:
+		result.move = unit.steer_towards(patient.global_position)
+		return
+	if offset.length() > 0.01:
+		result.face = offset.normalized()
+	result.work_target = patient
+	result.work_anim = Unit.HEAL_ACTION
 
 
 func _raze_intent(structure: Building, result: UnitIntent) -> void:
@@ -261,7 +306,7 @@ func _next_site(order: Command) -> ResourceSite:
 			continue
 		if order.resource_family != "" and site.family() != order.resource_family:
 			continue
-		if not site.is_available() or not _can_reach(site):
+		if not site.is_available() or not site.usable_by(unit.player) or not _can_reach(site):
 			continue
 		best = site
 		best_distance = distance

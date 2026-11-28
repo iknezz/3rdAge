@@ -6,6 +6,8 @@ const INTERVAL := 0.25
 const BUILDING_SIGHT := 18.0
 const TOWN_CENTER_SIGHT := 30.0
 const EXPLORED_SHADE := 0.45
+const EXPLORED_OVERLAY := 140
+const FULL_SCENERY_PASS := 12
 
 var session: PlayerSession = null
 var field: Field = null
@@ -13,6 +15,10 @@ var columns := 0
 var rows := 0
 var visible_cells := PackedByteArray()
 var explored_cells := PackedByteArray()
+var _fog_bytes := PackedByteArray()
+var _overlay_bytes := PackedByteArray()
+var _hidden_scenery: Array[Node3D] = []
+var _scenery_pass := 0
 var texture: ImageTexture = null
 var overlay: ImageTexture = null
 var active := false
@@ -82,13 +88,19 @@ func _update() -> void:
 		if visible_cells[index] != 0:
 			explored_cells[index] = 1
 	var want := MatchSetup.fog_of_war and not revealed
-	for index in visible_cells.size():
-		var column := index % columns
-		var row := index / columns
+	var count := visible_cells.size()
+	if _fog_bytes.size() != count * 2:
+		_fog_bytes.resize(count * 2)
+		_overlay_bytes.resize(count * 4)
+		_overlay_bytes.fill(0)
+	for index in count:
 		var seen := visible_cells[index] != 0
 		var known := explored_cells[index] != 0
-		_image.set_pixel(column, row, Color(1.0 if seen else 0.0, 1.0 if known else 0.0, 0.0))
-		_overlay_image.set_pixel(column, row, Color(0, 0, 0, 0.0 if seen else (0.55 if known else 1.0)))
+		_fog_bytes[index * 2] = 255 if seen else 0
+		_fog_bytes[index * 2 + 1] = 255 if known else 0
+		_overlay_bytes[index * 4 + 3] = 0 if seen else (EXPLORED_OVERLAY if known else 255)
+	_image.set_data(columns, rows, false, Image.FORMAT_RG8, _fog_bytes)
+	_overlay_image.set_data(columns, rows, false, Image.FORMAT_RGBA8, _overlay_bytes)
 	texture.update(_image)
 	overlay.update(_overlay_image)
 	if want != active:
@@ -134,11 +146,28 @@ func _hide_objects(me: int) -> void:
 		if building and building.visual and building.visual.ground:
 			var seen := not active or visible_cells[cell_of(building.global_position)] != 0
 			building.visual.set_ground_shade(1.0 if seen else GameConfig.FOG_EXPLORED_SHADE)
-	for group: String in ["resources", "props"]:
-		for node in get_tree().get_nodes_in_group(group):
-			var item := node as Node3D
-			if item and not item is FieldSite:
-				_show(item, not active or explored_cells[cell_of(item.global_position)] != 0)
+	_scenery_pass -= 1
+	if _scenery_pass <= 0 or not active:
+		_scenery_pass = FULL_SCENERY_PASS
+		_hidden_scenery.clear()
+		for group: String in ["resources", "props"]:
+			for node in get_tree().get_nodes_in_group(group):
+				var item := node as Node3D
+				if item and not item is FieldSite:
+					var shown := not active or explored_cells[cell_of(item.global_position)] != 0
+					_show(item, shown)
+					if not shown:
+						_hidden_scenery.append(item)
+		return
+	var still: Array[Node3D] = []
+	for item: Node3D in _hidden_scenery:
+		if not is_instance_valid(item):
+			continue
+		if explored_cells[cell_of(item.global_position)] != 0:
+			_show(item, true)
+		else:
+			still.append(item)
+	_hidden_scenery = still
 
 
 func _show(node: Node3D, shown: bool) -> void:

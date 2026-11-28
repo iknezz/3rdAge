@@ -35,8 +35,21 @@ const DEPLOY_FALLBACK := 1.5
 const MAKE_WAY_MARGIN := 3.0
 const HULL_WIDTH_SHARE := 0.42
 const HULL_MIN_HALF_WIDTH := 0.8
+const HEAL_ACTION := "Heal"
+const STACK_NORMAL := 0.7
+const LEAD_DECAY := 4.0
+const STACK_GAP := 0.1
+const HEALED_TYPE := "LogicalTypeHealed"
+const FALLBACK_HEAL_RANGE := 12.0
 
 var unit_name := "Explorer"
+var title := ""
+var perch: Building = null
+var manning := false
+var perch_point := Vector3.ZERO
+const PERCH_STEP_OFF := 1.5
+const PERCH_AIM_REACH := 4.0
+const SPAWN_DROP := 0.3
 var selectors: Dictionary = {}
 var player := GameConfig.LOCAL_PLAYER
 var is_hero := false
@@ -45,6 +58,11 @@ var population := 0
 var gather_rates: Dictionary = {}
 var build_rate := 0.0
 var build_rates: Dictionary = {}
+var heal_rate := 0.0
+var heal_range := 0.0
+var regen_rate := 0.0
+var regen_idle := 0.0
+var _since_hurt := 0.0
 var _bounty_paid := false
 var unit_types: Array[String] = []
 var is_dummy := false
@@ -85,6 +103,8 @@ var _net_speed := 0.0
 var _net_work := ""
 var _net_aim := Vector3.ZERO
 var _net_ready := false
+var _lead := Vector3.ZERO
+var _follow := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -114,6 +134,7 @@ func _ready() -> void:
 	if puppet:
 		agent.avoidance_enabled = false
 		_net_position = position
+		_follow = position
 		_net_yaw = rotation.y
 	var manifest := AssetCache.unit(unit_name)
 	var stats := Techs.manifest(player, unit_name)
@@ -134,6 +155,7 @@ func _ready() -> void:
 		if artillery:
 			visual.prepare_artillery()
 		visual.finish(walk_speed, run_speed)
+		ObjectVisual.limit_distance(visual, UnitVisual.UNIT_DISTANCE)
 	else:
 		visual.queue_free()
 		visual = null
@@ -159,6 +181,7 @@ func _read_proto(manifest: Dictionary) -> void:
 	gather_rates.clear()
 	build_rate = 0.0
 	build_rates.clear()
+	heal_rate = 0.0
 	armor.clear()
 	population = int(float(proto.get("populationcount", 0)))
 	var listed_types: Variant = proto.get("unittype", [])
@@ -178,8 +201,20 @@ func _read_proto(manifest: Dictionary) -> void:
 				build_rates[str(rate["@type"])] = float(rate.get("#text", 0.0))
 				if str(rate["@type"]) == "Building":
 					build_rate = float(rate.get("#text", 0.0))
-	if not gather_rates.is_empty():
+			elif action.get("name") == HEAL_ACTION and str(rate["@type"]) == HEALED_TYPE:
+				heal_rate = float(rate.get("#text", 0.0))
+	var heal_action := Techs.tactic_action(unit_name, HEAL_ACTION)
+	if heal_rate <= 0.0 and not heal_action.is_empty():
+		heal_rate = float(str(heal_action.get("rate", {}).get("#text", "0")) if heal_action.get("rate") is Dictionary else 0.0)
+	heal_range = float(heal_action.get("maxrange", FALLBACK_HEAL_RANGE)) * GameConfig.AOE3_UNIT_SCALE
+	if not gather_rates.is_empty() or (heal_rate > 0.0 and _runs_away()):
 		aggressive = false
+	regen_rate = 0.0
+	regen_idle = 0.0
+	for entry: Variant in Techs.civ_rules(player).get("unit_regen", []):
+		if entry is Dictionary and (unit_types.has(str(entry.get("type", ""))) or unit_name == str(entry.get("type", ""))):
+			regen_rate = float(entry.get("rate", 0.0))
+			regen_idle = float(entry.get("idle", 0.0))
 	naval = unit_types.has("Ship")
 	artillery = unit_types.has("AbstractArtillery") and not naval
 	if naval:
@@ -234,6 +269,7 @@ func _rebuild_visual() -> void:
 	if artillery:
 		visual.prepare_artillery()
 	visual.finish(walk_speed, run_speed)
+	ObjectVisual.limit_distance(visual, UnitVisual.UNIT_DISTANCE)
 	if deployed:
 		visual.set_deployed(true)
 	set_selected(selected)
@@ -256,6 +292,8 @@ func set_selected(value: bool) -> void:
 
 
 func display_name() -> String:
+	if title != "":
+		return title
 	if is_hero:
 		return HomeCity.hero_name(player)
 	return Techs.unit_display(player, unit_name)
@@ -270,7 +308,7 @@ func hit_radius() -> float:
 
 
 func is_targetable() -> bool:
-	return life == Life.ALIVE or life == Life.RECOVERING
+	return (life == Life.ALIVE or life == Life.RECOVERING) and not manning
 
 
 func chest_position() -> Vector3:
@@ -286,6 +324,7 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		return
 	var resisted := amount * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
+	_since_hurt = 0.0
 	damaged.emit(resisted, source)
 	if hp <= 0.0:
 		_pay_bounty(source)
@@ -374,6 +413,7 @@ func _die(damage_type: String) -> void:
 
 
 func _knock_out() -> void:
+	leave_perch()
 	life = Life.KNOCKED_OUT
 	combat.cancel()
 	life_timer = GameConfig.KNOCKOUT_SECONDS
@@ -480,13 +520,23 @@ func apply_event(kind: String, args: Array) -> void:
 
 func _puppet_process(delta: float) -> void:
 	var direct := controller as DirectController
+	var facing := Vector3.ZERO
 	if direct and life == Life.ALIVE:
-		direct.intent(delta)
-	if position.distance_to(_net_position) > PUPPET_SNAP:
-		position = _net_position
+		var wish := direct.intent(delta)
+		if not direct.remote:
+			var speed := (run_speed if wish.run else walk_speed) * wish.slow
+			_lead += Vector3(wish.move.x, 0.0, wish.move.z) * speed * delta
+			facing = wish.face
+	_lead = _lead * exp(-LEAD_DECAY * delta)
+	if _follow.distance_to(_net_position) > PUPPET_SNAP:
+		_follow = _net_position
+		_lead = Vector3.ZERO
 	else:
-		position = position.lerp(_net_position, 1.0 - exp(-PUPPET_FOLLOW * delta))
-	rotation.y = lerp_angle(rotation.y, _net_yaw, 1.0 - exp(-PUPPET_FOLLOW * delta))
+		_follow = _follow.lerp(_net_position, 1.0 - exp(-PUPPET_FOLLOW * delta))
+	var shown := _follow + _lead
+	position = Vector3(shown.x, WorldMap.height(shown.x, shown.z) if _lead.length() > 0.01 else _follow.y, shown.z)
+	var goal_yaw := atan2(-facing.x, -facing.z) if facing != Vector3.ZERO else _net_yaw
+	rotation.y = lerp_angle(rotation.y, goal_yaw, 1.0 - exp(-PUPPET_FOLLOW * delta))
 	if visual:
 		visual.set_locomotion_speed(_net_speed if life == Life.ALIVE else 0.0)
 		visual.set_work(_net_work)
@@ -525,6 +575,7 @@ func _physics_process(delta: float) -> void:
 				Net.unit_event(self, "alive")
 			_settle(delta)
 			return
+	_regenerate(delta)
 	var intent := controller.intent(delta) if controller else UnitIntent.new()
 	if naval:
 		if intent.attack == UnitIntent.AttackKind.RANGED and combat.naval_choice:
@@ -532,6 +583,9 @@ func _physics_process(delta: float) -> void:
 		_naval_move(intent, delta)
 		if intent.work_target and is_instance_valid(intent.work_target):
 			_do_work(intent.work_target, delta)
+		return
+	if perch and manning:
+		_manning(intent)
 		return
 	if artillery and _deploy_step(intent, delta):
 		intent.attack = UnitIntent.AttackKind.NONE
@@ -541,6 +595,9 @@ func _physics_process(delta: float) -> void:
 	elif intent.attack != UnitIntent.AttackKind.NONE:
 		var attack := combat.ranged if intent.attack == UnitIntent.AttackKind.RANGED else combat.melee
 		combat.start(attack, intent.aim_point, intent.target, intent.spread)
+	if perch:
+		_perched(intent, delta)
+		return
 	var top_speed := run_speed if intent.run else walk_speed
 	if combat.busy > 0.0:
 		top_speed *= BUSY_SPEED_FACTOR
@@ -561,6 +618,9 @@ func _physics_process(delta: float) -> void:
 	velocity.z = horizontal.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - gravity * delta
 	move_and_slide()
+	var below := _unit_below()
+	if below:
+		_step_off(below)
 	var face := intent.face
 	if face == Vector3.ZERO and horizontal.length() > FACE_MIN_SPEED and intent.move.length() > 0.1:
 		face = horizontal
@@ -573,6 +633,111 @@ func _physics_process(delta: float) -> void:
 		visual.set_work(intent.work_anim if intent.work_target else "")
 	if intent.work_target and is_instance_valid(intent.work_target):
 		_do_work(intent.work_target, delta)
+
+
+func _perched(intent: UnitIntent, delta: float) -> void:
+	if not is_instance_valid(perch) or perch.dying or not perch.is_targetable():
+		leave_perch()
+		return
+	velocity = Vector3.ZERO
+	perch_point = perch.perch_point()
+	global_position = perch_point
+	if intent.attack == UnitIntent.AttackKind.RANGED:
+		var aimed: Node3D = intent.target if intent.target else _enemy_near(intent.aim_point, PERCH_AIM_REACH)
+		if aimed:
+			perch.command_shot(aimed)
+	if intent.face != Vector3.ZERO:
+		var target_yaw := atan2(-intent.face.x, -intent.face.z)
+		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-GameConfig.TURN_RATE_FAST * delta))
+	if visual:
+		visual.set_locomotion_speed(0.0)
+		visual.set_work("")
+
+
+func _enemy_near(point: Vector3, reach: float) -> Unit:
+	var best: Unit = null
+	var best_distance := reach
+	for node in get_tree().get_nodes_in_group("units"):
+		var other := node as Unit
+		if other and other.is_targetable() and GameConfig.is_enemy(player, other.player):
+			var distance := other.global_position.distance_to(point)
+			if distance < best_distance:
+				best_distance = distance
+				best = other
+	return best
+
+
+func _manning(intent: UnitIntent) -> void:
+	if not is_instance_valid(perch) or perch.dying or not perch.is_targetable():
+		leave_perch()
+		return
+	velocity = Vector3.ZERO
+	global_position = perch_point
+	if intent.attack != UnitIntent.AttackKind.NONE:
+		perch.manual_fire(intent.aim_point)
+
+
+func enter_perch(building: Building) -> bool:
+	if building == null or building.perch_kind() == "" or not is_alive():
+		return false
+	perch = building
+	manning = building.can_man()
+	perch_point = building.global_position + Vector3.UP * building.height * Building.MANNED_POINT if manning else building.perch_point()
+	velocity = Vector3.ZERO
+	global_position = perch_point
+	if manning:
+		building.manned = true
+		visible = false
+		collision_layer = 0
+	return true
+
+
+func leave_perch(toward := Vector3.ZERO) -> void:
+	if perch == null:
+		return
+	if manning:
+		manning = false
+		visible = true
+		collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+		if is_instance_valid(perch):
+			perch.manned = false
+	var center := perch.global_position if is_instance_valid(perch) else global_position
+	var reach := (perch.radius if is_instance_valid(perch) else 2.0) + PERCH_STEP_OFF
+	var side := Vector3(toward.x, 0.0, toward.z).normalized() if Vector2(toward.x, toward.z).length() > 0.01 else Vector3.BACK
+	perch = null
+	var landing := center + side * reach
+	global_position = Vector3(landing.x, WorldMap.height(landing.x, landing.z) + SPAWN_DROP, landing.z)
+	velocity = Vector3.ZERO
+
+
+func _regenerate(delta: float) -> void:
+	_since_hurt += delta
+	if regen_rate == 0.0 or not Net.simulates():
+		return
+	if regen_rate > 0.0:
+		if _since_hurt >= regen_idle and hp < max_hp:
+			hp = minf(max_hp, hp + regen_rate * delta)
+	else:
+		take_damage(-regen_rate * delta, "", null)
+
+
+func _unit_below() -> Unit:
+	for index in get_slide_collision_count():
+		var collision := get_slide_collision(index)
+		var other := collision.get_collider() as Unit
+		if other and collision.get_normal().y > STACK_NORMAL:
+			return other
+	return null
+
+
+func _step_off(other: Unit) -> void:
+	var away := global_position - other.global_position
+	away.y = 0.0
+	if away.length() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	var spot := other.global_position + away.normalized() * (hit_radius() + other.hit_radius() + STACK_GAP)
+	global_position = Vector3(spot.x, WorldMap.height(spot.x, spot.z), spot.z)
+	velocity = Vector3.ZERO
 
 
 func _naval_move(intent: UnitIntent, delta: float) -> void:
@@ -742,6 +907,24 @@ func can_gather() -> bool:
 	return not gather_rates.is_empty()
 
 
+func can_heal() -> bool:
+	return heal_rate > 0.0 and life == Life.ALIVE and Techs.action_enabled(player, unit_name, HEAL_ACTION)
+
+
+func heals(patient: Unit) -> bool:
+	return patient != null and patient != self and patient.life == Life.ALIVE and patient.player > 0 and patient.hp < patient.max_hp - 0.01 		and patient.unit_types.has(HEALED_TYPE) and not GameConfig.is_enemy(player, patient.player)
+
+
+func _runs_away() -> bool:
+	var tactics: Variant = AssetCache.unit(unit_name).get("tactics")
+	var data: Dictionary = tactics.get("data", {}) if tactics is Dictionary else {}
+	var tactic: Variant = data.get("tactic", {})
+	for entry: Variant in (tactic if tactic is Array else [tactic]):
+		if entry is Dictionary and str(entry.get("runaway", "0")) == "1":
+			return true
+	return false
+
+
 func can_build() -> bool:
 	return build_rate > 0.0
 
@@ -754,6 +937,11 @@ func gather_rate_for(site: ResourceSite) -> float:
 
 
 func _do_work(target: Node3D, delta: float) -> void:
+	var patient := target as Unit
+	if patient:
+		if heals(patient) and can_heal():
+			patient.hp = minf(patient.max_hp, patient.hp + heal_rate * delta)
+		return
 	var site := target as ResourceSite
 	if site:
 		if site.needs_kill():

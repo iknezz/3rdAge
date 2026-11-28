@@ -35,6 +35,12 @@ class GrannyError(Exception):
     pass
 
 
+SHEAR_TOLERANCE = 1e-3
+REFERENCE_UNITS = 0.615157485
+SANE_TRANSLATION = 500.0
+MIN_AXIS = 1e-8
+
+
 def quaternion_to_matrix(q):
     x, y, z, w = q / np.linalg.norm(q)
     return np.array([
@@ -60,6 +66,34 @@ def matrix_to_quaternion(m):
         q = [(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s]
     q = np.array(q)
     return q / np.linalg.norm(q)
+
+
+def is_sheared(scale_shear):
+    matrix = np.asarray(scale_shear, dtype=np.float64).reshape(3, 3)
+    return float(np.abs(matrix - np.diag(np.diagonal(matrix))).max()) > SHEAR_TOLERANCE
+
+
+def split_scale_shear(rotation, scale_shear):
+    matrix = np.asarray(scale_shear, dtype=np.float64).reshape(3, 3)
+    if not is_sheared(matrix):
+        return np.asarray(rotation, dtype=np.float64), np.diagonal(matrix).copy()
+    scale = np.linalg.norm(matrix, axis=0)
+    scale = np.where(scale > MIN_AXIS, scale, MIN_AXIS)
+    if np.linalg.det(matrix) < 0:
+        scale[0] = -scale[0]
+    left, _, right = np.linalg.svd(matrix / scale)
+    turn = left @ right
+    if np.linalg.det(turn) < 0:
+        left[:, -1] = -left[:, -1]
+        turn = left @ right
+    return matrix_to_quaternion(quaternion_to_matrix(np.asarray(rotation, dtype=np.float64)) @ turn), scale
+
+
+def compose(translation, rotation, scale):
+    matrix = np.eye(4)
+    matrix[:3, :3] = quaternion_to_matrix(np.asarray(rotation, dtype=np.float64)) @ np.diag(scale)
+    matrix[:3, 3] = translation
+    return matrix
 
 
 @dataclass
@@ -318,8 +352,9 @@ def rest_transform(transform, conversion):
     translation = np.array(transform["position"] if flags & 1 else [0.0, 0.0, 0.0])
     rotation = np.array(transform["orientation"] if flags & 2 else [0.0, 0.0, 0.0, 1.0])
     scale_shear = np.array(transform["scale_shear"] if flags & 4 else np.eye(3).reshape(9))
-    scale = np.diagonal(conversion.scale_shear(scale_shear)[0])
-    return conversion.points(translation), conversion.quaternions(rotation)[0], scale
+    converted = conversion.scale_shear(scale_shear)[0]
+    turned, scale = split_scale_shear(conversion.quaternions(rotation)[0], converted)
+    return conversion.points(translation), turned, scale, is_sheared(converted)
 
 
 def column(layout, rows, name):
@@ -526,12 +561,15 @@ def read_model(document, model_index=0):
     model = models[model_index]
     skeleton = model["Skeleton"]
     art = info.get("ArtToolInfo") or {}
-    conversion = Conversion.from_art_tool(art)
+    conversion = Conversion.from_art_tool(art, REFERENCE_UNITS)
     bones = []
+    sheared = []
     for bone in skeleton["Bones"]:
-        translation, rotation, scale = rest_transform(bone["Transform"], conversion)
+        translation, rotation, scale, slanted = rest_transform(bone["Transform"], conversion)
         inverse = conversion.inverse_bind(bone["InverseWorldTransform"])
         bones.append(Bone(bone["Name"], bone["ParentIndex"], translation, rotation, scale, inverse))
+        sheared.append(slanted)
+    rebind_sheared(bones, sheared)
     lookup = {bone.name: index for index, bone in enumerate(bones)}
     meshes = [mesh for mesh in (read_mesh(binding["Mesh"], lookup, conversion) for binding in model.get("MeshBindings") or []
               if ((binding["Mesh"].get("PrimaryVertexData") or {}).get("Vertices") or {}).get("rows") or binding["Mesh"].get("$converted")) if mesh is not None]
@@ -539,6 +577,36 @@ def read_model(document, model_index=0):
         raise GrannyError(f"{model.get('Name')}: no mesh with a readable vertex format")
     basis = {key: art.get(key) for key in ("RightVector", "UpVector", "BackVector", "Origin")}
     return Model(model["Name"], info.get("FromFileName") or "", bones, meshes, art.get("UnitsPerMeter"), basis)
+
+
+def rebind_sheared(bones, sheared):
+    affected = list(sheared)
+    changed = True
+    while changed:
+        changed = False
+        for index, bone in enumerate(bones):
+            if not affected[index] and 0 <= bone.parent < len(bones) and affected[bone.parent]:
+                affected[index] = True
+                changed = True
+    if not any(affected):
+        return
+    world = {}
+
+    def world_of(index):
+        if index not in world:
+            bone = bones[index]
+            local = compose(bone.translation, bone.rotation, bone.scale)
+            world[index] = world_of(bone.parent) @ local if 0 <= bone.parent < len(bones) and bone.parent != index else local
+        return world[index]
+
+    for index, bone in enumerate(bones):
+        if not affected[index]:
+            continue
+        try:
+            inverse = np.linalg.inv(world_of(index))
+        except np.linalg.LinAlgError:
+            continue
+        bone.inverse_bind = inverse.T.reshape(16)
 
 
 def texture_archive_path(source):
@@ -572,6 +640,17 @@ class Clip:
     channels: dict
 
 
+def hold_sane(values):
+    values = np.array(values, dtype=np.float64)
+    last = None
+    for frame in range(len(values)):
+        if np.all(np.isfinite(values[frame])) and float(np.abs(values[frame]).max()) <= SANE_TRANSLATION:
+            last = values[frame].copy()
+        else:
+            values[frame] = last if last is not None else 0.0
+    return values
+
+
 def clip_from_samples(name, samples, model, retime_to=None):
     bone_index = {bone.name: index for index, bone in enumerate(model.bones)}
     sample_bones = samples["bones"]
@@ -579,16 +658,21 @@ def clip_from_samples(name, samples, model, retime_to=None):
     times = np.array(samples["times"], dtype=np.float64)
     if retime_to and samples["duration"] > 0:
         times = times * (retime_to / samples["duration"])
-    conversion = Conversion.from_art_tool(samples.get("anim_art_tool"), model.units_per_meter)
+    conversion = Conversion.from_art_tool(samples.get("anim_art_tool"), REFERENCE_UNITS)
     channels = {}
     for track in samples["tracks"]:
         if track not in bone_index or track not in sample_bones:
             continue
         column_index = sample_bones.index(track)
         data = frames[:, column_index, :]
-        translation = conversion.points(data[:, 0:3])
-        rotation = continuous_quaternions(conversion.quaternions(data[:, 3:7]))
-        scale = np.diagonal(conversion.scale_shear(data[:, 7:16]), axis1=1, axis2=2)
+        translation = hold_sane(conversion.points(data[:, 0:3]))
+        turned = conversion.quaternions(data[:, 3:7])
+        matrices = conversion.scale_shear(data[:, 7:16])
+        scale = np.diagonal(matrices, axis1=1, axis2=2).copy()
+        for frame in range(len(matrices)):
+            if is_sheared(matrices[frame]):
+                turned[frame], scale[frame] = split_scale_shear(turned[frame], matrices[frame])
+        rotation = continuous_quaternions(turned)
         channels[bone_index[track]] = (times, translation, rotation, scale)
     return channels
 
@@ -735,6 +819,8 @@ def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True, s
     textures = {}
     mesh_nodes = []
     for mesh in model.meshes if include_meshes else []:
+        if mesh.positions is None or len(mesh.positions) == 0 or not any(len(primitive.indices) for primitive in mesh.primitives):
+            continue
         attributes = {"POSITION": builder.accessor(mesh.positions, FLOAT, "VEC3", ARRAY_BUFFER, bounds=True)}
         if mesh.normals is not None:
             lengths = np.linalg.norm(mesh.normals, axis=1, keepdims=True)

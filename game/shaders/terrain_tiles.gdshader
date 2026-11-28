@@ -6,6 +6,9 @@ uniform vec2 tiles = vec2(150.0, 150.0);
 uniform float tile_meters = 1.7;
 uniform float texture_meters = 6.8;
 uniform float edge_noise = 0.45;
+uniform sampler2D cliff_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float cliff_mix = 0.0;
+uniform float cliff_meters = 6.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -69,6 +72,13 @@ void fragment() {
 	vec3 cc = c == a ? ca : sample_layer(c, world_position, weights);
 	vec3 cd = d == a ? ca : (d == b ? cb : sample_layer(d, world_position, weights));
 	vec3 color = mix(mix(ca, cb, f.x), mix(cc, cd, f.x), f.y);
+	if (cliff_mix > 0.0) {
+		float steep = (1.0 - smoothstep(0.55, 0.8, world_normal.y)) * cliff_mix;
+		vec3 rock = texture(cliff_tex, world_position.zy / cliff_meters).rgb * weights.x
+			+ texture(cliff_tex, world_position.xy / cliff_meters).rgb * weights.z
+			+ texture(cliff_tex, world_position.xz / cliff_meters).rgb * weights.y;
+		color = mix(color, rock, steep);
+	}
 	color *= mix(0.9, 1.06, value_noise(world_position.xz / 30.0));
 	ALBEDO = color * fog_shade(world_position);
 	ROUGHNESS = 1.0;

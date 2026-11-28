@@ -2,6 +2,7 @@ class_name UnitVisual
 extends Node3D
 
 const ROOT_GRIP_REACH := 0.5
+const UNIT_DISTANCE := 300.0
 const DROPPED_TRACK_EPSILON := 0.001
 const LOCOMOTION := {
 	"idle": ["Idle", "Volley_standing_idle", "Defend_idle", "CombatIdle"],

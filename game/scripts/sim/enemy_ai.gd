@@ -32,6 +32,16 @@ const RESEARCH_RESERVE := 150.0
 const RICH := 1500.0
 const RESEARCH_INTERVAL := 5.0
 const MAX_POSTS := 2
+const LEVELS := [
+	{"settlers": 10, "first_wave": 480.0, "wave_interval": 240.0, "wave_size": 4, "handicap": 0.8},
+	{"settlers": 14, "first_wave": 240.0, "wave_interval": 150.0, "wave_size": 6, "handicap": 1.0},
+	{"settlers": 20, "first_wave": 210.0, "wave_interval": 120.0, "wave_size": 8, "handicap": 1.0},
+	{"settlers": 25, "first_wave": 180.0, "wave_interval": 100.0, "wave_size": 10, "handicap": 1.15},
+]
+const RETREAT_HEALTH := 0.35
+const RETREAT_LOSSES := 0.6
+const SCOUT_ARRIVE := 12.0
+const SIGHT_FACTOR := 1.0
 
 var player := GameConfig.ENEMY_PLAYER
 var world: Node3D = null
@@ -47,11 +57,27 @@ var _random := RandomNumberGenerator.new()
 var _mix := 0
 var navy := NavalAI.new()
 var _research_timer := 0.0
+var difficulty := 1
+var settler_target := SETTLER_TARGET
+var known: Dictionary = {}
+var scouted: Array[Vector3] = []
+var _scout: Unit = null
+var _wave_units: Array = []
+var _wave_start_hp := 0.0
+var retreats := 0
 
 
 func setup(owner_world: Node3D, owner_player: int) -> void:
 	world = owner_world
 	player = owner_player
+	difficulty = clampi(int(MatchSetup.slot_of(player).get("difficulty", MatchSetup.DEFAULT_DIFFICULTY)), 0, LEVELS.size() - 1)
+	var level: Dictionary = LEVELS[difficulty]
+	settler_target = int(level["settlers"])
+	first_wave = float(level["first_wave"])
+	wave_interval = float(level["wave_interval"])
+	wave_size = int(level["wave_size"])
+	if float(level["handicap"]) != 1.0:
+		Economy.cheat_speed[player] = float(level["handicap"])
 	_wave_timer = first_wave
 	_random.seed = 7
 	navy.setup(self)
@@ -76,6 +102,8 @@ func _physics_process(delta: float) -> void:
 	_ship()
 	_use_wagons(home)
 	navy.tick(home, THINK_INTERVAL)
+	_look()
+	_scout_ahead(home, army)
 	_command_army(army, home)
 
 
@@ -171,7 +199,7 @@ func _nearest_site(kind: String, to: Vector3) -> ResourceSite:
 	var best_distance := RESOURCE_RANGE
 	for node in get_tree().get_nodes_in_group("resources"):
 		var site := node as ResourceSite
-		if site == null or site.kind != kind or not site.is_available():
+		if site == null or site.kind != kind or not site.is_available() or not site.usable_by(player):
 			continue
 		var field := site as FieldSite
 		if field and (field.building.player != player or field.is_full()):
@@ -197,8 +225,25 @@ func _saving_for_age(workers: Array) -> bool:
 
 
 func _advance(workers: Array) -> void:
-	if _saving_for_age(workers) and Economy.start_age_up(player) == "":
+	if not _saving_for_age(workers):
+		return
+	if Economy.uses_wonders(player):
+		_build_wonder()
+		return
+	if Economy.start_age_up(player) == "":
 		note("advance to the %s" % Economy.AGE_NAMES[Economy.age(player) + 1])
+
+
+func _build_wonder() -> void:
+	var home := home_building()
+	if home == null:
+		return
+	var choices := Economy.buildings_for(player).filter(func(name: String) -> bool: return Economy.wonder_age(name) == Economy.age(player) + 1)
+	if choices.is_empty():
+		return
+	var wonder: String = choices[_random.randi() % choices.size()]
+	if _place(wonder, home):
+		note("build the wonder %s to advance to the %s" % [wonder, Economy.AGE_NAMES[Economy.age(player) + 1]])
 
 
 func _construct(workers: Array, home: Building) -> void:
@@ -243,23 +288,28 @@ func _construct(workers: Array, home: Building) -> void:
 		wanted = "ArtilleryDepot"
 	if wanted == "":
 		return
+	_place(wanted, home)
+
+
+func _place(wanted: String, home: Building) -> bool:
 	if Economy.limit_problem(player, wanted) != "":
-		return
+		return false
 	var price := Economy.price(player, wanted)
 	if not Economy.can_afford(player, price):
-		return
+		return false
 	var yaw := home.rotation.y
 	var spot: Variant = Placement.find_spot(world, wanted, home.global_position, yaw, player,
 		home.radius + Placement.footprint(wanted) + BUILD_MIN_GAP, BUILD_MAX_DISTANCE, _random)
 	if spot == null:
-		return
+		return false
 	if not Economy.spend(player, price):
-		return
+		return false
 	var building: Building = world.place_building(wanted, spot, player, false, yaw)
 	if building:
 		note("build %s at %s" % [wanted, str((spot as Vector3).snapped(Vector3.ONE))])
-	else:
-		Economy.refund(player, price)
+		return true
+	Economy.refund(player, price)
+	return false
 
 
 func _place_trading_post(home: Building, workers: Array) -> bool:
@@ -402,7 +452,7 @@ func _train(workers: Array, home: Building) -> void:
 	for building: Building in buildings():
 		queued += building.queue.count(villager)
 	var saving := _saving_for_age(workers) and Economy.amount(player, "Food") < 900.0
-	if not saving and home.trains.has(villager) and home.queue.size() < QUEUE_DEPTH and workers.size() + queued < SETTLER_TARGET:
+	if not saving and home.trains.has(villager) and home.queue.size() < QUEUE_DEPTH and workers.size() + queued < settler_target:
 		if home.train(villager) == "":
 			note("train %s" % villager)
 	if workers.size() < MUSKETEER_SETTLERS:
@@ -428,7 +478,94 @@ func _military_choice(building: Building) -> String:
 	return options[_mix % options.size()]
 
 
+func _look() -> void:
+	var eyes: Array = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.is_alive():
+			eyes.append([unit.global_position, unit.line_of_sight * SIGHT_FACTOR])
+	for building: Building in buildings():
+		eyes.append([building.global_position, building.radius + 20.0])
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var structure := node as Building
+		if structure == null or not GameConfig.is_enemy(player, structure.player) or known.has(structure.get_instance_id()):
+			continue
+		for eye: Array in eyes:
+			if (eye[0] as Vector3).distance_to(structure.global_position) <= float(eye[1]) + structure.radius:
+				known[structure.get_instance_id()] = structure
+				note("spotted %s" % structure.unit_name)
+				break
+
+
+func _scout_ahead(home: Building, soldiers: Array) -> void:
+	if not _known_structures().is_empty():
+		return
+	if not is_instance_valid(_scout) or not _scout.is_alive():
+		_scout = null
+		for unit: Unit in soldiers:
+			if _scout == null or unit.run_speed > _scout.run_speed:
+				_scout = unit
+		if _scout == null:
+			return
+	var ai := _scout.controller as AIController
+	if ai == null:
+		return
+	var goal := _next_scout_goal(home)
+	if goal == Vector3.INF:
+		return
+	if _scout.global_position.distance_to(goal) <= SCOUT_ARRIVE:
+		scouted.append(goal)
+		return
+	var order := ai.current()
+	if order == null or order.kind != Command.Kind.MOVE_TO or order.position.distance_to(goal) > 1.0:
+		ai.command(Command.move_to(goal, true))
+
+
+func _next_scout_goal(home: Building) -> Vector3:
+	var best := Vector3.INF
+	for other in MatchSetup.players():
+		if not GameConfig.is_enemy(player, other) or not world.get("starts") is Dictionary or not (world.get("starts") as Dictionary).has(other):
+			continue
+		var start: Vector3 = (world.get("starts") as Dictionary)[other]
+		if scouted.any(func(seen: Vector3) -> bool: return seen.distance_to(start) < SCOUT_ARRIVE * 2.0):
+			continue
+		if best == Vector3.INF or start.distance_to(home.global_position) < best.distance_to(home.global_position):
+			best = start
+	return best
+
+
+func _known_structures() -> Array:
+	var alive: Array = []
+	for id: int in known.keys():
+		var structure: Variant = known[id]
+		if is_instance_valid(structure) and (structure as Building).is_targetable():
+			alive.append(structure)
+		else:
+			known.erase(id)
+	return alive
+
+
+func _should_retreat(soldiers: Array) -> bool:
+	if not attacking or _wave_units.is_empty():
+		return false
+	var standing := _wave_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and (unit as Unit).is_alive())
+	var health := 0.0
+	for unit: Unit in standing:
+		health += unit.hp
+	return standing.size() <= int(ceil(_wave_units.size() * (1.0 - RETREAT_LOSSES))) or health <= _wave_start_hp * RETREAT_HEALTH
+
+
 func _command_army(soldiers: Array, home: Building) -> void:
+	if _should_retreat(soldiers):
+		var fallback := _rally_point(home)
+		for unit: Unit in soldiers:
+			(unit.controller as AIController).command(Command.move_to(fallback + Vector3(_random.randf_range(-3.0, 3.0), 0.0, _random.randf_range(-3.0, 3.0)), true))
+		attacking = false
+		_wave_units.clear()
+		retreats += 1
+		_wave_timer = maxf(_wave_timer, wave_interval * 0.5)
+		note("retreat %d: wave broken, falling back" % retreats)
+		return
 	var intruders := _intruders(home)
 	if not intruders.is_empty():
 		for unit: Unit in soldiers:
@@ -439,12 +576,25 @@ func _command_army(soldiers: Array, home: Building) -> void:
 		return
 	if _wave_timer <= 0.0 and soldiers.size() >= wave_size:
 		var target := _enemy_target(home.global_position)
+		if target == null:
+			var search := _next_scout_goal(home)
+			if search != Vector3.INF:
+				for unit: Unit in soldiers:
+					var ai := unit.controller as AIController
+					var order := ai.current()
+					if order == null or order.kind != Command.Kind.MOVE_TO or order.position.distance_to(search) > 6.0:
+						ai.command(Command.move_to(search + Vector3(_random.randf_range(-4.0, 4.0), 0.0, _random.randf_range(-4.0, 4.0)), true))
+				return
 		if target:
 			for unit: Unit in soldiers:
 				(unit.controller as AIController).command(Command.attack(target))
 			_wave_timer = wave_interval
 			waves += 1
 			attacking = true
+			_wave_units = soldiers.duplicate()
+			_wave_start_hp = 0.0
+			for unit: Unit in soldiers:
+				_wave_start_hp += unit.hp
 			note("wave %d: %d soldiers attack %s" % [waves, soldiers.size(), target.name])
 			wave_launched.emit(target, soldiers.size())
 		return
@@ -487,19 +637,23 @@ func nearest(candidates: Array, to: Vector3) -> Node3D:
 
 
 func _enemy_target(from: Vector3) -> Node3D:
-	var structures: Array = []
-	for node in get_tree().get_nodes_in_group("buildings"):
-		var building := node as Building
-		if building and GameConfig.is_enemy(player, building.player) and building.is_targetable():
-			structures.append(building)
+	var structures := _known_structures()
 	if not structures.is_empty():
 		return nearest(structures, from)
 	var people: Array = []
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
-		if unit and GameConfig.is_enemy(player, unit.player) and not unit.is_dummy and unit.is_targetable():
+		if unit and GameConfig.is_enemy(player, unit.player) and not unit.is_dummy and unit.is_targetable() and _seen(unit.global_position):
 			people.append(unit)
 	return nearest(people, from)
+
+
+func _seen(at: Vector3) -> bool:
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.is_alive() and unit.global_position.distance_to(at) <= unit.line_of_sight:
+			return true
+	return false
 
 
 func _rally_point(home: Building) -> Vector3:

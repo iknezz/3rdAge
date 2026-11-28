@@ -3,6 +3,7 @@ extends Control
 
 signal menu_requested
 
+const REFRESH_INTERVAL := 0.15
 const ART := "art/ui/ingame/ingame/ingame_main"
 const BASE_SIZE := Vector2(1024, 256)
 const BODY_TOP := 50.0
@@ -48,6 +49,8 @@ const XP_FULL_ART := "art/ui/core_ui/xp-bar_full"
 const AGE_ICONS := ["art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_ii",
 	"art/ui/ingame/ingame/icon_age_overlay_iii", "art/ui/ingame/ingame/icon_age_overlay_iv"]
 
+var _refresh := 0.0
+var _last_selection := ""
 var session: PlayerSession = null
 var minimap: Minimap = null
 var _art: Control = null
@@ -498,7 +501,7 @@ func _process(_delta: float) -> void:
 		return
 	var player := session.hero.player
 	for index in RESOURCE_KINDS.size():
-		_resource_labels[index].text = str(floori(Economy.amount(player, RESOURCE_KINDS[index])))
+		_resource_labels[index].text = str(floori(Economy.amount(player, RESOURCE_KINDS[index]) + 0.01))
 	_population.text = "%d/%d" % [Economy.population(player), Economy.population_cap(player)]
 	var seconds := int(Time.get_ticks_msec() / 1000.0 - _started)
 	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
@@ -509,9 +512,21 @@ func _process(_delta: float) -> void:
 		_fit_bar_text("%s  -  %s%s" % [Economy.age_name(player), MatchSetup.map_title(MatchSetup.map_id), clock])
 	else:
 		_fit_bar_text("Advancing to the %s  %d %%" % [Economy.AGE_NAMES[Economy.age(player) + 1], floori(progress * 100.0)])
+	_refresh -= _delta
+	var selection := _selection_key()
+	if _refresh > 0.0 and selection == _last_selection:
+		return
+	_refresh = REFRESH_INTERVAL
+	_last_selection = selection
 	_update_shipment_plate()
 	_update_grid()
 	_update_info()
+
+
+func _selection_key() -> String:
+	var building := session.rts.selected_building
+	return "%d|%d|%d|%s" % [building.get_instance_id() if is_instance_valid(building) else 0, session.rts.selected.size(),
+		session.rts.selected[0].get_instance_id() if not session.rts.selected.is_empty() and is_instance_valid(session.rts.selected[0]) else 0, session.in_rts()]
 
 
 func _update_grid() -> void:
@@ -539,9 +554,23 @@ func _update_grid() -> void:
 		if building.unit_name == TradeRoutes.POST and int(building.get_meta("socket_route", -1)) >= 0:
 			var mode := str(building.get_meta("trade_mode", "XP"))
 			entries.append({"label": "Coin" if mode == "XP" else "XP", "trade": true, "action": func() -> void:
-				building.set_meta("trade_mode", "Gold" if str(building.get_meta("trade_mode", "XP")) == "XP" else "XP")
-				session.notice.emit("Trading Post now trades for %s" % ("coin" if str(building.get_meta("trade_mode")) == "Gold" else "experience"))})
-		if building.unit_name == "TownCenter" and Economy.age(player) + 1 < Economy.AGE_NAMES.size():
+				var next := "Gold" if str(building.get_meta("trade_mode", "XP")) == "XP" else "XP"
+				building.set_option("trade_mode", next)
+				session.notice.emit("Trading Post now trades for %s" % ("coin" if next == "Gold" else "experience"))})
+		if building.gather_options.size() > 1:
+			for kind: String in building.gather_options:
+				entries.append({"produce": kind, "label": Economy.LABELS[kind], "action": func() -> void:
+					building.set_option(Building.GATHER_CHOICE, kind)
+					session.notice.emit("%s now produces %s" % [building.display_name, str(Economy.LABELS[kind]).to_lower()])})
+		if building.unit_name == Economy.MARKET_BUILDING:
+			for kind: String in Economy.MARKET_KINDS:
+				for buying: bool in [true, false]:
+					entries.append({"market": kind, "buying": buying, "label": ("Buy " if buying else "Sell ") + kind,
+						"cost": {"Gold": float(Economy.market_buy_cost(player, kind))} if buying else {kind: Economy.MARKET_LOT}, "action": func() -> void:
+						var problem := Economy.market_trade(player, kind, buying)
+						if problem != "":
+							session.notice.emit("Can't %s %s: %s" % ["buy" if buying else "sell", kind.to_lower(), problem])})
+		if building.unit_name == "TownCenter" and Economy.age(player) + 1 < Economy.AGE_NAMES.size() and not Economy.uses_wonders(player):
 			var next := Economy.age(player) + 1
 			entries.append({"age": next, "cost": Economy.next_age_cost(player), "action": func() -> void:
 				var problem := Economy.start_age_up(player)
@@ -605,6 +634,20 @@ func _update_grid() -> void:
 				cell.texture_normal = UiArt.texture(age_art) if UiArt.texture(age_art) else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "Age %s" % Economy.AGE_NUMERALS[int(entry["age"])]
 				cell.tooltip_text = "Advance to the %s\n%s, %d s" % [Economy.AGE_NAMES[int(entry["age"])], Economy.cost_text(entry["cost"]), roundi(Economy.AGE_UP_SECONDS[int(entry["age"])])]
+			elif entry.has("produce"):
+				var produce_art := "art/ui/command/generate_%s_icon" % ("coin" if entry["produce"] == "Gold" else str(entry["produce"]).to_lower())
+				var produce_icon := UiArt.texture(produce_art)
+				cell.texture_normal = produce_icon if produce_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if produce_icon else str(entry["label"])
+				cell.tooltip_text = "Produce %s (%.1f a second)" % [str(entry["label"]).to_lower(), float(building.gather_options[entry["produce"]])]
+			elif entry.has("market"):
+				var art := "art/ui/command/trade_%s_%s" % ["buy" if entry["buying"] else "sell", str(entry["market"]).to_lower()]
+				var market_icon := UiArt.texture(art)
+				cell.texture_normal = market_icon if market_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if market_icon else str(entry["label"])
+				var player_id := session.hero.player
+				cell.tooltip_text = "%s: %s" % [entry["label"], ("100 for %d coin" % Economy.market_buy_cost(player_id, str(entry["market"]))) if entry["buying"]
+					else ("100 for %d coin" % Economy.market_sell_gain(player_id, str(entry["market"])))]
 			elif entry.has("tech"):
 				var tech := str(entry["tech"])
 				var tech_icon := Techs.icon(tech)

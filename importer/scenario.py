@@ -4,6 +4,8 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import triggers as trigger_data
+
 FORMAT = 1
 TERRAIN_TAGS = (b"TT", b"TS", b"WC", b"WI", b"WT")
 NO_TEXTURE = 0xFFFF
@@ -32,6 +34,10 @@ class Scenario:
     tile_water: bytes
     protos: list = field(default_factory=list)
     objects: list = field(default_factory=list)
+    triggers: list = field(default_factory=list)
+    objectives: list = field(default_factory=list)
+    player_names: dict = field(default_factory=dict)
+    teams: dict = field(default_factory=dict)
 
     def texture_of(self, tile):
         group = self.tile_group[tile]
@@ -196,12 +202,14 @@ def _objects(data, protos):
                 if rest[:2] != b"UN":
                     raise ScenarioError("object without UN")
                 proto = struct.unpack_from("<i", rest, 6 + _u32(rest, 2))[0]
+                name_length = _u32(rest, 6) if _u32(rest, 2) >= 4 else 0
+                scenario_name = rest[10:10 + name_length].rstrip(b"\x00").decode("latin-1") if 0 < name_length < 128 else ""
                 player = _u32(entity, 8)
                 x, y, z = struct.unpack_from("<3f", entity, 32)
                 fx, fy, fz = struct.unpack_from("<3f", entity, 44)
                 if 0 <= proto < len(protos):
                     found.append({"proto": protos[proto], "player": player, "at": [round(x, 3), round(y, 3), round(z, 3)],
-                                  "facing": [round(fx, 4), round(fz, 4)]})
+                                  "facing": [round(fx, 4), round(fz, 4)], "name": scenario_name})
                 else:
                     found.append({"proto": None, "player": player, "at": [x, y, z], "facing": [fx, fz]})
                 offset += 6 + length
@@ -220,7 +228,14 @@ def read(path, label=None):
         objects = _objects(data, protos)
     except ScenarioError:
         protos, objects = [], []
-    return Scenario(source=label or str(path), title=_title(data), protos=protos, objects=objects, **terrain)
+    try:
+        triggers = trigger_data.read_triggers(data)
+    except trigger_data.TriggerError:
+        triggers = []
+    objectives = trigger_data.read_objectives(data)
+    names, teams = trigger_data.read_players(data)
+    return Scenario(source=label or str(path), title=_title(data), protos=protos, objects=objects, triggers=triggers,
+                    objectives=objectives, player_names=names, teams=teams, **terrain)
 
 
 def texture_art_path(name):

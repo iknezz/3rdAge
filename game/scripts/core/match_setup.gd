@@ -10,11 +10,15 @@ const KIND_HUMAN := "human"
 const KIND_BOT := "bot"
 const KIND_OPEN := "open"
 const KIND_CLOSED := "closed"
-const CIVS := ["British", "French", "Spanish", "Dutch", "Portuguese", "Germans", "Russians", "Ottomans"]
+const CIVS := ["British", "French", "Spanish", "Dutch", "Portuguese", "Germans", "Russians", "Ottomans",
+	"XPIroquois", "XPSioux", "XPAztec", "Japanese", "Chinese", "Indians"]
+const CIV_LABELS := {"XPIroquois": "Iroquois", "XPSioux": "Sioux", "XPAztec": "Aztecs"}
 const COLOR_NAMES := ["Blue", "Red", "Yellow", "Purple", "Green", "Orange", "Teal", "Pink"]
 const COLORS := [Color(0.16, 0.36, 0.95), Color(0.86, 0.12, 0.09), Color(0.95, 0.85, 0.15), Color(0.55, 0.2, 0.75),
 	Color(0.2, 0.7, 0.25), Color(0.95, 0.5, 0.1), Color(0.15, 0.75, 0.75), Color(0.95, 0.45, 0.7)]
 const TEAM_NAMES := ["-", "1", "2", "3", "4"]
+const DIFFICULTIES := ["Easy", "Moderate", "Hard", "Expert"]
+const DEFAULT_DIFFICULTY := 1
 const BOT_NAMES := ["Admiral Jacques", "Duke of Wellesley", "Elisabet Ramsey", "Captain Morgan", "Lady Isabella",
 	"Baron Lindqvist", "General Obreg", "Pasha Selim"]
 
@@ -25,6 +29,7 @@ var cheats := true
 var player_name := "Explorer"
 var slots: Array[Dictionary] = []
 var game_seed := 0
+var _titles: Dictionary = {}
 
 
 func _ready() -> void:
@@ -37,7 +42,7 @@ func reset() -> void:
 		slots.append({"kind": KIND_OPEN if index < 2 else KIND_CLOSED, "name": "", "civ": CIVS[index % CIVS.size()],
 			"color": index, "team": 0, "peer": 0})
 	slots[0] = {"kind": KIND_HUMAN, "name": player_name, "civ": "British", "color": 0, "team": 1, "peer": 1}
-	slots[1] = {"kind": KIND_BOT, "name": BOT_NAMES[1], "civ": "French", "color": 1, "team": 2, "peer": 0}
+	slots[1] = {"kind": KIND_BOT, "name": BOT_NAMES[1], "civ": "French", "color": 1, "team": 2, "peer": 0, "difficulty": DEFAULT_DIFFICULTY}
 	map_id = HANDMADE_MAP
 	fog_of_war = true
 	cheats = true
@@ -88,6 +93,17 @@ func slot_of(player: int) -> Dictionary:
 
 func is_bot(player: int) -> bool:
 	return str(slot_of(player).get("kind", "")) == KIND_BOT
+
+
+static func civ_label(civ: String) -> String:
+	return str(CIV_LABELS.get(civ, civ))
+
+
+static func civ_from_label(text: String) -> String:
+	for civ: String in CIVS:
+		if civ.to_lower() == text.to_lower() or civ_label(civ).to_lower() == text.to_lower():
+			return civ
+	return ""
 
 
 func civ_selector(player: int) -> String:
@@ -167,11 +183,13 @@ func maps() -> Array[Dictionary]:
 		result.append({"id": key, "title": title, "group": str(entry.get("group", "")), "size": size, "players": int(entry.get("players", 0))})
 	for custom in MapData.custom_maps():
 		result.append(custom)
+	_titles.clear()
+	for entry: Dictionary in result:
+		_titles[str(entry["id"])] = str(entry["title"])
 	return result
 
 
 func map_title(id: String) -> String:
-	for entry in maps():
-		if entry["id"] == id:
-			return str(entry["title"])
-	return id
+	if not _titles.has(id):
+		maps()
+	return str(_titles.get(id, id))

@@ -91,6 +91,7 @@ func _general_tab() -> Control:
 	_row(grid, "Day and night", _check("day_night"))
 	_row(grid, "Day length (minutes)", _slider("day_minutes", 4.0, 60.0))
 	_row(grid, "Weather", _check("weather"))
+	_row(grid, "Grass (next match)", _check("grass"))
 	return grid
 
 

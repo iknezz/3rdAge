@@ -1,18 +1,8069 @@
 {
  "entries": [
-  {"name": "Grass", "color": [70, 130, 40], "texture": "terrain/new_england/ground1_ne"},
-  {"name": "Meadow", "color": [120, 170, 60], "texture": "terrain/new_england/ground3_ne"},
-  {"name": "Dirt", "color": [140, 100, 60], "texture": "terrain/new_england/ground2_ne"},
-  {"name": "Forest", "color": [20, 70, 25], "texture": "terrain/new_england/groundforest_ne", "trees": "TreeNewEngland", "density": 0.6},
-  {"name": "Sand", "color": [220, 200, 140], "texture": "terrain/caribbean/ground_shoreline1_crb"},
-  {"name": "Rock", "color": [128, 128, 128], "texture": "terrain/new_england/cliff_top_ne"},
-  {"name": "Snow", "color": [245, 245, 250], "texture": "terrain/great_lakes/ground_snow1_gl"},
-  {"name": "Road", "color": [90, 80, 70], "texture": "terrain/carolinas/cobblestone"},
-  {"name": "Plains", "color": [190, 170, 90], "texture": "terrain/great_plains/ground1_gp"},
-  {"name": "Water", "color": [30, 80, 200], "texture": "terrain/new_england/underwater1_ne", "water": true},
-  {"name": "Gold mine", "color": [255, 210, 0], "texture": "terrain/new_england/ground2_ne", "object": "MineGold"},
-  {"name": "Berry bushes", "color": [220, 30, 60], "texture": "terrain/new_england/ground1_ne", "object": "BerryBush", "cluster": 5},
-  {"name": "Player start", "color": [255, 0, 255], "texture": "terrain/new_england/ground2_ne", "start": true}
+  {
+   "name": "Grass",
+   "color": [
+    70,
+    130,
+    40
+   ],
+   "texture": "terrain/new_england/ground1_ne"
+  },
+  {
+   "name": "Meadow",
+   "color": [
+    120,
+    170,
+    60
+   ],
+   "texture": "terrain/new_england/ground3_ne"
+  },
+  {
+   "name": "Dirt",
+   "color": [
+    140,
+    100,
+    60
+   ],
+   "texture": "terrain/new_england/ground2_ne"
+  },
+  {
+   "name": "Forest",
+   "color": [
+    20,
+    70,
+    25
+   ],
+   "texture": "terrain/new_england/groundforest_ne",
+   "trees": "TreeNewEngland",
+   "density": 0.6
+  },
+  {
+   "name": "Sand",
+   "color": [
+    220,
+    200,
+    140
+   ],
+   "texture": "terrain/caribbean/ground_shoreline1_crb"
+  },
+  {
+   "name": "Rock",
+   "color": [
+    128,
+    128,
+    128
+   ],
+   "texture": "terrain/new_england/cliff_top_ne"
+  },
+  {
+   "name": "Snow",
+   "color": [
+    245,
+    245,
+    250
+   ],
+   "texture": "terrain/great_lakes/ground_snow1_gl"
+  },
+  {
+   "name": "Road",
+   "color": [
+    90,
+    80,
+    70
+   ],
+   "texture": "terrain/carolinas/cobblestone"
+  },
+  {
+   "name": "Plains",
+   "color": [
+    190,
+    170,
+    90
+   ],
+   "texture": "terrain/great_plains/ground1_gp"
+  },
+  {
+   "name": "Water",
+   "color": [
+    30,
+    80,
+    200
+   ],
+   "texture": "terrain/new_england/underwater1_ne",
+   "water": true
+  },
+  {
+   "name": "Gold mine",
+   "color": [
+    255,
+    210,
+    0
+   ],
+   "texture": "terrain/new_england/ground2_ne",
+   "object": "MineGold"
+  },
+  {
+   "name": "Berry bushes",
+   "color": [
+    220,
+    30,
+    60
+   ],
+   "texture": "terrain/new_england/ground1_ne",
+   "object": "BerryBush",
+   "cluster": 5
+  },
+  {
+   "name": "Player start",
+   "color": [
+    255,
+    0,
+    255
+   ],
+   "texture": "terrain/new_england/ground2_ne",
+   "start": true
+  },
+  {
+   "name": "Amazon: cliff_top1_ama",
+   "color": [
+    136,
+    187,
+    227
+   ],
+   "texture": "terrain/Amazon/cliff_top1_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground1_ama",
+   "color": [
+    36,
+    178,
+    87
+   ],
+   "texture": "terrain/Amazon/ground1_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground2_ama",
+   "color": [
+    221,
+    80,
+    155
+   ],
+   "texture": "terrain/Amazon/ground2_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground3_ama",
+   "color": [
+    185,
+    117,
+    237
+   ],
+   "texture": "terrain/Amazon/ground3_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground4_ama",
+   "color": [
+    142,
+    216,
+    29
+   ],
+   "texture": "terrain/Amazon/ground4_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground5_ama",
+   "color": [
+    88,
+    90,
+    107
+   ],
+   "texture": "terrain/Amazon/ground5_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: ground_road_spc_ama",
+   "color": [
+    193,
+    8,
+    201
+   ],
+   "texture": "terrain/Amazon/ground_road_spc_ama",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Amazon: groundforest_ama",
+   "color": [
+    247,
+    58,
+    95
+   ],
+   "texture": "terrain/Amazon/groundforest_ama",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Amazon: river1_am",
+   "color": [
+    36,
+    141,
+    15
+   ],
+   "texture": "terrain/Amazon/river1_am",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Amazon: river2_am",
+   "color": [
+    13,
+    85,
+    44
+   ],
+   "texture": "terrain/Amazon/river2_am",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Amazon: river3_am",
+   "color": [
+    245,
+    213,
+    188
+   ],
+   "texture": "terrain/Amazon/river3_am",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground07_and",
+   "color": [
+    122,
+    250,
+    178
+   ],
+   "texture": "terrain/andes/ground07_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground08_and",
+   "color": [
+    181,
+    64,
+    0
+   ],
+   "texture": "terrain/andes/ground08_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground09_and",
+   "color": [
+    79,
+    0,
+    178
+   ],
+   "texture": "terrain/andes/ground09_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground10_and",
+   "color": [
+    154,
+    245,
+    207
+   ],
+   "texture": "terrain/andes/ground10_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground11_and",
+   "color": [
+    174,
+    219,
+    128
+   ],
+   "texture": "terrain/andes/ground11_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground12_and",
+   "color": [
+    45,
+    152,
+    42
+   ],
+   "texture": "terrain/andes/ground12_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground14_and",
+   "color": [
+    227,
+    116,
+    211
+   ],
+   "texture": "terrain/andes/ground14_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground16_and",
+   "color": [
+    85,
+    192,
+    246
+   ],
+   "texture": "terrain/andes/ground16_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground17_and",
+   "color": [
+    237,
+    239,
+    24
+   ],
+   "texture": "terrain/andes/ground17_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground18_and",
+   "color": [
+    138,
+    185,
+    29
+   ],
+   "texture": "terrain/andes/ground18_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground22_and",
+   "color": [
+    153,
+    138,
+    118
+   ],
+   "texture": "terrain/andes/ground22_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Andes: ground25_and",
+   "color": [
+    201,
+    202,
+    126
+   ],
+   "texture": "terrain/andes/ground25_and",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_coast2_ara",
+   "color": [
+    181,
+    99,
+    100
+   ],
+   "texture": "terrain/araucania/cliff_coast2_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_coast3_ara",
+   "color": [
+    61,
+    193,
+    68
+   ],
+   "texture": "terrain/araucania/cliff_coast3_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_coast_ara",
+   "color": [
+    153,
+    88,
+    197
+   ],
+   "texture": "terrain/araucania/cliff_coast_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_dirt2_ara",
+   "color": [
+    174,
+    249,
+    148
+   ],
+   "texture": "terrain/araucania/cliff_dirt2_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_dirt_ara",
+   "color": [
+    246,
+    169,
+    71
+   ],
+   "texture": "terrain/araucania/cliff_dirt_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: cliff_dirt_snow_ara",
+   "color": [
+    161,
+    230,
+    80
+   ],
+   "texture": "terrain/araucania/cliff_dirt_snow_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground07_ara",
+   "color": [
+    215,
+    115,
+    144
+   ],
+   "texture": "terrain/araucania/ground07_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground08_ara",
+   "color": [
+    248,
+    112,
+    125
+   ],
+   "texture": "terrain/araucania/ground08_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground09_ara",
+   "color": [
+    65,
+    247,
+    91
+   ],
+   "texture": "terrain/araucania/ground09_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground10_ara",
+   "color": [
+    108,
+    209,
+    35
+   ],
+   "texture": "terrain/araucania/ground10_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground11_ara",
+   "color": [
+    79,
+    52,
+    65
+   ],
+   "texture": "terrain/araucania/ground11_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground12_ara",
+   "color": [
+    1,
+    163,
+    23
+   ],
+   "texture": "terrain/araucania/ground12_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_dirt1_ara",
+   "color": [
+    104,
+    117,
+    174
+   ],
+   "texture": "terrain/araucania/ground_dirt1_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_dirt2_ara",
+   "color": [
+    19,
+    11,
+    86
+   ],
+   "texture": "terrain/araucania/ground_dirt2_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_dirt3_ara",
+   "color": [
+    170,
+    225,
+    42
+   ],
+   "texture": "terrain/araucania/ground_dirt3_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_grass1_ara",
+   "color": [
+    38,
+    77,
+    45
+   ],
+   "texture": "terrain/araucania/ground_grass1_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_grass2_ara",
+   "color": [
+    186,
+    183,
+    170
+   ],
+   "texture": "terrain/araucania/ground_grass2_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_grass3_ara",
+   "color": [
+    106,
+    45,
+    200
+   ],
+   "texture": "terrain/araucania/ground_grass3_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_snow1_ara",
+   "color": [
+    204,
+    54,
+    123
+   ],
+   "texture": "terrain/araucania/ground_snow1_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_snow2_ara",
+   "color": [
+    4,
+    46,
+    221
+   ],
+   "texture": "terrain/araucania/ground_snow2_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_snow3_ara",
+   "color": [
+    163,
+    24,
+    101
+   ],
+   "texture": "terrain/araucania/ground_snow3_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_snow4_ara",
+   "color": [
+    119,
+    20,
+    209
+   ],
+   "texture": "terrain/araucania/ground_snow4_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: ground_snow5_ara",
+   "color": [
+    55,
+    187,
+    140
+   ],
+   "texture": "terrain/araucania/ground_snow5_ara",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: groundforestcentral",
+   "color": [
+    135,
+    211,
+    91
+   ],
+   "texture": "terrain/araucania/groundforestcentral",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Araucania: groundshore1_ara",
+   "color": [
+    119,
+    86,
+    80
+   ],
+   "texture": "terrain/araucania/groundshore1_ara",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Araucania: groundshore5_ara",
+   "color": [
+    179,
+    183,
+    66
+   ],
+   "texture": "terrain/araucania/groundshore5_ara",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Araucania: groundshore8_ara",
+   "color": [
+    250,
+    55,
+    244
+   ],
+   "texture": "terrain/araucania/groundshore8_ara",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Bayou: cliff_top1_bay",
+   "color": [
+    191,
+    178,
+    9
+   ],
+   "texture": "terrain/bayou/cliff_top1_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground1_bay",
+   "color": [
+    160,
+    159,
+    152
+   ],
+   "texture": "terrain/bayou/ground1_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground2_bay",
+   "color": [
+    4,
+    22,
+    100
+   ],
+   "texture": "terrain/bayou/ground2_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground3_bay",
+   "color": [
+    27,
+    19,
+    5
+   ],
+   "texture": "terrain/bayou/ground3_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground4_bay",
+   "color": [
+    184,
+    96,
+    130
+   ],
+   "texture": "terrain/bayou/ground4_bay",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Bayou: ground5_bay",
+   "color": [
+    64,
+    91,
+    1
+   ],
+   "texture": "terrain/bayou/ground5_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground6_bay",
+   "color": [
+    56,
+    45,
+    26
+   ],
+   "texture": "terrain/bayou/ground6_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Bayou: ground7_bay",
+   "color": [
+    116,
+    29,
+    121
+   ],
+   "texture": "terrain/bayou/ground7_bay",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Bayou: groundforest_bay",
+   "color": [
+    76,
+    164,
+    62
+   ],
+   "texture": "terrain/bayou/groundforest_bay",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_forest_borneo",
+   "color": [
+    117,
+    49,
+    167
+   ],
+   "texture": "terrain/borneo/ground_forest_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_grass1_borneo",
+   "color": [
+    176,
+    118,
+    39
+   ],
+   "texture": "terrain/borneo/ground_grass1_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_grass2_borneo",
+   "color": [
+    214,
+    231,
+    48
+   ],
+   "texture": "terrain/borneo/ground_grass2_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_grass3_borneo",
+   "color": [
+    69,
+    225,
+    75
+   ],
+   "texture": "terrain/borneo/ground_grass3_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_grass4_borneo",
+   "color": [
+    241,
+    153,
+    54
+   ],
+   "texture": "terrain/borneo/ground_grass4_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_grass5_borneo",
+   "color": [
+    247,
+    133,
+    105
+   ],
+   "texture": "terrain/borneo/ground_grass5_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_sand1_borneo",
+   "color": [
+    207,
+    88,
+    127
+   ],
+   "texture": "terrain/borneo/ground_sand1_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_sand2_borneo",
+   "color": [
+    176,
+    136,
+    177
+   ],
+   "texture": "terrain/borneo/ground_sand2_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: ground_sand3_borneo",
+   "color": [
+    139,
+    52,
+    88
+   ],
+   "texture": "terrain/borneo/ground_sand3_borneo",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Borneo: seafloor1_borneo",
+   "color": [
+    59,
+    43,
+    178
+   ],
+   "texture": "terrain/borneo/seafloor1_borneo",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Borneo: shoreline1_borneo",
+   "color": [
+    41,
+    196,
+    49
+   ],
+   "texture": "terrain/borneo/shoreline1_borneo",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: desert2_cal",
+   "color": [
+    13,
+    79,
+    255
+   ],
+   "texture": "terrain/california/desert2_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: desert3_cal",
+   "color": [
+    106,
+    249,
+    154
+   ],
+   "texture": "terrain/california/desert3_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: desert4_cal",
+   "color": [
+    156,
+    202,
+    61
+   ],
+   "texture": "terrain/california/desert4_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: desert5_cal",
+   "color": [
+    172,
+    199,
+    196
+   ],
+   "texture": "terrain/california/desert5_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: desert6_cal",
+   "color": [
+    85,
+    232,
+    24
+   ],
+   "texture": "terrain/california/desert6_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: fakecalifgrassmix2_cal",
+   "color": [
+    149,
+    58,
+    130
+   ],
+   "texture": "terrain/california/fakecalifgrassmix2_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: fakecalifgrassmix_cal",
+   "color": [
+    185,
+    31,
+    75
+   ],
+   "texture": "terrain/california/fakecalifgrassmix_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground5_cal",
+   "color": [
+    73,
+    214,
+    30
+   ],
+   "texture": "terrain/california/ground5_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground6_cal",
+   "color": [
+    150,
+    129,
+    184
+   ],
+   "texture": "terrain/california/ground6_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground7_cal",
+   "color": [
+    45,
+    253,
+    222
+   ],
+   "texture": "terrain/california/ground7_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground8_cal",
+   "color": [
+    155,
+    146,
+    170
+   ],
+   "texture": "terrain/california/ground8_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground9_cal",
+   "color": [
+    96,
+    223,
+    233
+   ],
+   "texture": "terrain/california/ground9_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: ground_clifftop_cal",
+   "color": [
+    81,
+    79,
+    223
+   ],
+   "texture": "terrain/california/ground_clifftop_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: groundforest2_cal",
+   "color": [
+    242,
+    241,
+    98
+   ],
+   "texture": "terrain/california/groundforest2_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: groundforest_cal",
+   "color": [
+    204,
+    232,
+    18
+   ],
+   "texture": "terrain/california/groundforest_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: groundshore1_cal",
+   "color": [
+    246,
+    112,
+    2
+   ],
+   "texture": "terrain/california/groundshore1_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: groundshore2_cal",
+   "color": [
+    124,
+    183,
+    138
+   ],
+   "texture": "terrain/california/groundshore2_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: groundshore3b_cal",
+   "color": [
+    168,
+    252,
+    111
+   ],
+   "texture": "terrain/california/groundshore3b_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: groundshore3c_cal",
+   "color": [
+    125,
+    106,
+    188
+   ],
+   "texture": "terrain/california/groundshore3c_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: groundshore3d_cal",
+   "color": [
+    22,
+    195,
+    246
+   ],
+   "texture": "terrain/california/groundshore3d_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: groundshore4_cal",
+   "color": [
+    90,
+    66,
+    49
+   ],
+   "texture": "terrain/california/groundshore4_cal",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "California: madrone_forest_cal",
+   "color": [
+    144,
+    11,
+    186
+   ],
+   "texture": "terrain/california/madrone_forest_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "California: madroneforest2_cal",
+   "color": [
+    38,
+    244,
+    194
+   ],
+   "texture": "terrain/california/madroneforest2_cal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: cliff_top1_crb",
+   "color": [
+    206,
+    87,
+    16
+   ],
+   "texture": "terrain/caribbean/cliff_top1_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground1_crb",
+   "color": [
+    70,
+    151,
+    135
+   ],
+   "texture": "terrain/caribbean/ground1_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground2_crb",
+   "color": [
+    116,
+    210,
+    177
+   ],
+   "texture": "terrain/caribbean/ground2_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground3_crb",
+   "color": [
+    255,
+    45,
+    150
+   ],
+   "texture": "terrain/caribbean/ground3_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground4_crb",
+   "color": [
+    232,
+    12,
+    172
+   ],
+   "texture": "terrain/caribbean/ground4_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground5_crb",
+   "color": [
+    249,
+    78,
+    0
+   ],
+   "texture": "terrain/caribbean/ground5_crb",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Caribbean: ground6_crb",
+   "color": [
+    37,
+    208,
+    123
+   ],
+   "texture": "terrain/caribbean/ground6_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground7_crb",
+   "color": [
+    104,
+    166,
+    44
+   ],
+   "texture": "terrain/caribbean/ground7_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: ground_shoreline2_crb",
+   "color": [
+    88,
+    159,
+    186
+   ],
+   "texture": "terrain/caribbean/ground_shoreline2_crb",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Caribbean: ground_shoreline3_crb",
+   "color": [
+    17,
+    42,
+    152
+   ],
+   "texture": "terrain/caribbean/ground_shoreline3_crb",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Caribbean: groundforest_crb",
+   "color": [
+    2,
+    55,
+    24
+   ],
+   "texture": "terrain/caribbean/groundforest_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: seafloor_coral0_crb",
+   "color": [
+    156,
+    218,
+    242
+   ],
+   "texture": "terrain/caribbean/seafloor_coral0_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: seafloor_coral1_crb",
+   "color": [
+    20,
+    199,
+    7
+   ],
+   "texture": "terrain/caribbean/seafloor_coral1_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: seafloor_coral2_crb",
+   "color": [
+    10,
+    134,
+    117
+   ],
+   "texture": "terrain/caribbean/seafloor_coral2_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: seafloor_coral3_crb",
+   "color": [
+    16,
+    18,
+    194
+   ],
+   "texture": "terrain/caribbean/seafloor_coral3_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Caribbean: seafloor_coral4_crb",
+   "color": [
+    80,
+    151,
+    84
+   ],
+   "texture": "terrain/caribbean/seafloor_coral4_crb",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: blackmap",
+   "color": [
+    150,
+    192,
+    255
+   ],
+   "texture": "terrain/Carolinas/blackmap",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: cliff_top1_car",
+   "color": [
+    252,
+    183,
+    252
+   ],
+   "texture": "terrain/carolinas/cliff_top1_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_grass1_car",
+   "color": [
+    21,
+    185,
+    181
+   ],
+   "texture": "terrain/carolinas/ground_grass1_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_grass2_car",
+   "color": [
+    191,
+    45,
+    216
+   ],
+   "texture": "terrain/carolinas/ground_grass2_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_grass3_car",
+   "color": [
+    219,
+    196,
+    225
+   ],
+   "texture": "terrain/carolinas/ground_grass3_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_grass4_car",
+   "color": [
+    199,
+    122,
+    73
+   ],
+   "texture": "terrain/carolinas/ground_grass4_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_marsh1_car",
+   "color": [
+    166,
+    69,
+    76
+   ],
+   "texture": "terrain/carolinas/ground_marsh1_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_marsh2_car",
+   "color": [
+    107,
+    83,
+    36
+   ],
+   "texture": "terrain/carolinas/ground_marsh2_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_marsh3_car",
+   "color": [
+    82,
+    199,
+    3
+   ],
+   "texture": "terrain/carolinas/ground_marsh3_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: ground_shoreline1_car",
+   "color": [
+    64,
+    118,
+    104
+   ],
+   "texture": "terrain/carolinas/ground_shoreline1_car",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Carolinas: ground_shoreline2_car",
+   "color": [
+    175,
+    8,
+    161
+   ],
+   "texture": "terrain/carolinas/ground_shoreline2_car",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Carolinas: ground_shoreline3_car",
+   "color": [
+    109,
+    117,
+    56
+   ],
+   "texture": "terrain/carolinas/ground_shoreline3_car",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Carolinas: groundforest_car",
+   "color": [
+    244,
+    110,
+    43
+   ],
+   "texture": "terrain/carolinas/groundforest_car",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Carolinas: groundforestmarsh_car",
+   "color": [
+    133,
+    52,
+    11
+   ],
+   "texture": "terrain/carolinas/groundforestmarsh_car",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Carolinas: Underwater1",
+   "color": [
+    13,
+    49,
+    4
+   ],
+   "texture": "terrain/Carolinas/Underwater1",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Carolinas: Underwater2",
+   "color": [
+    126,
+    1,
+    130
+   ],
+   "texture": "terrain/Carolinas/Underwater2",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Carolinas: Underwater3",
+   "color": [
+    53,
+    63,
+    226
+   ],
+   "texture": "terrain/Carolinas/Underwater3",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Cave: cave_ground1",
+   "color": [
+    80,
+    241,
+    129
+   ],
+   "texture": "terrain/cave/cave_ground1",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Cave: cave_ground2",
+   "color": [
+    233,
+    189,
+    171
+   ],
+   "texture": "terrain/cave/cave_ground2",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Cave: cave_ground3",
+   "color": [
+    148,
+    86,
+    12
+   ],
+   "texture": "terrain/cave/cave_ground3",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Cave: cave_ground4",
+   "color": [
+    90,
+    139,
+    3
+   ],
+   "texture": "terrain/cave/cave_ground4",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Cave: cave_top",
+   "color": [
+    203,
+    177,
+    222
+   ],
+   "texture": "terrain/cave/cave_top",
+   "source": "install",
+   "terrain_type": "NonPassableLand"
+  },
+  {
+   "name": "Ceylon: clifftop_ceylon",
+   "color": [
+    235,
+    210,
+    33
+   ],
+   "texture": "terrain/ceylon/clifftop_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_grass1_ceylon",
+   "color": [
+    8,
+    58,
+    190
+   ],
+   "texture": "terrain/ceylon/ground_grass1_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_grass2_ceylon",
+   "color": [
+    211,
+    65,
+    217
+   ],
+   "texture": "terrain/ceylon/ground_grass2_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_grass3_ceylon",
+   "color": [
+    161,
+    31,
+    162
+   ],
+   "texture": "terrain/ceylon/ground_grass3_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_grass4_ceylon",
+   "color": [
+    129,
+    141,
+    53
+   ],
+   "texture": "terrain/ceylon/ground_grass4_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_sand1_ceylon",
+   "color": [
+    219,
+    87,
+    67
+   ],
+   "texture": "terrain/ceylon/ground_sand1_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_sand2_ceylon",
+   "color": [
+    195,
+    252,
+    51
+   ],
+   "texture": "terrain/ceylon/ground_sand2_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_sand3_ceylon",
+   "color": [
+    246,
+    39,
+    195
+   ],
+   "texture": "terrain/ceylon/ground_sand3_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_sand4_ceylon",
+   "color": [
+    84,
+    3,
+    214
+   ],
+   "texture": "terrain/ceylon/ground_sand4_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: ground_shoreline1_ceylon",
+   "color": [
+    145,
+    110,
+    226
+   ],
+   "texture": "terrain/ceylon/ground_shoreline1_ceylon",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Ceylon: ground_shoreline2_ceylon",
+   "color": [
+    163,
+    234,
+    188
+   ],
+   "texture": "terrain/ceylon/ground_shoreline2_ceylon",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Ceylon: seafloor0_ceylon",
+   "color": [
+    121,
+    115,
+    216
+   ],
+   "texture": "terrain/ceylon/seafloor0_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: seafloor1_ceylon",
+   "color": [
+    17,
+    65,
+    64
+   ],
+   "texture": "terrain/ceylon/seafloor1_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: seafloor2_ceylon",
+   "color": [
+    51,
+    98,
+    120
+   ],
+   "texture": "terrain/ceylon/seafloor2_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: seafloor3_ceylon",
+   "color": [
+    221,
+    65,
+    62
+   ],
+   "texture": "terrain/ceylon/seafloor3_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: seafloor4_ceylon",
+   "color": [
+    76,
+    215,
+    155
+   ],
+   "texture": "terrain/ceylon/seafloor4_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Ceylon: seafloor5_ceylon",
+   "color": [
+    67,
+    226,
+    201
+   ],
+   "texture": "terrain/ceylon/seafloor5_ceylon",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "City: ground1_cob",
+   "color": [
+    41,
+    191,
+    14
+   ],
+   "texture": "terrain/city/ground1_cob",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Coastal Japan: ground_dirt1_co_japan",
+   "color": [
+    106,
+    146,
+    125
+   ],
+   "texture": "terrain/coastal_japan/ground_dirt1_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_dirt2_co_japan",
+   "color": [
+    31,
+    64,
+    135
+   ],
+   "texture": "terrain/coastal_japan/ground_dirt2_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_dirt3_co_japan",
+   "color": [
+    65,
+    157,
+    100
+   ],
+   "texture": "terrain/coastal_japan/ground_dirt3_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_dirt4_co_japan",
+   "color": [
+    185,
+    137,
+    21
+   ],
+   "texture": "terrain/coastal_japan/ground_dirt4_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_forest_co_japan",
+   "color": [
+    14,
+    156,
+    113
+   ],
+   "texture": "terrain/coastal_japan/ground_forest_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_grass1_co_japan",
+   "color": [
+    203,
+    240,
+    166
+   ],
+   "texture": "terrain/coastal_japan/ground_grass1_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_grass2_co_japan",
+   "color": [
+    216,
+    141,
+    25
+   ],
+   "texture": "terrain/coastal_japan/ground_grass2_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: ground_grass3_co_japan",
+   "color": [
+    88,
+    210,
+    46
+   ],
+   "texture": "terrain/coastal_japan/ground_grass3_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: seafloor_coral1_co_japan",
+   "color": [
+    46,
+    73,
+    19
+   ],
+   "texture": "terrain/coastal_japan/seafloor_coral1_co_japan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Coastal Japan: shoreline1_co_japan",
+   "color": [
+    162,
+    204,
+    99
+   ],
+   "texture": "terrain/coastal_japan/shoreline1_co_japan",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Deccan: ground_dirt2_deccan",
+   "color": [
+    240,
+    135,
+    177
+   ],
+   "texture": "terrain/deccan/ground_dirt2_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_dirt3_deccan",
+   "color": [
+    82,
+    89,
+    192
+   ],
+   "texture": "terrain/deccan/ground_dirt3_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_dirt4_deccan",
+   "color": [
+    197,
+    255,
+    118
+   ],
+   "texture": "terrain/deccan/ground_dirt4_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_dirt5_deccan",
+   "color": [
+    40,
+    221,
+    152
+   ],
+   "texture": "terrain/deccan/ground_dirt5_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_forest_deccan",
+   "color": [
+    21,
+    99,
+    122
+   ],
+   "texture": "terrain/deccan/ground_forest_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_grass1_deccan",
+   "color": [
+    69,
+    115,
+    71
+   ],
+   "texture": "terrain/deccan/ground_grass1_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_grass2_deccan",
+   "color": [
+    212,
+    26,
+    85
+   ],
+   "texture": "terrain/deccan/ground_grass2_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_grass3_deccan",
+   "color": [
+    63,
+    98,
+    238
+   ],
+   "texture": "terrain/deccan/ground_grass3_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: ground_grass4_deccan",
+   "color": [
+    229,
+    138,
+    148
+   ],
+   "texture": "terrain/deccan/ground_grass4_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Deccan: wall_deccan",
+   "color": [
+    68,
+    210,
+    233
+   ],
+   "texture": "terrain/deccan/wall_deccan",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_grass1_gl",
+   "color": [
+    167,
+    124,
+    207
+   ],
+   "texture": "terrain/great_lakes/ground_grass1_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_grass2_gl",
+   "color": [
+    136,
+    8,
+    52
+   ],
+   "texture": "terrain/great_lakes/ground_grass2_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_grass3_gl",
+   "color": [
+    1,
+    218,
+    36
+   ],
+   "texture": "terrain/great_lakes/ground_grass3_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_grass4_gl",
+   "color": [
+    43,
+    16,
+    185
+   ],
+   "texture": "terrain/great_lakes/ground_grass4_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_grass5_gl",
+   "color": [
+    149,
+    160,
+    65
+   ],
+   "texture": "terrain/great_lakes/ground_grass5_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_ice1_gl",
+   "color": [
+    3,
+    113,
+    43
+   ],
+   "texture": "terrain/great_lakes/ground_ice1_gl",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Great Lakes: ground_ice2_gl",
+   "color": [
+    8,
+    244,
+    120
+   ],
+   "texture": "terrain/great_lakes/ground_ice2_gl",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Great Lakes: ground_ice3_gl",
+   "color": [
+    25,
+    125,
+    228
+   ],
+   "texture": "terrain/great_lakes/ground_ice3_gl",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Great Lakes: ground_shoreline1_gl",
+   "color": [
+    196,
+    229,
+    246
+   ],
+   "texture": "terrain/great_lakes/ground_shoreline1_gl",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Great Lakes: ground_shoreline2_gl",
+   "color": [
+    45,
+    248,
+    252
+   ],
+   "texture": "terrain/great_lakes/ground_shoreline2_gl",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Great Lakes: ground_shoreline3_gl",
+   "color": [
+    23,
+    141,
+    85
+   ],
+   "texture": "terrain/great_lakes/ground_shoreline3_gl",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Great Lakes: ground_snow2_gl",
+   "color": [
+    80,
+    64,
+    183
+   ],
+   "texture": "terrain/great_lakes/ground_snow2_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_snow3_gl",
+   "color": [
+    128,
+    20,
+    242
+   ],
+   "texture": "terrain/great_lakes/ground_snow3_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_snow4_gl",
+   "color": [
+    244,
+    192,
+    210
+   ],
+   "texture": "terrain/great_lakes/ground_snow4_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: ground_snow5_gl",
+   "color": [
+    103,
+    219,
+    135
+   ],
+   "texture": "terrain/great_lakes/ground_snow5_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: groundforest_gl",
+   "color": [
+    16,
+    244,
+    31
+   ],
+   "texture": "terrain/great_lakes/groundforest_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Lakes: groundforest_snow_gl",
+   "color": [
+    68,
+    207,
+    97
+   ],
+   "texture": "terrain/great_lakes/groundforest_snow_gl",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: default",
+   "color": [
+    110,
+    0,
+    232
+   ],
+   "texture": "terrain/great_plains/default",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground2_gp",
+   "color": [
+    225,
+    175,
+    138
+   ],
+   "texture": "terrain/great_plains/ground2_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground3_gp",
+   "color": [
+    205,
+    103,
+    109
+   ],
+   "texture": "terrain/great_plains/ground3_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground4_gp",
+   "color": [
+    12,
+    33,
+    254
+   ],
+   "texture": "terrain/great_plains/ground4_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground5_gp",
+   "color": [
+    146,
+    250,
+    158
+   ],
+   "texture": "terrain/great_plains/ground5_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground6_gp",
+   "color": [
+    146,
+    121,
+    155
+   ],
+   "texture": "terrain/great_plains/ground6_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground7_gp",
+   "color": [
+    240,
+    194,
+    59
+   ],
+   "texture": "terrain/great_plains/ground7_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: ground8_gp",
+   "color": [
+    127,
+    248,
+    112
+   ],
+   "texture": "terrain/great_plains/ground8_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: groundforest_gp",
+   "color": [
+    144,
+    154,
+    240
+   ],
+   "texture": "terrain/great_plains/groundforest_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Great Plains: groundSPC_nonpass_gp",
+   "color": [
+    44,
+    154,
+    177
+   ],
+   "texture": "terrain/great_plains/groundSPC_nonpass_gp",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Great Plains: pondbank_gp",
+   "color": [
+    102,
+    32,
+    253
+   ],
+   "texture": "terrain/great_plains/pondbank_gp",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: cliff_himal_edge",
+   "color": [
+    155,
+    2,
+    144
+   ],
+   "texture": "terrain/himalayas/cliff_himal_edge",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: cliff_himal_top",
+   "color": [
+    253,
+    113,
+    180
+   ],
+   "texture": "terrain/himalayas/cliff_himal_top",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt1_himal",
+   "color": [
+    80,
+    244,
+    225
+   ],
+   "texture": "terrain/himalayas/ground_dirt1_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt2_himal",
+   "color": [
+    6,
+    13,
+    65
+   ],
+   "texture": "terrain/himalayas/ground_dirt2_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt3_himal",
+   "color": [
+    207,
+    27,
+    248
+   ],
+   "texture": "terrain/himalayas/ground_dirt3_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt4_himal",
+   "color": [
+    15,
+    179,
+    111
+   ],
+   "texture": "terrain/himalayas/ground_dirt4_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt5_himal",
+   "color": [
+    210,
+    15,
+    137
+   ],
+   "texture": "terrain/himalayas/ground_dirt5_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt6_himal",
+   "color": [
+    38,
+    4,
+    55
+   ],
+   "texture": "terrain/himalayas/ground_dirt6_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt7_himal",
+   "color": [
+    72,
+    169,
+    154
+   ],
+   "texture": "terrain/himalayas/ground_dirt7_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Himalayas: ground_dirt8_himal",
+   "color": [
+    50,
+    37,
+    222
+   ],
+   "texture": "terrain/himalayas/ground_dirt8_himal",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_forest_mongol",
+   "color": [
+    218,
+    225,
+    189
+   ],
+   "texture": "terrain/mongolia/ground_forest_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass1_mongol",
+   "color": [
+    115,
+    103,
+    3
+   ],
+   "texture": "terrain/mongolia/ground_grass1_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass2_mongol",
+   "color": [
+    51,
+    245,
+    148
+   ],
+   "texture": "terrain/mongolia/ground_grass2_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass3_mongol",
+   "color": [
+    26,
+    210,
+    171
+   ],
+   "texture": "terrain/mongolia/ground_grass3_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass4_mongol",
+   "color": [
+    87,
+    61,
+    138
+   ],
+   "texture": "terrain/mongolia/ground_grass4_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass5_mongol",
+   "color": [
+    180,
+    254,
+    92
+   ],
+   "texture": "terrain/mongolia/ground_grass5_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_grass6_mongol",
+   "color": [
+    202,
+    23,
+    37
+   ],
+   "texture": "terrain/mongolia/ground_grass6_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_sand1_mongol",
+   "color": [
+    116,
+    78,
+    163
+   ],
+   "texture": "terrain/mongolia/ground_sand1_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_sand2_mongol",
+   "color": [
+    94,
+    27,
+    216
+   ],
+   "texture": "terrain/mongolia/ground_sand2_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Mongolia: ground_sand3_mongol",
+   "color": [
+    184,
+    53,
+    39
+   ],
+   "texture": "terrain/mongolia/ground_sand3_mongol",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: cliff_edge_ne",
+   "color": [
+    77,
+    2,
+    18
+   ],
+   "texture": "terrain/new_england/cliff_edge_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: cliff_inland_edge_ne",
+   "color": [
+    104,
+    10,
+    99
+   ],
+   "texture": "terrain/new_england/cliff_inland_edge_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: cliff_inland_side_ne",
+   "color": [
+    246,
+    65,
+    35
+   ],
+   "texture": "terrain/new_england/cliff_inland_side_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: cliff_inland_top_ne",
+   "color": [
+    2,
+    91,
+    218
+   ],
+   "texture": "terrain/new_england/cliff_inland_top_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: cliff_side_ne",
+   "color": [
+    15,
+    215,
+    80
+   ],
+   "texture": "terrain/new_england/cliff_side_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: ground2_cliff_ne",
+   "color": [
+    114,
+    238,
+    255
+   ],
+   "texture": "terrain/new_england/ground2_cliff_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: ground4_ne",
+   "color": [
+    204,
+    43,
+    72
+   ],
+   "texture": "terrain/new_england/ground4_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: ground5_ne",
+   "color": [
+    226,
+    13,
+    200
+   ],
+   "texture": "terrain/new_england/ground5_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: river1_ne",
+   "color": [
+    214,
+    248,
+    102
+   ],
+   "texture": "terrain/new_england/river1_ne",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "New England: shoreline1_ne",
+   "color": [
+    184,
+    185,
+    254
+   ],
+   "texture": "terrain/new_england/shoreline1_ne",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "New England: shoreline2_ne",
+   "color": [
+    233,
+    241,
+    218
+   ],
+   "texture": "terrain/new_england/shoreline2_ne",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "New England: shoreline3_ne",
+   "color": [
+    68,
+    183,
+    192
+   ],
+   "texture": "terrain/new_england/shoreline3_ne",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "New England: shoreline4_ne",
+   "color": [
+    229,
+    68,
+    7
+   ],
+   "texture": "terrain/new_england/shoreline4_ne",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "New England: shoreline5_ne",
+   "color": [
+    164,
+    86,
+    157
+   ],
+   "texture": "terrain/new_england/shoreline5_ne",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "New England: Underwater2_ne",
+   "color": [
+    71,
+    55,
+    2
+   ],
+   "texture": "terrain/new_england/Underwater2_ne",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Nwterritory: ground_grass1_nwt",
+   "color": [
+    31,
+    96,
+    63
+   ],
+   "texture": "terrain/nwterritory/ground_grass1_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_grass1a_nwt",
+   "color": [
+    85,
+    164,
+    116
+   ],
+   "texture": "terrain/nwterritory/ground_grass1a_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_grass2_nwt",
+   "color": [
+    167,
+    146,
+    241
+   ],
+   "texture": "terrain/nwterritory/ground_grass2_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_grass3_nwt",
+   "color": [
+    119,
+    216,
+    221
+   ],
+   "texture": "terrain/nwterritory/ground_grass3_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_grass5_nwt",
+   "color": [
+    47,
+    99,
+    178
+   ],
+   "texture": "terrain/nwterritory/ground_grass5_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_riverbed2_nwt",
+   "color": [
+    226,
+    106,
+    19
+   ],
+   "texture": "terrain/nwterritory/ground_riverbed2_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_riverbed_nwt",
+   "color": [
+    201,
+    183,
+    146
+   ],
+   "texture": "terrain/nwterritory/ground_riverbed_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_shoreline3_nwt",
+   "color": [
+    170,
+    6,
+    250
+   ],
+   "texture": "terrain/nwterritory/ground_shoreline3_nwt",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Nwterritory: ground_shoreline4_nwt",
+   "color": [
+    53,
+    61,
+    112
+   ],
+   "texture": "terrain/nwterritory/ground_shoreline4_nwt",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Painteddesert: pd_cliff_diffuse_a",
+   "color": [
+    128,
+    47,
+    55
+   ],
+   "texture": "terrain/Painteddesert/pd_cliff_diffuse_a",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_a",
+   "color": [
+    224,
+    231,
+    157
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_a",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_b",
+   "color": [
+    218,
+    0,
+    220
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_b",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_c",
+   "color": [
+    1,
+    9,
+    35
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_c",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_d",
+   "color": [
+    193,
+    207,
+    94
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_d",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_e",
+   "color": [
+    124,
+    218,
+    110
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_e",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_f",
+   "color": [
+    94,
+    89,
+    18
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_f",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_g",
+   "color": [
+    70,
+    6,
+    54
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_g",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_h",
+   "color": [
+    16,
+    175,
+    254
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_h",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_i",
+   "color": [
+    77,
+    61,
+    90
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_i",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_j",
+   "color": [
+    251,
+    27,
+    131
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_j",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_k",
+   "color": [
+    141,
+    22,
+    109
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_k",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Painteddesert: pd_ground_diffuse_l",
+   "color": [
+    32,
+    172,
+    214
+   ],
+   "texture": "terrain/Painteddesert/pd_ground_diffuse_l",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground1_pam",
+   "color": [
+    48,
+    7,
+    78
+   ],
+   "texture": "terrain/pampas/ground1_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground2_pam",
+   "color": [
+    106,
+    6,
+    165
+   ],
+   "texture": "terrain/pampas/ground2_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground3_pam",
+   "color": [
+    11,
+    111,
+    64
+   ],
+   "texture": "terrain/pampas/ground3_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground4_pam",
+   "color": [
+    147,
+    121,
+    103
+   ],
+   "texture": "terrain/pampas/ground4_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground5_pam",
+   "color": [
+    165,
+    133,
+    95
+   ],
+   "texture": "terrain/pampas/ground5_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: ground6_pam",
+   "color": [
+    173,
+    183,
+    233
+   ],
+   "texture": "terrain/pampas/ground6_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: groundforest_pam",
+   "color": [
+    93,
+    223,
+    181
+   ],
+   "texture": "terrain/pampas/groundforest_pam",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Pampas: river_shoreline1_pam",
+   "color": [
+    179,
+    245,
+    5
+   ],
+   "texture": "terrain/pampas/river_shoreline1_pam",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Pampas: river_shoreline2_pam",
+   "color": [
+    214,
+    58,
+    167
+   ],
+   "texture": "terrain/pampas/river_shoreline2_pam",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Pampas: river_shoreline3_pam",
+   "color": [
+    24,
+    9,
+    125
+   ],
+   "texture": "terrain/pampas/river_shoreline3_pam",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Patagonia: ground_clifftop_pat",
+   "color": [
+    227,
+    117,
+    251
+   ],
+   "texture": "terrain/patagonia/ground_clifftop_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_dirt1_pat",
+   "color": [
+    227,
+    37,
+    38
+   ],
+   "texture": "terrain/patagonia/ground_dirt1_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_dirt2_pat",
+   "color": [
+    31,
+    121,
+    169
+   ],
+   "texture": "terrain/patagonia/ground_dirt2_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_dirt3_pat",
+   "color": [
+    248,
+    181,
+    22
+   ],
+   "texture": "terrain/patagonia/ground_dirt3_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_glacier_pat",
+   "color": [
+    2,
+    25,
+    6
+   ],
+   "texture": "terrain/patagonia/ground_glacier_pat",
+   "source": "install",
+   "terrain_type": "NonPassableLand"
+  },
+  {
+   "name": "Patagonia: ground_grass1_pat",
+   "color": [
+    28,
+    35,
+    26
+   ],
+   "texture": "terrain/patagonia/ground_grass1_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_grass2_pat",
+   "color": [
+    185,
+    215,
+    175
+   ],
+   "texture": "terrain/patagonia/ground_grass2_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_grass3_pat",
+   "color": [
+    200,
+    88,
+    220
+   ],
+   "texture": "terrain/patagonia/ground_grass3_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_shoreline1_pat",
+   "color": [
+    157,
+    245,
+    58
+   ],
+   "texture": "terrain/patagonia/ground_shoreline1_pat",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Patagonia: ground_shoreline2_pat",
+   "color": [
+    66,
+    36,
+    76
+   ],
+   "texture": "terrain/patagonia/ground_shoreline2_pat",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Patagonia: ground_shoreline3_pat",
+   "color": [
+    37,
+    24,
+    146
+   ],
+   "texture": "terrain/patagonia/ground_shoreline3_pat",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Patagonia: ground_snow1_pat",
+   "color": [
+    52,
+    32,
+    97
+   ],
+   "texture": "terrain/patagonia/ground_snow1_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_snow2_pat",
+   "color": [
+    186,
+    86,
+    31
+   ],
+   "texture": "terrain/patagonia/ground_snow2_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: ground_snow3_pat",
+   "color": [
+    118,
+    99,
+    246
+   ],
+   "texture": "terrain/patagonia/ground_snow3_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: groundforest_pat",
+   "color": [
+    162,
+    160,
+    111
+   ],
+   "texture": "terrain/patagonia/groundforest_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Patagonia: groundforest_snow_pat",
+   "color": [
+    63,
+    8,
+    104
+   ],
+   "texture": "terrain/patagonia/groundforest_snow_pat",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Props: east_colony",
+   "color": [
+    244,
+    161,
+    191
+   ],
+   "texture": "terrain/props/east_colony",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Props: east_colony1",
+   "color": [
+    161,
+    146,
+    193
+   ],
+   "texture": "terrain/props/east_colony1",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Props: east_colony2",
+   "color": [
+    35,
+    141,
+    124
+   ],
+   "texture": "terrain/props/east_colony2",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: clifftop_roc",
+   "color": [
+    107,
+    191,
+    11
+   ],
+   "texture": "terrain/rockies/clifftop_roc",
+   "source": "install",
+   "terrain_type": "NonPassableLand"
+  },
+  {
+   "name": "Rockies: ground1_roc",
+   "color": [
+    30,
+    4,
+    224
+   ],
+   "texture": "terrain/rockies/ground1_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: ground2_roc",
+   "color": [
+    35,
+    250,
+    173
+   ],
+   "texture": "terrain/rockies/ground2_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: ground3_roc",
+   "color": [
+    105,
+    172,
+    89
+   ],
+   "texture": "terrain/rockies/ground3_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: ground4_roc",
+   "color": [
+    102,
+    40,
+    9
+   ],
+   "texture": "terrain/rockies/ground4_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: ground5_roc",
+   "color": [
+    17,
+    43,
+    97
+   ],
+   "texture": "terrain/rockies/ground5_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundforest_roc",
+   "color": [
+    8,
+    40,
+    172
+   ],
+   "texture": "terrain/rockies/groundforest_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundforestsnow_roc",
+   "color": [
+    3,
+    242,
+    177
+   ],
+   "texture": "terrain/rockies/groundforestsnow_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow1_roc",
+   "color": [
+    19,
+    109,
+    143
+   ],
+   "texture": "terrain/rockies/groundsnow1_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow2_roc",
+   "color": [
+    167,
+    214,
+    12
+   ],
+   "texture": "terrain/rockies/groundsnow2_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow3_roc",
+   "color": [
+    111,
+    139,
+    25
+   ],
+   "texture": "terrain/rockies/groundsnow3_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow4_roc",
+   "color": [
+    251,
+    173,
+    47
+   ],
+   "texture": "terrain/rockies/groundsnow4_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow5_roc",
+   "color": [
+    15,
+    24,
+    139
+   ],
+   "texture": "terrain/rockies/groundsnow5_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow6_roc",
+   "color": [
+    136,
+    236,
+    70
+   ],
+   "texture": "terrain/rockies/groundsnow6_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow7_roc",
+   "color": [
+    218,
+    7,
+    42
+   ],
+   "texture": "terrain/rockies/groundsnow7_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Rockies: groundsnow8_roc",
+   "color": [
+    176,
+    113,
+    163
+   ],
+   "texture": "terrain/rockies/groundsnow8_roc",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground1_sag",
+   "color": [
+    83,
+    181,
+    98
+   ],
+   "texture": "terrain/Saguenay/ground1_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground2_sag",
+   "color": [
+    79,
+    79,
+    152
+   ],
+   "texture": "terrain/Saguenay/ground2_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground3_sag",
+   "color": [
+    104,
+    157,
+    251
+   ],
+   "texture": "terrain/Saguenay/ground3_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground4_sag",
+   "color": [
+    201,
+    37,
+    183
+   ],
+   "texture": "terrain/Saguenay/ground4_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground5_sag",
+   "color": [
+    233,
+    249,
+    141
+   ],
+   "texture": "terrain/Saguenay/ground5_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: ground6_sag",
+   "color": [
+    216,
+    101,
+    171
+   ],
+   "texture": "terrain/Saguenay/ground6_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: groundforest_sag",
+   "color": [
+    53,
+    109,
+    41
+   ],
+   "texture": "terrain/saguenay/groundforest_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: river1_sag",
+   "color": [
+    180,
+    61,
+    254
+   ],
+   "texture": "terrain/saguenay/river1_sag",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Saguenay: shoreline1_sag",
+   "color": [
+    90,
+    82,
+    244
+   ],
+   "texture": "terrain/saguenay/shoreline1_sag",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Saguenay: shoreline2_sag",
+   "color": [
+    4,
+    253,
+    143
+   ],
+   "texture": "terrain/saguenay/shoreline2_sag",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Saguenay: shoreline3_sag",
+   "color": [
+    109,
+    143,
+    220
+   ],
+   "texture": "terrain/saguenay/shoreline3_sag",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Saguenay: underwater1_sag",
+   "color": [
+    38,
+    164,
+    12
+   ],
+   "texture": "terrain/saguenay/underwater1_sag",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Saguenay: underwater2_sag",
+   "color": [
+    24,
+    158,
+    197
+   ],
+   "texture": "terrain/saguenay/underwater2_sag",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Saguenay: underwater3_sag",
+   "color": [
+    52,
+    65,
+    254
+   ],
+   "texture": "terrain/saguenay/underwater3_sag",
+   "source": "install",
+   "terrain_type": "Underwater",
+   "water": true
+  },
+  {
+   "name": "Sonora: cliff_edge_son",
+   "color": [
+    247,
+    20,
+    7
+   ],
+   "texture": "terrain/sonora/cliff_edge_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground1_son",
+   "color": [
+    46,
+    53,
+    50
+   ],
+   "texture": "terrain/sonora/ground1_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground1clifftop_son",
+   "color": [
+    178,
+    59,
+    153
+   ],
+   "texture": "terrain/sonora/ground1clifftop_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground2_son",
+   "color": [
+    175,
+    58,
+    199
+   ],
+   "texture": "terrain/sonora/ground2_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground3_son",
+   "color": [
+    253,
+    33,
+    96
+   ],
+   "texture": "terrain/sonora/ground3_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground4_son",
+   "color": [
+    243,
+    12,
+    238
+   ],
+   "texture": "terrain/sonora/ground4_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground5_son",
+   "color": [
+    41,
+    229,
+    53
+   ],
+   "texture": "terrain/sonora/ground5_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground6_son",
+   "color": [
+    239,
+    216,
+    226
+   ],
+   "texture": "terrain/sonora/ground6_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: ground7_son",
+   "color": [
+    92,
+    131,
+    248
+   ],
+   "texture": "terrain/sonora/ground7_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Sonora: groundforest_son",
+   "color": [
+    78,
+    8,
+    147
+   ],
+   "texture": "terrain/sonora/groundforest_son",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Spc: scorched01",
+   "color": [
+    246,
+    86,
+    181
+   ],
+   "texture": "terrain/spc/scorched01",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Spc: scorched02",
+   "color": [
+    234,
+    92,
+    211
+   ],
+   "texture": "terrain/spc/scorched02",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Spc: scorched03",
+   "color": [
+    161,
+    88,
+    232
+   ],
+   "texture": "terrain/spc/scorched03",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Spc: scorched04",
+   "color": [
+    200,
+    201,
+    212
+   ],
+   "texture": "terrain/spc/scorched04",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: cliff_edge_tex",
+   "color": [
+    140,
+    152,
+    216
+   ],
+   "texture": "terrain/Texas/cliff_edge_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: cliff_top_grass_tex",
+   "color": [
+    210,
+    171,
+    68
+   ],
+   "texture": "terrain/Texas/cliff_top_grass_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: cliff_top_tex",
+   "color": [
+    14,
+    225,
+    59
+   ],
+   "texture": "terrain/Texas/cliff_top_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground1_tex",
+   "color": [
+    43,
+    130,
+    203
+   ],
+   "texture": "terrain/Texas/ground1_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground2_tex",
+   "color": [
+    145,
+    168,
+    181
+   ],
+   "texture": "terrain/Texas/ground2_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground3_tex",
+   "color": [
+    216,
+    216,
+    248
+   ],
+   "texture": "terrain/Texas/ground3_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground4_tex",
+   "color": [
+    246,
+    210,
+    166
+   ],
+   "texture": "terrain/Texas/ground4_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground5_tex",
+   "color": [
+    17,
+    228,
+    199
+   ],
+   "texture": "terrain/Texas/ground5_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: ground6_tex",
+   "color": [
+    251,
+    132,
+    45
+   ],
+   "texture": "terrain/Texas/ground6_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: groundforest_tex",
+   "color": [
+    63,
+    241,
+    11
+   ],
+   "texture": "terrain/texas/groundforest_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: groundforestdirt_tex",
+   "color": [
+    223,
+    43,
+    228
+   ],
+   "texture": "terrain/texas/groundforestdirt_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: nonpassable_temp",
+   "color": [
+    109,
+    247,
+    214
+   ],
+   "texture": "terrain/texas/nonpassable_temp",
+   "source": "install",
+   "terrain_type": "NonPassableLand"
+  },
+  {
+   "name": "Texas: river1_tex",
+   "color": [
+    50,
+    120,
+    83
+   ],
+   "texture": "terrain/texas/river1_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Texas: river2_tex",
+   "color": [
+    185,
+    85,
+    7
+   ],
+   "texture": "terrain/Texas/river2_tex",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: forest_yellow_riv",
+   "color": [
+    190,
+    163,
+    39
+   ],
+   "texture": "terrain/Yellow_river/forest_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: grass1_yellow_riv",
+   "color": [
+    26,
+    112,
+    43
+   ],
+   "texture": "terrain/Yellow_river/grass1_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: grass2_yellow_riv",
+   "color": [
+    89,
+    52,
+    215
+   ],
+   "texture": "terrain/Yellow_river/grass2_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: grass3_yellow_riv",
+   "color": [
+    134,
+    140,
+    28
+   ],
+   "texture": "terrain/Yellow_river/grass3_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: grass4_yellow_riv",
+   "color": [
+    201,
+    255,
+    224
+   ],
+   "texture": "terrain/Yellow_river/grass4_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: shoreline1_yellow_riv",
+   "color": [
+    109,
+    90,
+    184
+   ],
+   "texture": "terrain/Yellow_river/shoreline1_yellow_riv",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Yellow River: stone1_yellow_riv",
+   "color": [
+    151,
+    48,
+    55
+   ],
+   "texture": "terrain/Yellow_river/stone1_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: stone2_yellow_riv",
+   "color": [
+    181,
+    1,
+    229
+   ],
+   "texture": "terrain/Yellow_river/stone2_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yellow River: stone3_yellow_riv",
+   "color": [
+    11,
+    160,
+    72
+   ],
+   "texture": "terrain/Yellow_river/stone3_yellow_riv",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yucatan: ground_shoreline1_yuc",
+   "color": [
+    0,
+    122,
+    241
+   ],
+   "texture": "terrain/yucatan/ground_shoreline1_yuc",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Yucatan: ground_shoreline2_yuc",
+   "color": [
+    62,
+    15,
+    129
+   ],
+   "texture": "terrain/yucatan/ground_shoreline2_yuc",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Yucatan: ground_shoreline3_yuc",
+   "color": [
+    3,
+    243,
+    83
+   ],
+   "texture": "terrain/yucatan/ground_shoreline3_yuc",
+   "source": "install",
+   "terrain_type": "Shoreline"
+  },
+  {
+   "name": "Yukon: ground10_yuk",
+   "color": [
+    187,
+    158,
+    69
+   ],
+   "texture": "terrain/yukon/ground10_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground11_yuk",
+   "color": [
+    242,
+    126,
+    83
+   ],
+   "texture": "terrain/yukon/ground11_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground1_yuk",
+   "color": [
+    93,
+    137,
+    155
+   ],
+   "texture": "terrain/yukon/ground1_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground2_yuk",
+   "color": [
+    81,
+    249,
+    63
+   ],
+   "texture": "terrain/yukon/ground2_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground3_SPCnonbuild_yuk",
+   "color": [
+    95,
+    127,
+    102
+   ],
+   "texture": "terrain/yukon/ground3_SPCnonbuild_yuk",
+   "source": "install",
+   "terrain_type": "Ice"
+  },
+  {
+   "name": "Yukon: ground3_yuk",
+   "color": [
+    196,
+    208,
+    66
+   ],
+   "texture": "terrain/yukon/ground3_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground3x_yuk",
+   "color": [
+    247,
+    169,
+    233
+   ],
+   "texture": "terrain/yukon/ground3x_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground4_yuk",
+   "color": [
+    82,
+    163,
+    12
+   ],
+   "texture": "terrain/yukon/ground4_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground5_yuk",
+   "color": [
+    209,
+    35,
+    155
+   ],
+   "texture": "terrain/yukon/ground5_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground6_yuk",
+   "color": [
+    29,
+    182,
+    35
+   ],
+   "texture": "terrain/yukon/ground6_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground7_yuk",
+   "color": [
+    206,
+    3,
+    247
+   ],
+   "texture": "terrain/yukon/ground7_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground8_yuk",
+   "color": [
+    119,
+    108,
+    116
+   ],
+   "texture": "terrain/yukon/ground8_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: ground9_yuk",
+   "color": [
+    37,
+    135,
+    56
+   ],
+   "texture": "terrain/yukon/ground9_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: groundforest_yuk",
+   "color": [
+    194,
+    34,
+    0
+   ],
+   "texture": "terrain/yukon/groundforest_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  },
+  {
+   "name": "Yukon: groundforestsnow_yuk",
+   "color": [
+    87,
+    201,
+    112
+   ],
+   "texture": "terrain/yukon/groundforestsnow_yuk",
+   "source": "install",
+   "terrain_type": "PassableLand"
+  }
  ],
- "shore_texture": "terrain/new_england/shoreline1_ne"
+ "shore_texture": "terrain/new_england/shoreline1_ne",
+ "objects": [
+  {
+   "name": "Alligator",
+   "color": [
+    198,
+    23,
+    121
+   ],
+   "object": "Alligator",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Bat",
+   "color": [
+    164,
+    38,
+    36
+   ],
+   "object": "Bat",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Beluga",
+   "color": [
+    162,
+    142,
+    252
+   ],
+   "object": "Beluga",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "BerryBush",
+   "color": [
+    22,
+    183,
+    241
+   ],
+   "object": "BerryBush",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "BighornSheep",
+   "color": [
+    97,
+    146,
+    187
+   ],
+   "object": "BighornSheep",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "BigPropGeyser",
+   "color": [
+    173,
+    31,
+    229
+   ],
+   "object": "BigPropGeyser",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "BigPropNewEngland",
+   "color": [
+    115,
+    0,
+    166
+   ],
+   "object": "BigPropNewEngland",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "BigPropPaintedDesert",
+   "color": [
+    144,
+    156,
+    8
+   ],
+   "object": "BigPropPaintedDesert",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "BigPropTexas",
+   "color": [
+    120,
+    221,
+    137
+   ],
+   "object": "BigPropTexas",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Bison",
+   "color": [
+    53,
+    67,
+    133
+   ],
+   "object": "Bison",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "BlackBear",
+   "color": [
+    196,
+    38,
+    245
+   ],
+   "object": "BlackBear",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "BlackbirdFlock",
+   "color": [
+    133,
+    26,
+    240
+   ],
+   "object": "BlackbirdFlock",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "BuildingRubbleCabinNugget",
+   "color": [
+    32,
+    113,
+    145
+   ],
+   "object": "BuildingRubbleCabinNugget",
+   "category": "scatter",
+   "art": "nuggets"
+  },
+  {
+   "name": "BuzzardFlock",
+   "color": [
+    136,
+    205,
+    240
+   ],
+   "object": "BuzzardFlock",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "CanadaGoose",
+   "color": [
+    94,
+    177,
+    209
+   ],
+   "object": "CanadaGoose",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Capybara",
+   "color": [
+    141,
+    53,
+    94
+   ],
+   "object": "Capybara",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "Caribou",
+   "color": [
+    139,
+    8,
+    197
+   ],
+   "object": "Caribou",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "CityStreets",
+   "color": [
+    85,
+    151,
+    65
+   ],
+   "object": "CityStreets",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "CliffFoliageNE",
+   "color": [
+    202,
+    0,
+    220
+   ],
+   "object": "CliffFoliageNE",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "CoastalRocksSaguenay",
+   "color": [
+    158,
+    56,
+    116
+   ],
+   "object": "CoastalRocksSaguenay",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Condor",
+   "color": [
+    177,
+    43,
+    177
+   ],
+   "object": "Condor",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Cougar",
+   "color": [
+    123,
+    207,
+    41
+   ],
+   "object": "Cougar",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Cow",
+   "color": [
+    73,
+    79,
+    179
+   ],
+   "object": "Cow",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "Coyote",
+   "color": [
+    21,
+    155,
+    168
+   ],
+   "object": "Coyote",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "CrateofCoin",
+   "color": [
+    23,
+    145,
+    219
+   ],
+   "object": "CrateofCoin",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofCoinLarge",
+   "color": [
+    212,
+    124,
+    35
+   ],
+   "object": "CrateofCoinLarge",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofFood",
+   "color": [
+    196,
+    152,
+    16
+   ],
+   "object": "CrateofFood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofFoodLarge",
+   "color": [
+    111,
+    99,
+    39
+   ],
+   "object": "CrateofFoodLarge",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofSquash",
+   "color": [
+    57,
+    250,
+    48
+   ],
+   "object": "CrateofSquash",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofSquashLarge",
+   "color": [
+    251,
+    223,
+    21
+   ],
+   "object": "CrateofSquashLarge",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofTurkey",
+   "color": [
+    136,
+    121,
+    172
+   ],
+   "object": "CrateofTurkey",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofTurkeyLarge",
+   "color": [
+    27,
+    90,
+    19
+   ],
+   "object": "CrateofTurkeyLarge",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofWheatBundle",
+   "color": [
+    9,
+    211,
+    80
+   ],
+   "object": "CrateofWheatBundle",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofWheatBundleLarge",
+   "color": [
+    80,
+    252,
+    215
+   ],
+   "object": "CrateofWheatBundleLarge",
+   "category": "scatter",
+   "art": "patch"
+  },
+  {
+   "name": "CrateofWood",
+   "color": [
+    71,
+    215,
+    42
+   ],
+   "object": "CrateofWood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofWoodLarge",
+   "color": [
+    16,
+    147,
+    71
+   ],
+   "object": "CrateofWoodLarge",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "CrateofXP",
+   "color": [
+    52,
+    95,
+    116
+   ],
+   "object": "CrateofXP",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "Deer",
+   "color": [
+    158,
+    196,
+    209
+   ],
+   "object": "Deer",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "DuckFlock",
+   "color": [
+    16,
+    141,
+    41
+   ],
+   "object": "DuckFlock",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "DuneGrass",
+   "color": [
+    170,
+    136,
+    222
+   ],
+   "object": "DuneGrass",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Eagle",
+   "color": [
+    123,
+    25,
+    59
+   ],
+   "object": "Eagle",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Elk",
+   "color": [
+    71,
+    17,
+    177
+   ],
+   "object": "Elk",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FenceRock",
+   "color": [
+    85,
+    100,
+    249
+   ],
+   "object": "FenceRock",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "FirewoodPile",
+   "color": [
+    34,
+    201,
+    126
+   ],
+   "object": "FirewoodPile",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "FishBass",
+   "color": [
+    184,
+    59,
+    95
+   ],
+   "object": "FishBass",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishCod",
+   "color": [
+    200,
+    142,
+    185
+   ],
+   "object": "FishCod",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishMahi",
+   "color": [
+    209,
+    234,
+    37
+   ],
+   "object": "FishMahi",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishMoonBass",
+   "color": [
+    148,
+    44,
+    239
+   ],
+   "object": "FishMoonBass",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishSalmon",
+   "color": [
+    22,
+    16,
+    237
+   ],
+   "object": "FishSalmon",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishSardine",
+   "color": [
+    30,
+    249,
+    138
+   ],
+   "object": "FishSardine",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "FishTarpon",
+   "color": [
+    160,
+    19,
+    254
+   ],
+   "object": "FishTarpon",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "GatherFlagEconomy",
+   "color": [
+    111,
+    63,
+    16
+   ],
+   "object": "GatherFlagEconomy",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "GatherFlagMilitary",
+   "color": [
+    88,
+    101,
+    81
+   ],
+   "object": "GatherFlagMilitary",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "GatherFlagNaval",
+   "color": [
+    8,
+    185,
+    219
+   ],
+   "object": "GatherFlagNaval",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "GiftCoin",
+   "color": [
+    107,
+    223,
+    8
+   ],
+   "object": "GiftCoin",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "GiftFood",
+   "color": [
+    99,
+    12,
+    192
+   ],
+   "object": "GiftFood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "GiftWood",
+   "color": [
+    116,
+    45,
+    3
+   ],
+   "object": "GiftWood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "GooseFlock",
+   "color": [
+    68,
+    191,
+    5
+   ],
+   "object": "GooseFlock",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Graves",
+   "color": [
+    134,
+    209,
+    124
+   ],
+   "object": "Graves",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "GrizzlyBear",
+   "color": [
+    45,
+    215,
+    42
+   ],
+   "object": "GrizzlyBear",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "GroundDecalGP",
+   "color": [
+    135,
+    28,
+    93
+   ],
+   "object": "GroundDecalGP",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "GroundPropsAm",
+   "color": [
+    196,
+    245,
+    23
+   ],
+   "object": "GroundPropsAm",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "GroundPropsSag",
+   "color": [
+    113,
+    73,
+    215
+   ],
+   "object": "GroundPropsSag",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "GroundPropsYuk",
+   "color": [
+    87,
+    2,
+    149
+   ],
+   "object": "GroundPropsYuk",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Guanaco",
+   "color": [
+    139,
+    252,
+    158
+   ],
+   "object": "Guanaco",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "Hawk",
+   "color": [
+    134,
+    94,
+    28
+   ],
+   "object": "Hawk",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Horse",
+   "color": [
+    203,
+    67,
+    125
+   ],
+   "object": "Horse",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "HumpbackWhale",
+   "color": [
+    152,
+    44,
+    199
+   ],
+   "object": "HumpbackWhale",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "IGCDynamiteKeg",
+   "color": [
+    123,
+    119,
+    53
+   ],
+   "object": "IGCDynamiteKeg",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "IGCFlotsam",
+   "color": [
+    89,
+    246,
+    132
+   ],
+   "object": "IGCFlotsam",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "IGCGunpowderTrail",
+   "color": [
+    81,
+    249,
+    42
+   ],
+   "object": "IGCGunpowderTrail",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "IGCShipwreck",
+   "color": [
+    7,
+    130,
+    154
+   ],
+   "object": "IGCShipwreck",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "IGCTumblingKeg",
+   "color": [
+    29,
+    170,
+    76
+   ],
+   "object": "IGCTumblingKeg",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "Jaguar",
+   "color": [
+    1,
+    124,
+    118
+   ],
+   "object": "Jaguar",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "LakePlantsNe",
+   "color": [
+    133,
+    231,
+    116
+   ],
+   "object": "LakePlantsNe",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "LakeRocksNe",
+   "color": [
+    178,
+    106,
+    91
+   ],
+   "object": "LakeRocksNe",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "LakeWaterPlantsNe",
+   "color": [
+    81,
+    132,
+    83
+   ],
+   "object": "LakeWaterPlantsNe",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Llama",
+   "color": [
+    244,
+    174,
+    75
+   ],
+   "object": "Llama",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "Macaw",
+   "color": [
+    52,
+    143,
+    19
+   ],
+   "object": "Macaw",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "MarshPlantsBay",
+   "color": [
+    112,
+    126,
+    228
+   ],
+   "object": "MarshPlantsBay",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Mine",
+   "color": [
+    57,
+    230,
+    179
+   ],
+   "object": "Mine",
+   "category": "single",
+   "art": "buildings"
+  },
+  {
+   "name": "MineCopper",
+   "color": [
+    95,
+    118,
+    18
+   ],
+   "object": "MineCopper",
+   "category": "single",
+   "art": "buildings"
+  },
+  {
+   "name": "MineGold",
+   "color": [
+    139,
+    94,
+    102
+   ],
+   "object": "MineGold",
+   "category": "single",
+   "art": "buildings"
+  },
+  {
+   "name": "MineTin",
+   "color": [
+    59,
+    177,
+    170
+   ],
+   "object": "MineTin",
+   "category": "single",
+   "art": "buildings"
+  },
+  {
+   "name": "MinkeWhale",
+   "color": [
+    210,
+    99,
+    208
+   ],
+   "object": "MinkeWhale",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Moose",
+   "color": [
+    217,
+    163,
+    45
+   ],
+   "object": "Moose",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "MuskOx",
+   "color": [
+    232,
+    75,
+    197
+   ],
+   "object": "MuskOx",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "OpenbrushAmazon",
+   "color": [
+    119,
+    71,
+    246
+   ],
+   "object": "OpenbrushAmazon",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Parrot",
+   "color": [
+    136,
+    23,
+    11
+   ],
+   "object": "Parrot",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PlantsBay",
+   "color": [
+    253,
+    54,
+    220
+   ],
+   "object": "PlantsBay",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "PolarBear",
+   "color": [
+    111,
+    224,
+    158
+   ],
+   "object": "PolarBear",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Pronghorn",
+   "color": [
+    157,
+    251,
+    121
+   ],
+   "object": "Pronghorn",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "PropDeadTree",
+   "color": [
+    128,
+    23,
+    138
+   ],
+   "object": "PropDeadTree",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "PropEaglesRocks",
+   "color": [
+    7,
+    67,
+    120
+   ],
+   "object": "PropEaglesRocks",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PropFish",
+   "color": [
+    54,
+    233,
+    136
+   ],
+   "object": "PropFish",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PropGrassShort",
+   "color": [
+    167,
+    0,
+    74
+   ],
+   "object": "PropGrassShort",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "PropKingfisher",
+   "color": [
+    134,
+    254,
+    99
+   ],
+   "object": "PropKingfisher",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PropsCave",
+   "color": [
+    67,
+    87,
+    99
+   ],
+   "object": "PropsCave",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "PropsColony",
+   "color": [
+    141,
+    212,
+    75
+   ],
+   "object": "PropsColony",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "PropsNative",
+   "color": [
+    19,
+    34,
+    218
+   ],
+   "object": "PropsNative",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "PropsPoles",
+   "color": [
+    116,
+    24,
+    21
+   ],
+   "object": "PropsPoles",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "PropsPottedPlants",
+   "color": [
+    243,
+    91,
+    126
+   ],
+   "object": "PropsPottedPlants",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "PropSwan",
+   "color": [
+    132,
+    241,
+    3
+   ],
+   "object": "PropSwan",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PropTurtles",
+   "color": [
+    191,
+    167,
+    154
+   ],
+   "object": "PropTurtles",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "PropVulturePerching",
+   "color": [
+    232,
+    172,
+    133
+   ],
+   "object": "PropVulturePerching",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Reindeer",
+   "color": [
+    38,
+    25,
+    250
+   ],
+   "object": "Reindeer",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "Rhea",
+   "color": [
+    157,
+    195,
+    55
+   ],
+   "object": "Rhea",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "RiverObjectsOri",
+   "color": [
+    170,
+    140,
+    190
+   ],
+   "object": "RiverObjectsOri",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverObjectsPam",
+   "color": [
+    178,
+    237,
+    49
+   ],
+   "object": "RiverObjectsPam",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverPlantsAm",
+   "color": [
+    196,
+    47,
+    69
+   ],
+   "object": "RiverPlantsAm",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverPropsAm",
+   "color": [
+    207,
+    199,
+    206
+   ],
+   "object": "RiverPropsAm",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverPropsNWTerritory",
+   "color": [
+    106,
+    155,
+    54
+   ],
+   "object": "RiverPropsNWTerritory",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverPropsYuk",
+   "color": [
+    119,
+    145,
+    198
+   ],
+   "object": "RiverPropsYuk",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverRocksLarge",
+   "color": [
+    75,
+    116,
+    181
+   ],
+   "object": "RiverRocksLarge",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverRocksSmall",
+   "color": [
+    229,
+    28,
+    141
+   ],
+   "object": "RiverRocksSmall",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverShallowsOri",
+   "color": [
+    40,
+    1,
+    162
+   ],
+   "object": "RiverShallowsOri",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RiverShallowsPam",
+   "color": [
+    85,
+    67,
+    46
+   ],
+   "object": "RiverShallowsPam",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RockBridgeDead",
+   "color": [
+    254,
+    77,
+    98
+   ],
+   "object": "RockBridgeDead",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RockBridgeMiddle",
+   "color": [
+    100,
+    35,
+    206
+   ],
+   "object": "RockBridgeMiddle",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Rubble",
+   "color": [
+    68,
+    220,
+    92
+   ],
+   "object": "Rubble",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "RuinWallLarge",
+   "color": [
+    13,
+    48,
+    83
+   ],
+   "object": "RuinWallLarge",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RuinWallMedium",
+   "color": [
+    236,
+    223,
+    173
+   ],
+   "object": "RuinWallMedium",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "RuinWallSmall",
+   "color": [
+    100,
+    84,
+    25
+   ],
+   "object": "RuinWallSmall",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Seagull",
+   "color": [
+    241,
+    58,
+    31
+   ],
+   "object": "Seagull",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Seal",
+   "color": [
+    224,
+    69,
+    252
+   ],
+   "object": "Seal",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ShallowRocksLarge",
+   "color": [
+    11,
+    203,
+    110
+   ],
+   "object": "ShallowRocksLarge",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShallowRocksSmall",
+   "color": [
+    230,
+    233,
+    97
+   ],
+   "object": "ShallowRocksSmall",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Sheep",
+   "color": [
+    241,
+    34,
+    34
+   ],
+   "object": "Sheep",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ShorelineFoam",
+   "color": [
+    187,
+    25,
+    10
+   ],
+   "object": "ShorelineFoam",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShorelinePlantCAR",
+   "color": [
+    113,
+    182,
+    233
+   ],
+   "object": "ShorelinePlantCAR",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShorelineRockBigCJ",
+   "color": [
+    115,
+    127,
+    128
+   ],
+   "object": "ShorelineRockBigCJ",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShorelineRockBigNE",
+   "color": [
+    55,
+    160,
+    227
+   ],
+   "object": "ShorelineRockBigNE",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShorelineRockSmallCJ",
+   "color": [
+    149,
+    232,
+    18
+   ],
+   "object": "ShorelineRockSmallCJ",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "ShorelineRockSmallNE",
+   "color": [
+    99,
+    209,
+    45
+   ],
+   "object": "ShorelineRockSmallNE",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Skulls",
+   "color": [
+    121,
+    67,
+    163
+   ],
+   "object": "Skulls",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SMBuffaloCookpot",
+   "color": [
+    228,
+    114,
+    190
+   ],
+   "object": "SMBuffaloCookpot",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMBuffaloFence",
+   "color": [
+    142,
+    169,
+    66
+   ],
+   "object": "SMBuffaloFence",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMBuffaloMixerPoker",
+   "color": [
+    189,
+    181,
+    249
+   ],
+   "object": "SMBuffaloMixerPoker",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMBuffaloPickerSitting",
+   "color": [
+    219,
+    222,
+    200
+   ],
+   "object": "SMBuffaloPickerSitting",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMBuffaloStoryTelling",
+   "color": [
+    81,
+    21,
+    114
+   ],
+   "object": "SMBuffaloStoryTelling",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMIncanCookpot",
+   "color": [
+    30,
+    224,
+    231
+   ],
+   "object": "SMIncanCookpot",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMIncanFence",
+   "color": [
+    64,
+    181,
+    106
+   ],
+   "object": "SMIncanFence",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMIncanMixerPoker",
+   "color": [
+    248,
+    94,
+    8
+   ],
+   "object": "SMIncanMixerPoker",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMIncanPickerSitting",
+   "color": [
+    237,
+    199,
+    36
+   ],
+   "object": "SMIncanPickerSitting",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMIncanStoryTelling",
+   "color": [
+    185,
+    187,
+    217
+   ],
+   "object": "SMIncanStoryTelling",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMNWCookpot",
+   "color": [
+    111,
+    252,
+    229
+   ],
+   "object": "SMNWCookpot",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMNWFence",
+   "color": [
+    77,
+    140,
+    233
+   ],
+   "object": "SMNWFence",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMNWMixerPoker",
+   "color": [
+    206,
+    3,
+    24
+   ],
+   "object": "SMNWMixerPoker",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMNWPickerSitting",
+   "color": [
+    104,
+    20,
+    94
+   ],
+   "object": "SMNWPickerSitting",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMNWStoryTelling",
+   "color": [
+    55,
+    152,
+    77
+   ],
+   "object": "SMNWStoryTelling",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMTupiCookpot",
+   "color": [
+    98,
+    222,
+    115
+   ],
+   "object": "SMTupiCookpot",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMTupiFence",
+   "color": [
+    216,
+    128,
+    125
+   ],
+   "object": "SMTupiFence",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMTupiMixerPoker",
+   "color": [
+    197,
+    1,
+    163
+   ],
+   "object": "SMTupiMixerPoker",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMTupiPickerSitting",
+   "color": [
+    39,
+    85,
+    190
+   ],
+   "object": "SMTupiPickerSitting",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SMTupiStoryTelling",
+   "color": [
+    122,
+    107,
+    112
+   ],
+   "object": "SMTupiStoryTelling",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SnowyOwl",
+   "color": [
+    153,
+    36,
+    125
+   ],
+   "object": "SnowyOwl",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "SPCAztecProps",
+   "color": [
+    61,
+    102,
+    80
+   ],
+   "object": "SPCAztecProps",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCFalcon",
+   "color": [
+    19,
+    62,
+    245
+   ],
+   "object": "SPCFalcon",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "SPCFlag",
+   "color": [
+    210,
+    231,
+    120
+   ],
+   "object": "SPCFlag",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCFlagKevin",
+   "color": [
+    85,
+    254,
+    77
+   ],
+   "object": "SPCFlagKevin",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCMine",
+   "color": [
+    72,
+    27,
+    11
+   ],
+   "object": "SPCMine",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "SPCMineProps",
+   "color": [
+    22,
+    162,
+    99
+   ],
+   "object": "SPCMineProps",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "SPCMudTrail",
+   "color": [
+    222,
+    246,
+    155
+   ],
+   "object": "SPCMudTrail",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "SPCRails",
+   "color": [
+    79,
+    175,
+    145
+   ],
+   "object": "SPCRails",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCRailwayProps",
+   "color": [
+    21,
+    117,
+    191
+   ],
+   "object": "SPCRailwayProps",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCSpanishShipRuins",
+   "color": [
+    224,
+    4,
+    83
+   ],
+   "object": "SPCSpanishShipRuins",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCTrainParts",
+   "color": [
+    220,
+    147,
+    243
+   ],
+   "object": "SPCTrainParts",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCTutorialFlag",
+   "color": [
+    229,
+    161,
+    108
+   ],
+   "object": "SPCTutorialFlag",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCXPSplitRailFence",
+   "color": [
+    174,
+    197,
+    157
+   ],
+   "object": "SPCXPSplitRailFence",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "SPCXPSplitRailStraight",
+   "color": [
+    133,
+    251,
+    56
+   ],
+   "object": "SPCXPSplitRailStraight",
+   "category": "scatter",
+   "art": "objects"
+  },
+  {
+   "name": "Tapir",
+   "color": [
+    100,
+    141,
+    120
+   ],
+   "object": "Tapir",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "TreeAmazon",
+   "color": [
+    144,
+    213,
+    216
+   ],
+   "object": "TreeAmazon",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeAndes",
+   "color": [
+    239,
+    135,
+    178
+   ],
+   "object": "TreeAndes",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeAraucania",
+   "color": [
+    162,
+    230,
+    174
+   ],
+   "object": "TreeAraucania",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeBayou",
+   "color": [
+    7,
+    172,
+    253
+   ],
+   "object": "TreeBayou",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeBayouMarsh",
+   "color": [
+    72,
+    105,
+    49
+   ],
+   "object": "TreeBayouMarsh",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeCaribbean",
+   "color": [
+    227,
+    31,
+    192
+   ],
+   "object": "TreeCaribbean",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeCarolinaGrass",
+   "color": [
+    123,
+    6,
+    80
+   ],
+   "object": "TreeCarolinaGrass",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeCarolinaMarsh",
+   "color": [
+    192,
+    168,
+    181
+   ],
+   "object": "TreeCarolinaMarsh",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeChristmas",
+   "color": [
+    55,
+    165,
+    198
+   ],
+   "object": "TreeChristmas",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeGreatLakes",
+   "color": [
+    253,
+    251,
+    39
+   ],
+   "object": "TreeGreatLakes",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeGreatLakesSnow",
+   "color": [
+    242,
+    97,
+    155
+   ],
+   "object": "TreeGreatLakesSnow",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeGreatPlains",
+   "color": [
+    240,
+    22,
+    89
+   ],
+   "object": "TreeGreatPlains",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeGreatPlainsGrass",
+   "color": [
+    56,
+    112,
+    205
+   ],
+   "object": "TreeGreatPlainsGrass",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeGreatPlainsGrassGreen",
+   "color": [
+    154,
+    97,
+    202
+   ],
+   "object": "TreeGreatPlainsGrassGreen",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeJuniper",
+   "color": [
+    2,
+    67,
+    75
+   ],
+   "object": "TreeJuniper",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeKapok",
+   "color": [
+    218,
+    40,
+    156
+   ],
+   "object": "TreeKapok",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeMadrone",
+   "color": [
+    91,
+    110,
+    163
+   ],
+   "object": "TreeMadrone",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeNewEngland",
+   "color": [
+    80,
+    99,
+    9
+   ],
+   "object": "TreeNewEngland",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeNewEnglandSnow",
+   "color": [
+    254,
+    158,
+    193
+   ],
+   "object": "TreeNewEnglandSnow",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeNorthwestTerritory",
+   "color": [
+    226,
+    141,
+    72
+   ],
+   "object": "TreeNorthwestTerritory",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePaintedDesert",
+   "color": [
+    34,
+    152,
+    138
+   ],
+   "object": "TreePaintedDesert",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePampas",
+   "color": [
+    107,
+    171,
+    6
+   ],
+   "object": "TreePampas",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePatagoniaDirt",
+   "color": [
+    244,
+    191,
+    101
+   ],
+   "object": "TreePatagoniaDirt",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePatagoniaSnow",
+   "color": [
+    122,
+    160,
+    96
+   ],
+   "object": "TreePatagoniaSnow",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePinonPine",
+   "color": [
+    157,
+    51,
+    154
+   ],
+   "object": "TreePinonPine",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePolyepis",
+   "color": [
+    155,
+    176,
+    96
+   ],
+   "object": "TreePolyepis",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePonderosaPine",
+   "color": [
+    109,
+    194,
+    162
+   ],
+   "object": "TreePonderosaPine",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreePuya",
+   "color": [
+    130,
+    65,
+    32
+   ],
+   "object": "TreePuya",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeRedwood",
+   "color": [
+    38,
+    167,
+    245
+   ],
+   "object": "TreeRedwood",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeRockies",
+   "color": [
+    139,
+    62,
+    188
+   ],
+   "object": "TreeRockies",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeRockiesSnow",
+   "color": [
+    234,
+    130,
+    50
+   ],
+   "object": "TreeRockiesSnow",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeSaguenay",
+   "color": [
+    106,
+    233,
+    243
+   ],
+   "object": "TreeSaguenay",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeSonora",
+   "color": [
+    83,
+    139,
+    138
+   ],
+   "object": "TreeSonora",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeTexas",
+   "color": [
+    102,
+    106,
+    99
+   ],
+   "object": "TreeTexas",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeTexasDirt",
+   "color": [
+    106,
+    136,
+    78
+   ],
+   "object": "TreeTexasDirt",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeYucatan",
+   "color": [
+    68,
+    224,
+    213
+   ],
+   "object": "TreeYucatan",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeYukon",
+   "color": [
+    146,
+    190,
+    32
+   ],
+   "object": "TreeYukon",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "TreeYukonSnow",
+   "color": [
+    47,
+    66,
+    97
+   ],
+   "object": "TreeYukonSnow",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "Turkey",
+   "color": [
+    140,
+    207,
+    7
+   ],
+   "object": "Turkey",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "UnderbrushAmazon",
+   "color": [
+    255,
+    15,
+    231
+   ],
+   "object": "UnderbrushAmazon",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushAraucania",
+   "color": [
+    74,
+    209,
+    143
+   ],
+   "object": "UnderbrushAraucania",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushBorneo",
+   "color": [
+    108,
+    101,
+    1
+   ],
+   "object": "UnderbrushBorneo",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCalifornia",
+   "color": [
+    182,
+    0,
+    201
+   ],
+   "object": "UnderbrushCalifornia",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCarolinas",
+   "color": [
+    8,
+    77,
+    180
+   ],
+   "object": "UnderbrushCarolinas",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCarolinasForest",
+   "color": [
+    163,
+    205,
+    253
+   ],
+   "object": "UnderbrushCarolinasForest",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCarolinasMarsh",
+   "color": [
+    249,
+    156,
+    158
+   ],
+   "object": "UnderbrushCarolinasMarsh",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCeylon",
+   "color": [
+    188,
+    225,
+    205
+   ],
+   "object": "UnderbrushCeylon",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCoast",
+   "color": [
+    177,
+    222,
+    125
+   ],
+   "object": "UnderbrushCoast",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushCoastalJapan",
+   "color": [
+    78,
+    118,
+    131
+   ],
+   "object": "UnderbrushCoastalJapan",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushDeccan",
+   "color": [
+    99,
+    22,
+    149
+   ],
+   "object": "UnderbrushDeccan",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushDesert",
+   "color": [
+    192,
+    223,
+    61
+   ],
+   "object": "UnderbrushDesert",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushForest",
+   "color": [
+    34,
+    107,
+    34
+   ],
+   "object": "UnderbrushForest",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushGreatPlains",
+   "color": [
+    248,
+    182,
+    248
+   ],
+   "object": "UnderbrushGreatPlains",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushHimalayas",
+   "color": [
+    167,
+    88,
+    31
+   ],
+   "object": "UnderbrushHimalayas",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushJungle",
+   "color": [
+    75,
+    226,
+    235
+   ],
+   "object": "UnderbrushJungle",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushLake",
+   "color": [
+    23,
+    158,
+    7
+   ],
+   "object": "UnderbrushLake",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushMongolia",
+   "color": [
+    129,
+    117,
+    198
+   ],
+   "object": "UnderbrushMongolia",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushNewEngland",
+   "color": [
+    215,
+    53,
+    80
+   ],
+   "object": "UnderbrushNewEngland",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushPampas",
+   "color": [
+    198,
+    122,
+    166
+   ],
+   "object": "UnderbrushPampas",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushPatagoniaDirt",
+   "color": [
+    129,
+    123,
+    5
+   ],
+   "object": "UnderbrushPatagoniaDirt",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushPatagoniaSnow",
+   "color": [
+    44,
+    133,
+    41
+   ],
+   "object": "UnderbrushPatagoniaSnow",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushRockies",
+   "color": [
+    181,
+    175,
+    64
+   ],
+   "object": "UnderbrushRockies",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushRockiesSnow",
+   "color": [
+    205,
+    55,
+    209
+   ],
+   "object": "UnderbrushRockiesSnow",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushSaguenay",
+   "color": [
+    95,
+    29,
+    53
+   ],
+   "object": "UnderbrushSaguenay",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushSnow",
+   "color": [
+    142,
+    104,
+    63
+   ],
+   "object": "UnderbrushSnow",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushTexas",
+   "color": [
+    255,
+    237,
+    100
+   ],
+   "object": "UnderbrushTexas",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushTexasGrass",
+   "color": [
+    2,
+    109,
+    140
+   ],
+   "object": "UnderbrushTexasGrass",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushYellowRiver",
+   "color": [
+    119,
+    178,
+    184
+   ],
+   "object": "UnderbrushYellowRiver",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushYucatan",
+   "color": [
+    221,
+    46,
+    17
+   ],
+   "object": "UnderbrushYucatan",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "UnderbrushYukon",
+   "color": [
+    189,
+    239,
+    247
+   ],
+   "object": "UnderbrushYukon",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Vulture",
+   "color": [
+    125,
+    231,
+    213
+   ],
+   "object": "Vulture",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "Waves",
+   "color": [
+    23,
+    94,
+    248
+   ],
+   "object": "Waves",
+   "category": "scatter",
+   "art": "terrain"
+  },
+  {
+   "name": "Wolf",
+   "color": [
+    65,
+    140,
+    161
+   ],
+   "object": "Wolf",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypBarHeadedGoose",
+   "color": [
+    111,
+    165,
+    162
+   ],
+   "object": "ypBarHeadedGoose",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypBarHeadedGooseFlock",
+   "color": [
+    170,
+    54,
+    252
+   ],
+   "object": "ypBarHeadedGooseFlock",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypBlackPanther",
+   "color": [
+    180,
+    5,
+    93
+   ],
+   "object": "ypBlackPanther",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypBuildingRubbleShrineNugget",
+   "color": [
+    58,
+    47,
+    229
+   ],
+   "object": "ypBuildingRubbleShrineNugget",
+   "category": "scatter",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypBuildingRubbleShrineNuggetChinese",
+   "color": [
+    221,
+    78,
+    68
+   ],
+   "object": "ypBuildingRubbleShrineNuggetChinese",
+   "category": "scatter",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypBuildingRubbleShrineNuggetJapanese",
+   "color": [
+    31,
+    46,
+    142
+   ],
+   "object": "ypBuildingRubbleShrineNuggetJapanese",
+   "category": "scatter",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypBuildingRubbleTowerNugget",
+   "color": [
+    233,
+    242,
+    4
+   ],
+   "object": "ypBuildingRubbleTowerNugget",
+   "category": "scatter",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypCrateofCoin",
+   "color": [
+    169,
+    247,
+    15
+   ],
+   "object": "ypCrateofCoin",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypCrateofCoin1",
+   "color": [
+    1,
+    185,
+    47
+   ],
+   "object": "ypCrateofCoin1",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypCrateofFood",
+   "color": [
+    109,
+    210,
+    188
+   ],
+   "object": "ypCrateofFood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypCrateofFood1",
+   "color": [
+    155,
+    79,
+    246
+   ],
+   "object": "ypCrateofFood1",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypCrateofWood",
+   "color": [
+    245,
+    205,
+    234
+   ],
+   "object": "ypCrateofWood",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypCrateofWood1",
+   "color": [
+    111,
+    49,
+    42
+   ],
+   "object": "ypCrateofWood1",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypFishCarp",
+   "color": [
+    60,
+    252,
+    108
+   ],
+   "object": "ypFishCarp",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypFishCatfish",
+   "color": [
+    18,
+    246,
+    106
+   ],
+   "object": "ypFishCatfish",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypFishMolaMola",
+   "color": [
+    216,
+    183,
+    241
+   ],
+   "object": "ypFishMolaMola",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypFishTuna",
+   "color": [
+    60,
+    93,
+    227
+   ],
+   "object": "ypFishTuna",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypGiantSalamander",
+   "color": [
+    162,
+    137,
+    135
+   ],
+   "object": "ypGiantSalamander",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypGoat",
+   "color": [
+    75,
+    193,
+    46
+   ],
+   "object": "ypGoat",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypGoatFat",
+   "color": [
+    79,
+    247,
+    15
+   ],
+   "object": "ypGoatFat",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypGreatWhiteShark",
+   "color": [
+    139,
+    98,
+    239
+   ],
+   "object": "ypGreatWhiteShark",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypIbex",
+   "color": [
+    13,
+    152,
+    244
+   ],
+   "object": "ypIbex",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypIGCBird",
+   "color": [
+    38,
+    142,
+    110
+   ],
+   "object": "ypIGCBird",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypLion",
+   "color": [
+    84,
+    85,
+    205
+   ],
+   "object": "ypLion",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypLionTailedMacaque",
+   "color": [
+    4,
+    228,
+    106
+   ],
+   "object": "ypLionTailedMacaque",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypMarcoPoloSheep",
+   "color": [
+    238,
+    251,
+    228
+   ],
+   "object": "ypMarcoPoloSheep",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypMonitorLizard",
+   "color": [
+    162,
+    171,
+    244
+   ],
+   "object": "ypMonitorLizard",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypMuskDeer",
+   "color": [
+    219,
+    103,
+    137
+   ],
+   "object": "ypMuskDeer",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypNilgai",
+   "color": [
+    195,
+    215,
+    146
+   ],
+   "object": "ypNilgai",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "YPNuggetBoat",
+   "color": [
+    139,
+    155,
+    190
+   ],
+   "object": "YPNuggetBoat",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "YPNuggetEuropeanWreck",
+   "color": [
+    219,
+    229,
+    228
+   ],
+   "object": "YPNuggetEuropeanWreck",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "YPNuggetKelp",
+   "color": [
+    188,
+    74,
+    246
+   ],
+   "object": "YPNuggetKelp",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "YPNuggetSeaLionRock",
+   "color": [
+    86,
+    59,
+    70
+   ],
+   "object": "YPNuggetSeaLionRock",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypNuggetTradingPost",
+   "color": [
+    235,
+    190,
+    207
+   ],
+   "object": "ypNuggetTradingPost",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "YPNuggetTreasureShipWreck",
+   "color": [
+    20,
+    211,
+    160
+   ],
+   "object": "YPNuggetTreasureShipWreck",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "YPNuggetTurtleIsland",
+   "color": [
+    204,
+    205,
+    74
+   ],
+   "object": "YPNuggetTurtleIsland",
+   "category": "single",
+   "art": "nuggets"
+  },
+  {
+   "name": "ypOrangutan",
+   "color": [
+    188,
+    124,
+    52
+   ],
+   "object": "ypOrangutan",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypOrca",
+   "color": [
+    153,
+    67,
+    56
+   ],
+   "object": "ypOrca",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypPanda",
+   "color": [
+    196,
+    79,
+    202
+   ],
+   "object": "ypPanda",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypRhino",
+   "color": [
+    143,
+    7,
+    231
+   ],
+   "object": "ypRhino",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypSacredCow",
+   "color": [
+    135,
+    119,
+    230
+   ],
+   "object": "ypSacredCow",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypSaiga",
+   "color": [
+    2,
+    169,
+    197
+   ],
+   "object": "ypSaiga",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypSerow",
+   "color": [
+    34,
+    52,
+    121
+   ],
+   "object": "ypSerow",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypSMBhaktiGuy",
+   "color": [
+    23,
+    174,
+    23
+   ],
+   "object": "ypSMBhaktiGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMBhaktiLady",
+   "color": [
+    10,
+    138,
+    199
+   ],
+   "object": "ypSMBhaktiLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMBhaktiMan",
+   "color": [
+    148,
+    35,
+    76
+   ],
+   "object": "ypSMBhaktiMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMBhaktiWoman",
+   "color": [
+    248,
+    43,
+    195
+   ],
+   "object": "ypSMBhaktiWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMDeccanAccessory",
+   "color": [
+    105,
+    161,
+    229
+   ],
+   "object": "ypSMDeccanAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitAccessory",
+   "color": [
+    33,
+    118,
+    67
+   ],
+   "object": "ypSMJesuitAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitGuy",
+   "color": [
+    217,
+    169,
+    161
+   ],
+   "object": "ypSMJesuitGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitLady",
+   "color": [
+    249,
+    55,
+    103
+   ],
+   "object": "ypSMJesuitLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitMan",
+   "color": [
+    133,
+    254,
+    253
+   ],
+   "object": "ypSMJesuitMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitPeasants",
+   "color": [
+    17,
+    238,
+    204
+   ],
+   "object": "ypSMJesuitPeasants",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMJesuitWoman",
+   "color": [
+    245,
+    1,
+    25
+   ],
+   "object": "ypSMJesuitWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSaltpeterElephant",
+   "color": [
+    60,
+    167,
+    251
+   ],
+   "object": "ypSMSaltpeterElephant",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSaltpeterMan",
+   "color": [
+    80,
+    14,
+    231
+   ],
+   "object": "ypSMSaltpeterMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinAccessory",
+   "color": [
+    96,
+    174,
+    105
+   ],
+   "object": "ypSMShaolinAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinDisciples",
+   "color": [
+    194,
+    250,
+    219
+   ],
+   "object": "ypSMShaolinDisciples",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinGuy",
+   "color": [
+    31,
+    196,
+    216
+   ],
+   "object": "ypSMShaolinGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinLady",
+   "color": [
+    103,
+    178,
+    253
+   ],
+   "object": "ypSMShaolinLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinMan",
+   "color": [
+    78,
+    202,
+    118
+   ],
+   "object": "ypSMShaolinMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMShaolinWoman",
+   "color": [
+    65,
+    204,
+    191
+   ],
+   "object": "ypSMShaolinWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSufiAccessory",
+   "color": [
+    150,
+    120,
+    50
+   ],
+   "object": "ypSMSufiAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSufiGuy",
+   "color": [
+    250,
+    93,
+    211
+   ],
+   "object": "ypSMSufiGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSufiLady",
+   "color": [
+    80,
+    172,
+    31
+   ],
+   "object": "ypSMSufiLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSufiMan",
+   "color": [
+    131,
+    234,
+    234
+   ],
+   "object": "ypSMSufiMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMSufiWoman",
+   "color": [
+    184,
+    28,
+    73
+   ],
+   "object": "ypSMSufiWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMUdasiGuy",
+   "color": [
+    160,
+    19,
+    146
+   ],
+   "object": "ypSMUdasiGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMUdasiLady",
+   "color": [
+    227,
+    254,
+    124
+   ],
+   "object": "ypSMUdasiLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMUdasiMan",
+   "color": [
+    223,
+    145,
+    192
+   ],
+   "object": "ypSMUdasiMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMUdasiWoman",
+   "color": [
+    155,
+    200,
+    172
+   ],
+   "object": "ypSMUdasiWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenAccessory",
+   "color": [
+    134,
+    138,
+    245
+   ],
+   "object": "ypSMZenAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenAccessorySnow",
+   "color": [
+    118,
+    74,
+    85
+   ],
+   "object": "ypSMZenAccessorySnow",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenGuy",
+   "color": [
+    95,
+    184,
+    127
+   ],
+   "object": "ypSMZenGuy",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenLady",
+   "color": [
+    57,
+    225,
+    253
+   ],
+   "object": "ypSMZenLady",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenMan",
+   "color": [
+    253,
+    50,
+    58
+   ],
+   "object": "ypSMZenMan",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSMZenWoman",
+   "color": [
+    215,
+    71,
+    5
+   ],
+   "object": "ypSMZenWoman",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSnowLeopard",
+   "color": [
+    92,
+    182,
+    84
+   ],
+   "object": "ypSnowLeopard",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypSnowMonkey",
+   "color": [
+    72,
+    42,
+    161
+   ],
+   "object": "ypSnowMonkey",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypSPCRockCrate",
+   "color": [
+    47,
+    228,
+    84
+   ],
+   "object": "ypSPCRockCrate",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypSPCSaltpeterAccessory",
+   "color": [
+    238,
+    106,
+    75
+   ],
+   "object": "ypSPCSaltpeterAccessory",
+   "category": "scatter",
+   "art": "buildings"
+  },
+  {
+   "name": "ypSquid",
+   "color": [
+    176,
+    145,
+    155
+   ],
+   "object": "ypSquid",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypTibetanMacaque",
+   "color": [
+    36,
+    18,
+    123
+   ],
+   "object": "ypTibetanMacaque",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypTiger",
+   "color": [
+    70,
+    127,
+    43
+   ],
+   "object": "ypTiger",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypTreeAshoka",
+   "color": [
+    31,
+    130,
+    12
+   ],
+   "object": "ypTreeAshoka",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeBamboo",
+   "color": [
+    255,
+    139,
+    39
+   ],
+   "object": "ypTreeBamboo",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeBorneo",
+   "color": [
+    252,
+    229,
+    123
+   ],
+   "object": "ypTreeBorneo",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeBorneoCanopy",
+   "color": [
+    142,
+    46,
+    8
+   ],
+   "object": "ypTreeBorneoCanopy",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeBorneoPalm",
+   "color": [
+    119,
+    81,
+    125
+   ],
+   "object": "ypTreeBorneoPalm",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeCeylon",
+   "color": [
+    97,
+    124,
+    58
+   ],
+   "object": "ypTreeCeylon",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeCoastalJapan",
+   "color": [
+    222,
+    48,
+    54
+   ],
+   "object": "ypTreeCoastalJapan",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeDeccan",
+   "color": [
+    102,
+    135,
+    162
+   ],
+   "object": "ypTreeDeccan",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeEucalyptus",
+   "color": [
+    213,
+    22,
+    4
+   ],
+   "object": "ypTreeEucalyptus",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeGinkgo",
+   "color": [
+    161,
+    177,
+    191
+   ],
+   "object": "ypTreeGinkgo",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeHemlock",
+   "color": [
+    3,
+    78,
+    139
+   ],
+   "object": "ypTreeHemlock",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeHimalayas",
+   "color": [
+    235,
+    203,
+    58
+   ],
+   "object": "ypTreeHimalayas",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeJapaneseMaple",
+   "color": [
+    255,
+    201,
+    185
+   ],
+   "object": "ypTreeJapaneseMaple",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeJapaneseMapleWinter",
+   "color": [
+    184,
+    213,
+    92
+   ],
+   "object": "ypTreeJapaneseMapleWinter",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeJapanesePine",
+   "color": [
+    44,
+    103,
+    169
+   ],
+   "object": "ypTreeJapanesePine",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeJapanesePineWinter",
+   "color": [
+    182,
+    0,
+    15
+   ],
+   "object": "ypTreeJapanesePineWinter",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeMongolia",
+   "color": [
+    28,
+    232,
+    65
+   ],
+   "object": "ypTreeMongolia",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeMongolianFir",
+   "color": [
+    41,
+    251,
+    226
+   ],
+   "object": "ypTreeMongolianFir",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeSaxaul",
+   "color": [
+    147,
+    30,
+    50
+   ],
+   "object": "ypTreeSaxaul",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeSpruce",
+   "color": [
+    62,
+    22,
+    79
+   ],
+   "object": "ypTreeSpruce",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypTreeYellowRiver",
+   "color": [
+    147,
+    145,
+    106
+   ],
+   "object": "ypTreeYellowRiver",
+   "category": "tree",
+   "art": "terrain"
+  },
+  {
+   "name": "ypWaterBuffalo",
+   "color": [
+    148,
+    80,
+    147
+   ],
+   "object": "ypWaterBuffalo",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypWhiteTiger",
+   "color": [
+    11,
+    209,
+    4
+   ],
+   "object": "ypWhiteTiger",
+   "category": "scatter",
+   "art": "units"
+  },
+  {
+   "name": "ypWildElephant",
+   "color": [
+    187,
+    240,
+    95
+   ],
+   "object": "ypWildElephant",
+   "category": "animal",
+   "art": "units"
+  },
+  {
+   "name": "ypYak",
+   "color": [
+    210,
+    93,
+    90
+   ],
+   "object": "ypYak",
+   "category": "animal",
+   "art": "units"
+  }
+ ]
 }

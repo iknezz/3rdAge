@@ -32,3 +32,36 @@ make_templates(folder, size)
     Blank painting templates: layout.png filled with the first palette colour (Grass), heightmap.png at
     grey 64 (a quarter of the height range, so there is room to paint down for water and valleys and up
     for hills) and colors.png, a swatch sheet of the palette with names, RGB and hex values.
+
+fixed_color(name, used, avoid_dark)
+    A colour from the SHA-1 of the name (first three bytes). If it lies within MIN_COLOR_DISTANCE (22) of a
+    colour already taken, the name is hashed again with a counter until it does not. Names are processed
+    in sorted order after the hand-made entries, so every code stays the same when the palette is rebuilt;
+    object colours avoid the near-black range, which means "nothing" on objects.png.
+
+ground_textures(sources) / scenery_protos(catalog) / build_full_palette(install, palette)
+    Textures: every subtype of art/terrain/terraintypes.xml and terraintypes2.xml (the list the AoE3
+    editor paints with), except water wildcards; Underwater textures are marked as water. Objects: protos
+    that are not editor-only, buildings, villagers or ships and whose art lives under terrain/, objects/ or
+    nuggets/, building-folder props (Props*, Rubble, Ruin*, BigProp*, Firewood, Skulls, Graves, Fences) or
+    whose unit types make them nature (Tree, Herdable, Huntable, AbstractFish, AbstractNugget,
+    AbstractResourceCrate, AbstractMine, MinedResource, AbstractFruit, NatureClass). Each gets a category:
+    tree, animal, single (mines and treasures: one per painted patch) or scatter. The hand-made entries
+    stay first with their colours; entries with "source": "install" are rebuilt each time.
+
+read_objects(path, width, depth, objects)
+    objects.png resized to the map's tiles (nearest), each colour matched to the closest object colour
+    only if it is within OBJECT_MATCH (12); colours darker than EMPTY_LEVEL mean nothing.
+generate(..., objects_path)
+    Objects on water tiles are skipped. A pixel with no same-coloured neighbour always places its object;
+    areas use AREA_DENSITY per category; "single" objects go to the centre of each connected patch.
+
+make_templates / texture_thumbs / color_sheet
+    templates/: layout.png, heightmap.png, a black objects.png, colors.png (three columns: swatch, name,
+    RGB and hex, texture path), colors_preview.png (the same with a 34 px preview of each texture decoded
+    from the install; it holds game art, so .gitignore keeps it out of the repository), object_colors.png
+    and palette.csv (image, name, r, g, b, hex, texture or proto).
+
+Map size
+    MIN_TILES 48 to MAX_TILES 320 tiles a side (82 to 544 m).
+

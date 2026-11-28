@@ -25,7 +25,7 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 5
+GENERATOR_VERSION = 7
 ROUTE_STEP = 6.0
 TILE = 2.0
 NO_TEXTURE = 0xFFFF
@@ -45,7 +45,7 @@ TREE_SPACING = 3.0
 WATER_ALPHA = 200
 SHALLOW_DEPTH = 0.35
 BANK_SLOPE = 0.8
-CLIFF_BLEND = 1.5
+CLIFF_BLEND = 1.0
 RAMP_BLEND = 6.0
 DEFAULT_SIDE_HEIGHT = 1.5
 BEACH_LIMIT = 12.0
@@ -288,7 +288,7 @@ class TerrainLibrary:
                 texturing = cliff.find("texturing")
                 parts = {}
                 if texturing is not None:
-                    for key in ("top", "topedge", "side", "edge", "bottomedge"):
+                    for key in ("top", "topedge", "side", "edge", "bottomedge", "piecetex"):
                         child = texturing.find(key)
                         if child is not None and (child.text or "").strip():
                             parts[key] = child.text.strip()
@@ -419,6 +419,7 @@ class Constraint:
 
 class Generator:
     def __init__(self, library, players=DEFAULT_PLAYERS, seed=DEFAULT_SEED, label="map"):
+        self.cliff_types = []
         self.lib = library
         self.label = label
         self.players = max(1, min(MAX_PLAYERS, int(players)))
@@ -1419,6 +1420,8 @@ class Generator:
 
     def build_cliff(self, area):
         textures = self.lib.cliffs.get(area.cliff, {})
+        if area.cliff not in self.cliff_types:
+            self.cliff_types.append(area.cliff)
         height, variance, _ = area.cliff_height
         height += self.rng.uniform(-variance, variance)
         distance, inside = self.inside_distance(area.mask)
@@ -2089,6 +2092,7 @@ class RandomMap:
     map_types: list = field(default_factory=list)
     trade_routes: list = field(default_factory=list)
     mercs: list = field(default_factory=list)
+    cliff_types: list = field(default_factory=list)
 
     def texture_of(self, tile):
         index = self.tile_index[tile]
@@ -2139,6 +2143,7 @@ def generate(script, library, players=DEFAULT_PLAYERS, seed=DEFAULT_SEED, key=No
         map_types=sorted(generator.map_types),
         trade_routes=trade_routes,
         mercs=list(generator.mercs),
+        cliff_types=list(generator.cliff_types),
         key=key or map_key(script.stem),
         source=script.as_posix(),
         title=title or script.stem,
@@ -2229,7 +2234,7 @@ def save(item, folder, stamp):
     folder.mkdir(parents=True, exist_ok=True)
     document = {k: getattr(item, k) for k in ("key", "source", "title", "description", "width", "height", "tile_size", "base_height",
                                                "textures", "water_types", "objects", "starts", "player_count", "group", "unknown",
-                                               "map_types", "trade_routes", "mercs")}
+                                               "map_types", "trade_routes", "mercs", "cliff_types")}
     document["fingerprint"] = stamp
     payload = bytearray()
     vertices = (item.width + 1) * (item.height + 1)

@@ -187,8 +187,9 @@ func order_at_screen(screen: Vector2, queue := false) -> void:
 		order_attack_building(object as Building, queue)
 		return
 	if clicked and clicked.player == player and not selected.has(clicked):
+		var healers := selected.filter(func(unit: Unit) -> bool: return unit.can_heal() and unit.heals(clicked))
 		for unit in selected:
-			_command(unit, Command.follow(clicked), queue)
+			_command(unit, Command.heal(clicked) if healers.has(unit) else Command.follow(clicked), queue)
 		_marker(clicked.global_position)
 		speak(selected, "Acknowledge")
 		return

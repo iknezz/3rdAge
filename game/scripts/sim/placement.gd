@@ -1,6 +1,8 @@
 class_name Placement
 extends RefCounted
 
+const WALL_TYPE := "abstractwall"
+const WALL_CHECK_SHRINK := 0.9
 const CHECK_HEIGHT := 2.0
 const CHECK_LIFT := 0.3
 const FIELD_MARGIN := 4.0
@@ -31,6 +33,15 @@ static func footprint(unit_name: String) -> float:
 	return float(AssetCache.unit(unit_name).get("proto", {}).get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
 
 
+static func footprint_depth(unit_name: String) -> float:
+	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
+	return float(proto.get("obstructionradiusz", proto.get("obstructionradiusx", 2.0))) * GameConfig.AOE3_UNIT_SCALE
+
+
+static func is_wall(unit_name: String) -> bool:
+	return Techs.types_of(unit_name).has(WALL_TYPE)
+
+
 static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float, player: int, check_cost := true) -> String:
 	if unit_name == TradeRoutes.POST:
 		var socket_reason := TradeRoutes.socket_problem(point)
@@ -55,8 +66,9 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 		var price := Economy.price(player, unit_name)
 		if not Economy.can_afford(player, price):
 			return "need %s" % Economy.missing(player, price)
+	var wall := is_wall(unit_name)
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(radius * 2.0, CHECK_HEIGHT, radius * 2.0)
+	shape.size = Vector3(radius * 2.0, CHECK_HEIGHT, footprint_depth(unit_name) * 2.0) * (WALL_CHECK_SHRINK if wall else 1.0)
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(Basis(Vector3.UP, yaw), point + Vector3.UP * (CHECK_LIFT + CHECK_HEIGHT * 0.5))
@@ -64,6 +76,8 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 	var hits: Array[Dictionary] = world.get_world_3d().direct_space_state.intersect_shape(query, 4)
 	for hit: Dictionary in hits:
 		var collider: Object = hit.get("collider")
+		if wall and collider is Building and is_wall((collider as Building).unit_name):
+			continue
 		if collider is Building or collider is ResourceSite:
 			return "something is in the way"
 		if collider is Unit:

@@ -15,16 +15,6 @@ const SLOT_HEIGHT := 34.0
 const GAME_TITLE := "Third Age"
 const TAGLINE := "Your Empire awaits..."
 const TITLE_WIDEN := 60.0
-const CREDITS_FALLBACK := "3rdAge was created under Microsoft's \"Game Content Usage Rules\" using assets from Age of Empires III, and it is not endorsed by or affiliated with Microsoft.\n\nGame Content Usage Rules: https://www.xbox.com/en-US/developers/rules"
-const HELP_TEXT := """You play the Explorer. Tab switches between the hero (1st/3rd person) and the RTS view.
-
-Hero: WASD move, Shift run, left click attack, right click aim, 1 musket, 2 sword, V first/third person, C shoulder.
-Squad: hold Q for the order wheel, F1 follow, F2 hold, F3 attack my target, F4 charge, F5 back to work.
-RTS: drag to select, right click to move, gather, build or attack; B build menu; WASD or screen edges pan.
-F10 or the Menu button opens the game menu. All keys can be changed under Options > Controls.
-
-Single Player: set up to 8 players with bots, nations, colors and teams, and pick a map: the 3rdAge map,
-the original campaign maps from your install, or your own maps made with the World Generator."""
 
 var _background: TextureRect = null
 var _lobby: Control = null
@@ -130,7 +120,7 @@ func _build_menu() -> void:
 	slots.position = Vector2(MENU_LEFT, frame_top)
 	_panel.add_child(slots)
 	var entries := [["Single Player", _open_lobby], ["LAN Game", func() -> void: _open_lobby(true)], ["Edit Empire", _open_empire],
-		["Options", _open_options], ["Help & Credits", _show_help]]
+		["Options", _open_options], ["Help & Credits", _show_credits]]
 	for index in entries.size():
 		var rect := Rect2(SLOT_LEFT, SLOT_CENTERS[index] - SLOT_HEIGHT * 0.5, SLOT_RIGHT - SLOT_LEFT, SLOT_HEIGHT)
 		_menu_button(slots, entries[index][0], entries[index][1], Rect2(rect.position * scale_factor, rect.size * scale_factor))
@@ -223,25 +213,7 @@ func _open_empire() -> void:
 
 
 func _show_credits() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = "Credits"
-	var notice_path := ProjectSettings.globalize_path("res://").path_join("../legaldisclaimer.txt").simplify_path()
-	var notice := FileAccess.get_file_as_string(notice_path) if FileAccess.file_exists(notice_path) else CREDITS_FALLBACK
-	dialog.dialog_text = "3rdAge\n\n" + notice.strip_edges()
-	dialog.dialog_autowrap = true
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(720, 360))
-
-
-func _show_help() -> void:
-	var dialog := AcceptDialog.new()
-	dialog.title = "Help & Credits"
-	var notice_path := ProjectSettings.globalize_path("res://").path_join("../legaldisclaimer.txt").simplify_path()
-	var notice := FileAccess.get_file_as_string(notice_path) if FileAccess.file_exists(notice_path) else CREDITS_FALLBACK
-	dialog.dialog_text = HELP_TEXT + "\n\n" + notice.strip_edges()
-	dialog.dialog_autowrap = true
-	add_child(dialog)
-	dialog.popup_centered(Vector2i(720, 460))
+	add_child(CreditsScreen.new())
 
 
 func _launch() -> void:

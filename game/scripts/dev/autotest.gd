@@ -784,6 +784,115 @@ const SCENARIOS := {
 		[1.0, "frontier_native_report", null],
 		[0.0, "quit", null],
 	],
+	"cliffs": [
+		[1.5, "cliff_report", null],
+		[0.0, "cliff_shot", ["cliffs_01_face", "face"]],
+		[0.0, "cliff_shot", ["cliffs_02_above", "above"]],
+		[0.0, "cliff_shot", ["cliffs_03_wide", "wide"]],
+		[0.0, "cliff_shot", ["cliffs_04_top", "top"]],
+		[0.0, "cliff_shot", ["cliffs_05_low", "low"]],
+		[0.0, "quit", null],
+	],
+	"plateau": [
+		[1.5, "camera_shot", ["plateau_01_west", Vector3(30.0, 9.0, 40.0), Vector3(58.0, 3.5, 48.0), 55.0]],
+		[0.0, "camera_shot", ["plateau_02_ramp", Vector3(40.0, 12.0, 18.0), Vector3(62.0, 3.0, 40.0), 55.0]],
+		[0.0, "camera_shot", ["plateau_03_corner", Vector3(40.0, 16.0, 8.0), Vector3(62.0, 3.0, 30.0), 55.0]],
+		[0.0, "quit", null],
+	],
+	"campaign": [
+		[2.0, "campaign_report", "start"],
+		[0.0, "shot", "campaign_01_start"],
+		[0.0, "tab", null],
+		[0.5, "shot", "campaign_02_rts"],
+		[0.0, "speed", 4.0],
+		[25.0, "speed", 1.0],
+		[0.5, "campaign_report", "after 100 s"],
+		[0.0, "shot", "campaign_03_later"],
+		[0.0, "quit", null],
+	],
+	"stretch_check": [
+		[1.0, "stretch_row", ["Musketeer", "SPCJohn", "ypArquebusier", "ypSohei", "Oprichnik", "ypMeteorHammer", "Travois", "Stagecoach"]],
+		[2.0, "stretch_closeups", "idle"],
+		[0.0, "stretch_move", 30.0],
+		[1.5, "stretch_closeups", "moving"],
+		[0.0, "quit", null],
+	],
+	"edge": [
+		[1.0, "sky_weather", 0],
+		[0.0, "sky_hour", 11.0],
+		[1.0, "edge_report", null],
+		[0.0, "quit", null],
+	],
+	"perf": [
+		[3.0, "process_census", null],
+		[0.0, "perf_measure", "hero"],
+		[0.0, "tab", null],
+		[2.0, "perf_measure", "rts"],
+		[0.0, "perf_toggle", "shadows"],
+		[1.0, "perf_measure", "rts no shadows"],
+		[0.0, "perf_toggle", "shadows"],
+		[0.0, "perf_toggle", "props"],
+		[1.0, "perf_measure", "rts no trees/props"],
+		[0.0, "perf_toggle", "props"],
+		[0.0, "perf_toggle", "units"],
+		[1.0, "perf_measure", "rts no units"],
+		[0.0, "perf_toggle", "units"],
+		[0.0, "perf_toggle", "grass"],
+		[1.0, "perf_measure", "rts no grass"],
+		[0.0, "perf_toggle", "grass"],
+		[0.0, "perf_toggle", "outskirts"],
+		[1.0, "perf_measure", "rts no outskirts"],
+		[0.0, "perf_toggle", "outskirts"],
+		[0.0, "perf_toggle", "fog"],
+		[1.0, "perf_measure", "rts no fog of war"],
+		[0.0, "perf_toggle", "fog"],
+		[0.0, "perf_process", "ObjectVisual"],
+		[1.0, "perf_measure", "no ObjectVisual proc"],
+		[0.0, "perf_process", "ObjectVisual"],
+		[0.0, "perf_process", "Console"],
+		[1.0, "perf_measure", "no Console proc"],
+		[0.0, "perf_process", "Console"],
+		[0.0, "perf_process", "Minimap"],
+		[1.0, "perf_measure", "no Minimap proc"],
+		[0.0, "perf_process", "Minimap"],
+		[0.0, "perf_process", "HudBars"],
+		[1.0, "perf_measure", "no HudBars proc"],
+		[0.0, "perf_process", "HudBars"],
+		[0.0, "perf_process", "Hud"],
+		[1.0, "perf_measure", "no Hud proc"],
+		[0.0, "perf_process", "Hud"],
+		[0.0, "perf_process", "UnitVisual"],
+		[1.0, "perf_measure", "no UnitVisual proc"],
+		[0.0, "perf_process", "UnitVisual"],
+		[0.0, "perf_process", "RtsControls"],
+		[1.0, "perf_measure", "no RtsControls proc"],
+		[0.0, "perf_process", "RtsControls"],
+		[0.0, "perf_process", "CameraRig"],
+		[1.0, "perf_measure", "no CameraRig proc"],
+		[0.0, "perf_process", "CameraRig"],
+		[0.0, "perf_process", "SkyCycle"],
+		[1.0, "perf_measure", "no SkyCycle proc"],
+		[0.0, "quit", null],
+	],
+	"perch": [
+		[1.5, "perch_test", null],
+		[0.0, "quit", null],
+	],
+	"perch_upgrade": [
+		[1.5, "perch_upgrade", null],
+		[0.0, "quit", null],
+	],
+	"route_ends": [
+		[1.5, "tab", null],
+		[0.5, "route_end_shot", ["route_ends_01_dirt", 0]],
+		[0.0, "train_setup", 1],
+		[0.5, "route_end_shot", ["route_ends_02_stone", 0]],
+		[0.0, "train_setup", 2],
+		[0.5, "route_end_shot", ["route_ends_03_rail_start", 0]],
+		[0.0, "route_end_shot", ["route_ends_04_rail_finish", 1]],
+		[0.0, "route_end_shot", ["route_ends_05_rail_close", 2]],
+		[0.0, "quit", null],
+	],
 	"trainline": [
 		[1.5, "tab", null],
 		[0.0, "train_setup", null],
@@ -821,6 +930,116 @@ const SCENARIOS := {
 		[0.0, "camera_shot", ["wagons_07_through_falconet", Vector3(10.5, 0.7, -20.0), Vector3(18, 0.6, -22.0), 45.0]],
 		[0.0, "cavalry_move", 30.0],
 		[2.0, "camera_shot", ["wagons_08_driving", Vector3(-32, 4, -36), Vector3(-10, 1.2, -36), 55.0]],
+		[0.0, "quit", null],
+	],
+	"skirmishers": [
+		[1.0, "wagon_row", ["Skirmisher", "Cacadore"]],
+		[2.0, "camera_shot", ["skirmishers_01", Vector3(0, 2.5, -15), Vector3(0, 1.0, -22), 50.0]],
+		[0.0, "duel", ["Skirmisher", 3, "Musketeer", 3]],
+		[4.0, "camera_shot", ["skirmishers_02_fight", Vector3(30, 5, -4), Vector3(28, 1.5, -14), 55.0]],
+		[3.0, "duel_report", null],
+		[0.0, "quit", null],
+	],
+	"spawn_probe": [
+		[1.0, "spawn_probe", [["Priest", Vector3(-4, 0, -18), true], ["Priest", Vector3(-40, 0, 10), false], ["Surgeon", Vector3(-30, 0, -10), true], ["Missionary", Vector3(-10, 0, 5), true], ["Imam", Vector3(10, 0, 5), true]]],
+		[0.0, "heal_y", "0"],
+		[0.05, "heal_y", "0.05"],
+		[0.3, "heal_y", "0.35"],
+		[0.0, "quit", null],
+	],
+	"healing_bare": [
+		[1.0, "heal_setup", "no_hospital"],
+		[0.0, "heal_y", "0"],
+		[0.05, "heal_y", "0.05"],
+		[0.3, "heal_y", "0.35"],
+		[0.0, "quit", null],
+	],
+	"healing": [
+		[1.0, "heal_setup", null],
+		[0.0, "heal_y", "0"],
+		[0.05, "heal_y", "0.05"],
+		[0.3, "heal_y", "0.35"],
+		[0.5, "heal_report", "start"],
+		[3.0, "camera_shot", ["healing_01", Vector3(-4, 4, -12), Vector3(-2, 1.0, -22), 55.0]],
+		[3.0, "heal_report", "after 6 s"],
+		[6.0, "heal_report", "after 12 s"],
+		[0.0, "quit", null],
+	],
+	"market": [
+		[1.0, "tab", null],
+		[0.5, "market_setup", null],
+		[0.5, "market_trades", ["Food", true, 3]],
+		[0.0, "market_trades", ["Wood", false, 2]],
+		[0.0, "market_card", "HCAdvancedMarket"],
+		[0.5, "market_trades", ["Food", true, 1]],
+		[0.0, "market_shot", "market_01_console"],
+		[30.0, "market_report", "after 30 s"],
+		[0.0, "factory_test", null],
+		[10.0, "factory_report", "wood for 10 s"],
+		[0.0, "factory_choose", "Food"],
+		[10.0, "factory_report", "food for 10 s"],
+		[0.0, "quit", null],
+	],
+	"livestock": [
+		[1.0, "herd_setup", null],
+		[1.5, "herd_report", "start"],
+		[0.0, "speed", 5.0],
+		[70.0, "speed", 1.0],
+		[0.5, "herd_report", "after 70 s"],
+		[0.0, "herd_shot", "livestock_01"],
+		[0.0, "herd_gather", null],
+		[0.0, "speed", 5.0],
+		[40.0, "speed", 1.0],
+		[0.5, "herd_report", "after 40 s of gathering"],
+		[0.0, "quit", null],
+	],
+	"start_units": [
+		[1.0, "start_report", "start"],
+		[0.0, "start_gather", null],
+		[0.0, "camera_shot", ["start_01_town", Vector3(-14, 14, 22), Vector3(0, 0, 0), 55.0]],
+		[20.0, "start_report", "after 20 s of crate gathering"],
+		[0.0, "quit", null],
+	],
+	"walls": [
+		[1.0, "tab", null],
+		[0.5, "wall_lay", null],
+		[0.0, "speed", 8.0],
+		[60.0, "speed", 1.0],
+		[0.5, "wall_report", null],
+		[0.0, "wall_shot", "walls_01"],
+		[0.0, "quit", null],
+	],
+	"ai_levels": [
+		[1.0, "speed", 8.0],
+		[180.0, "bot_report", "3 min"],
+		[180.0, "bot_report", "6 min"],
+		[180.0, "bot_report", "9 min"],
+		[0.0, "speed", 1.0],
+		[0.0, "bot_retreat_check", null],
+		[0.0, "quit", null],
+	],
+	"natives": [
+		[1.5, "tab", null],
+		[0.5, "native_report", "start"],
+		[0.0, "native_shot", "natives_01"],
+		[12.0, "native_report", "after 12 s"],
+		[0.0, "native_shot", "natives_02"],
+		[0.0, "quit", null],
+	],
+	"credits": [
+		[1.0, "credits", "roll"],
+		[1.0, "shot", "credits_01_start"],
+		[9.0, "shot", "credits_02_rolling"],
+		[0.0, "credits", "help"],
+		[0.5, "shot", "credits_03_help"],
+		[0.0, "credits", "close"],
+		[0.0, "quit", null],
+	],
+	"wonders": [
+		[1.0, "wonder_test", null],
+		[0.0, "speed", 8.0],
+		[40.0, "speed", 1.0],
+		[0.5, "wonder_report", null],
 		[0.0, "quit", null],
 	],
 	"building_ages": [
@@ -883,11 +1102,16 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs"]:
+	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_run()
+
+
+var _credits: CreditsScreen = null
+var _cliff_tile := Vector2i(-1, -1)
+var _stretch: Array[Unit] = []
 
 
 func _run() -> void:
@@ -1068,6 +1292,513 @@ func _run() -> void:
 				if not _age_buildings.is_empty():
 					var town: Building = _age_buildings[0]
 					await _camera_shot(label + "_tc", town.global_position + Vector3(9.0, 9.0, 16.0), town.global_position + Vector3.UP * 3.0, 55.0)
+			"market_setup":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var market: Building = main.place_building("Market", main.town_center.global_position + Vector3(14, 0, 6), me, true)
+				Economy.add(me, "Gold", 2000.0)
+				Economy.add(me, "Wood", 1000.0)
+				print("AUTOTEST market placed %s; food %d wood %d coin %d; prices food buy %d sell %d, wood buy %d sell %d; without a market: '%s'" % [market != null,
+					Economy.amount(me, "Food"), Economy.amount(me, "Wood"), Economy.amount(me, "Gold"), Economy.market_buy_cost(me, "Food"), Economy.market_sell_gain(me, "Food"),
+					Economy.market_buy_cost(me, "Wood"), Economy.market_sell_gain(me, "Wood"), Economy.market_trade(9, "Food", true)])
+				main.rts.selected_building = market
+			"market_trades":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var kind := str(step[2][0])
+				var lines: Array[String] = []
+				for index in int(step[2][2]):
+					var before := Economy.amount(me, "Gold")
+					var problem := Economy.market_trade(me, kind, bool(step[2][1]))
+					lines.append("%s %s coin %+d -> price %.1f" % ["buy" if step[2][1] else "sell", "ok" if problem == "" else problem, Economy.amount(me, "Gold") - before, Economy.market_price(me, kind)])
+				print("AUTOTEST market %s: %s; now buy %d sell %d" % [kind, ", ".join(lines), Economy.market_buy_cost(me, kind), Economy.market_sell_gain(me, kind)])
+			"market_card":
+				Techs.activate(GameConfig.LOCAL_PLAYER, str(step[2]))
+				await get_tree().physics_frame
+				print("AUTOTEST market card %s: buy factor %.2f sell factor %.2f" % [step[2], Techs.market_factor(GameConfig.LOCAL_PLAYER, "BuyFactor"), Techs.market_factor(GameConfig.LOCAL_PLAYER, "SellFactor")])
+			"market_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				print("AUTOTEST market %s: food price %.1f wood price %.1f" % [step[2], Economy.market_price(me, "Food"), Economy.market_price(me, "Wood")])
+			"bot_report":
+				var bot: EnemyAI = main.enemy_ai
+				if bot:
+					var known_names: Array = bot._known_structures().map(func(b: Building) -> String: return b.unit_name)
+					print("AUTOTEST bot %s (%s): settlers %d/%d, army %d, waves %d, retreats %d, known %s, scouted %d, scout %s, handicap %.2f; your TC %d/%d" % [step[2],
+						MatchSetup.DIFFICULTIES[bot.difficulty], bot.settlers().size(), bot.settler_target, bot.army().size(), bot.waves, bot.retreats, str(known_names.slice(0, 6)),
+						bot.scouted.size(), bot._scout.unit_name if is_instance_valid(bot._scout) else "-", Economy.speed_factor(bot.player), main.town_center.hp, main.town_center.max_hp])
+			"bot_retreat_check":
+				var bot: EnemyAI = main.enemy_ai
+				var soldiers: Array = bot.army()
+				for index in 3:
+					var extra: Unit = main.spawn("Musketeer", bot.home_building().global_position + Vector3(index * 2.0, 0, 12), {"Civ": "french"}, bot.player)
+					extra.set_controller(AIController.new())
+					soldiers.append(extra)
+				bot.attacking = true
+				bot._wave_units = soldiers.duplicate()
+				bot._wave_start_hp = 0.0
+				for unit: Unit in soldiers:
+					bot._wave_start_hp += unit.hp
+				var before := bot.retreats
+				for index in soldiers.size():
+					if index % 3 != 0:
+						(soldiers[index] as Unit).take_damage(100000.0, "Siege", null)
+				await get_tree().physics_frame
+				bot._command_army(bot.army(), bot.home_building())
+				print("AUTOTEST bot retreat: wave of %d, %d left, retreats %d -> %d, attacking %s" % [soldiers.size(), bot.army().size(), before, bot.retreats, bot.attacking])
+			"native_report":
+				var lines: Array[String] = []
+				for node in get_tree().get_nodes_in_group("props"):
+					if not String(node.name).begins_with("SM"):
+						continue
+					var visual := node.get_node_or_null("Visual") as ObjectVisual
+					if visual == null:
+						continue
+					var playing: String = String(visual.animator.current_animation) if visual.animator else "-"
+					lines.append("%s %s (mode %d)" % [node.name, playing, visual._mode])
+				print("AUTOTEST natives %s: %d settlement members: %s" % [step[2], lines.size(), ", ".join(lines.slice(0, 8))])
+			"credits":
+				match str(step[2]):
+					"roll":
+						_credits = CreditsScreen.new()
+						main.add_child(_credits)
+						print("AUTOTEST credits: notice %d characters, %d roll lines" % [CreditsScreen.notice_text().length(), _credits.get_child_count()])
+					"help":
+						_credits.show_help()
+					"close":
+						_credits.close()
+						await get_tree().process_frame
+						print("AUTOTEST credits closed: %s" % [not is_instance_valid(_credits)])
+			"native_shot":
+				var taken := 0
+				for node in get_tree().get_nodes_in_group("props"):
+					if not String(node.name).begins_with("SM") or taken >= 3:
+						continue
+					var holder := node as Node3D
+					var front := -holder.global_basis.z
+					var at := holder.global_position + Vector3.UP * 0.8
+					await _camera_shot("%s_%d" % [step[2], taken], at + front * 3.2 + Vector3.UP * 1.2, at, 50.0)
+					taken += 1
+			"wonder_test":
+				var me: int = GameConfig.LOCAL_PLAYER
+				Economy.add(me, "Food", 3000.0)
+				Economy.add(me, "Wood", 3000.0)
+				Economy.add(me, "Gold", 3000.0)
+				var offered := Economy.buildings_for(me).filter(func(name: String) -> bool: return Economy.wonder_age(name) >= 0)
+				var problem := Economy.age_up_problem(me)
+				var wonder: String = offered[0] if not offered.is_empty() else ""
+				var spot: Variant = Placement.find_spot(main, wonder, main.town_center.global_position, 0.0, me, 14.0, 60.0, RandomNumberGenerator.new()) if wonder != "" else null
+				var placed: Building = main.place_building(wonder, spot, me, false, 0.0) if spot != null else null
+				var builders := 0
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if placed and unit and unit.player == me and unit.can_build():
+						(unit.controller as AIController).command(Command.build(placed))
+						builders += 1
+				_wonder_offered = offered.size()
+				print("AUTOTEST wonders (%s): offered %s, age-up at the TC '%s', placed %s, builders %d" % [Techs.civ_of(me), str(offered), problem, wonder if placed else "-", builders])
+			"wonder_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var after := Economy.buildings_for(me).filter(func(name: String) -> bool: return Economy.wonder_age(name) >= 0)
+				print("AUTOTEST wonders after building: age %s, wonders offered now %s (was %d)" % [Economy.age_name(me), str(after), _wonder_offered])
+			"wall_lay":
+				var me: int = GameConfig.LOCAL_PLAYER
+				Economy.add(me, "Wood", 500.0)
+				var town: Vector3 = main.town_center.global_position
+				_wall_from = town + Vector3(-15, 0, 14)
+				_wall_to = town + Vector3(15, 0, 20)
+				var placer: BuildPlacer = main.session.placer
+				placer.begin("WallStraight5")
+				placer.update(_wall_from, 0.0)
+				placer.confirm([])
+				placer.update(_wall_to, 0.0)
+				var names: Array = placer.wall_pieces.map(func(piece: Dictionary) -> String: return "%s%s" % [piece["name"].trim_prefix("Wall"), "" if piece["valid"] else "(x)"])
+				var price: Dictionary = placer.cost()
+				var builders: Array = []
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.can_build() and builders.size() < 4:
+						builders.append(unit)
+				var wood_before := Economy.amount(me, "Wood")
+				var first: Building = placer.confirm(builders)
+				print("AUTOTEST walls: wall mode %s, %d pieces %s, cost %s, valid %s ('%s'), placed %s, wood %+d, builders %d" % [placer.wall_mode or first != null, names.size(), str(names),
+					str(price), placer.valid, placer.reason, first != null, Economy.amount(me, "Wood") - wood_before, builders.size()])
+			"wall_report":
+				var counts := {}
+				var finished := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and Placement.is_wall(building.unit_name):
+						counts[building.unit_name] = int(counts.get(building.unit_name, 0)) + 1
+						if building.is_complete():
+							finished += 1
+				print("AUTOTEST walls built: %s, %d finished" % [str(counts), finished])
+			"wall_shot":
+				var middle := (_wall_from + _wall_to) * 0.5
+				middle.y = WorldMap.height(middle.x, middle.z)
+				await _camera_shot(str(step[2]), middle + Vector3(-6, 9, 16), middle, 55.0)
+			"start_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var names := {}
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me:
+						names[unit.unit_name] = int(names.get(unit.unit_name, 0)) + 1
+				var crates: Array[String] = []
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.types.has("AbstractResourceCrate") and site.global_position.distance_to(main.town_center.global_position) < 20.0:
+						crates.append("%s %.0f" % [site.unit_name, site.amount])
+				if step[2] == "start":
+					main.hero.take_damage(200.0, "Ranged", null)
+					_hero_hp = main.hero.hp
+				print("AUTOTEST start %s (%s): units %s; crates %s; food %d wood %d coin %d; hero hp %d (was %d), regen %.2f after %.1f s" % [step[2], Techs.civ_of(me), str(names),
+					str(crates), Economy.amount(me, "Food"), Economy.amount(me, "Wood"), Economy.amount(me, "Gold"), main.hero.hp, _hero_hp, main.hero.regen_rate, main.hero.regen_idle])
+			"start_gather":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var crates: Array[ResourceSite] = []
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.types.has("AbstractResourceCrate") and site.global_position.distance_to(main.town_center.global_position) < 20.0:
+						crates.append(site)
+				var index := 0
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.can_gather() and not crates.is_empty():
+						(unit.controller as AIController).command(Command.gather(crates[index % crates.size()]))
+						index += 1
+			"herd_setup":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var town: Vector3 = main.town_center.global_position
+				_pen = main.place_building("LivestockPen", town + Vector3(-14, 0, 12), me, true)
+				_herds.clear()
+				var wild: ResourceSite = main.place_resource("Sheep", town + Vector3(20, 0, 20))
+				_herds.append(wild)
+				var far_away: ResourceSite = main.place_resource("Cow", town + Vector3(90, 0, -60))
+				_herds.append(far_away)
+				main.hero.global_position = wild.global_position + Vector3(2, 0, 0)
+				Economy.add(me, "Food", 1000.0)
+				var trained := _pen.train("Sheep") if _pen else "no pen"
+				print("AUTOTEST herd setup: pen %s (trains %s), train Sheep '%s', pen buildable %s" % [_pen != null, str(_pen.trains) if _pen else "-", trained,
+					Economy.buildings_for(me).has("LivestockPen")])
+			"herd_report":
+				var parts: Array[String] = []
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.herd:
+						if not _herds.has(site):
+							_herds.append(site)
+						parts.append("%s owner %d food %.0f/%.0f %.1f m from pen walking %s (rate %.2f, in reach %s, pen radius %.1f, held %.1f)" % [site.unit_name, site.owner_player, site.amount, site.capacity,
+							site.global_position.distance_to(_pen.global_position) if _pen else -1.0, site._walking, site._fatten_rate(_pen) if _pen else 0.0,
+							site._pen_in_reach() != null, _pen.radius if _pen else 0.0, site._held])
+				print("AUTOTEST herd %s: %s; XP %d; food %d" % [step[2], "; ".join(parts), HomeCity.total_xp(GameConfig.LOCAL_PLAYER), Economy.amount(GameConfig.LOCAL_PLAYER, "Food")])
+			"herd_gather":
+				var me: int = GameConfig.LOCAL_PLAYER
+				_herd_food = Economy.amount(me, "Food")
+				var villager: Unit = null
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.can_gather():
+						villager = unit
+						break
+				var target: ResourceSite = null
+				for site: ResourceSite in _herds:
+					if is_instance_valid(site) and site.owner_player == me and site.amount > 60.0:
+						target = site
+						break
+				if villager and target:
+					(villager.controller as AIController).command(Command.gather(target))
+				print("AUTOTEST herd gather: villager %s on %s (%.0f food)" % [villager.unit_name if villager else "-", target.unit_name if target else "-", target.amount if target else 0.0])
+			"herd_shot":
+				var at: Vector3 = _pen.global_position if _pen else Vector3.ZERO
+				await _camera_shot(str(step[2]), at + Vector3(-7, 6, 9), at, 55.0)
+			"factory_test":
+				var me: int = GameConfig.LOCAL_PLAYER
+				_factory = main.place_building("Factory", main.town_center.global_position + Vector3(-16, 0, 8), me, true)
+				if _factory:
+					_factory.set_option(Building.GATHER_CHOICE, "Wood")
+					_factory_before = {"Food": Economy.amount(me, "Food"), "Wood": Economy.amount(me, "Wood"), "Gold": Economy.amount(me, "Gold")}
+				print("AUTOTEST factory placed %s, options %s, producing %s" % [_factory != null, str(_factory.gather_options) if _factory else "-", str(_factory.autogather) if _factory else "-"])
+			"factory_choose":
+				_factory.set_option(Building.GATHER_CHOICE, str(step[2]))
+				var me: int = GameConfig.LOCAL_PLAYER
+				_factory_before = {"Food": Economy.amount(me, "Food"), "Wood": Economy.amount(me, "Wood"), "Gold": Economy.amount(me, "Gold")}
+			"factory_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				print("AUTOTEST factory %s: food %+d wood %+d coin %+d" % [step[2], Economy.amount(me, "Food") - float(_factory_before["Food"]),
+					Economy.amount(me, "Wood") - float(_factory_before["Wood"]), Economy.amount(me, "Gold") - float(_factory_before["Gold"])])
+			"market_shot":
+				await _shot(str(step[2]))
+			"heal_setup":
+				var me: int = GameConfig.LOCAL_PLAYER
+				_patients.clear()
+				_cavalry.clear()
+				for index in 4:
+					var patient: Unit = main.spawn("Musketeer", Vector3(-6.0 + index * 2.0, 0, -24), {"Civ": "british"}, me)
+					patient.hp = patient.max_hp * 0.3
+					_patients.append(patient)
+				for index in 3:
+					var healer: Unit = main.spawn(["Priest", "Imam", "Surgeon"][index], Vector3(-4.0 + index * 3.0, 0, -18), {"Civ": "british"}, me)
+					if healer:
+						healer.set_controller(AIController.new())
+						_cavalry.append(healer)
+				var hospital: Building = main.place_building("FieldHospital", Vector3(24, 0, -22), me, true) if step[2] != "no_hospital" else null
+				for index in 2:
+					var patient: Unit = main.spawn("Pikeman", Vector3(20.0 + index * 2.0, 0, -16), {"Civ": "british"}, me)
+					patient.hp = patient.max_hp * 0.3
+					var ai := AIController.new()
+					patient.set_controller(ai)
+					ai.command(Command.hold())
+					_patients.append(patient)
+				print("AUTOTEST heal setup: healers %s, field hospital %s (heal %.1f/s within %.1f m)" % [str(_cavalry.map(func(u: Unit) -> String: return "%s rate %.0f range %.1f can %s" % [u.unit_name, u.heal_rate, u.heal_range, u.can_heal()])),
+					hospital != null, hospital.heal_rate if hospital else 0.0, hospital.heal_range if hospital else 0.0])
+			"spawn_probe":
+				_cavalry.clear()
+				for entry: Array in step[2]:
+					var probe: Unit = main.spawn(str(entry[0]), entry[1], {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					if bool(entry[2]):
+						probe.set_controller(AIController.new())
+					_cavalry.append(probe)
+			"heal_y":
+				for healer: Unit in _cavalry:
+					var bodies := healer.find_children("*", "CollisionObject3D", true, false)
+					var shapes := healer.find_children("*", "CollisionShape3D", true, false)
+					print("AUTOTEST heal bodies %s: %s; shapes %s" % [healer.unit_name, str(bodies.map(func(b: Node) -> String: return String(healer.get_path_to(b)))),
+						str(shapes.map(func(c: Node) -> String: return String(healer.get_path_to(c))))])
+				print("AUTOTEST heal y %s: %s" % [step[2], ", ".join(_cavalry.map(func(u: Unit) -> String: return "%s y %.2f vy %.2f floor %s ground %.2f" % [u.unit_name, u.global_position.y, u.velocity.y, u.is_on_floor(), WorldMap.height(u.global_position.x, u.global_position.z)]))])
+			"heal_report":
+				var parts: Array[String] = []
+				for patient: Unit in _patients:
+					if is_instance_valid(patient):
+						parts.append("%s %d/%d" % [patient.unit_name, roundi(patient.hp), roundi(patient.max_hp)])
+				var healers: Array[String] = []
+				for healer: Unit in _cavalry:
+					if is_instance_valid(healer):
+						var order := (healer.controller as AIController).current() if healer.controller is AIController else null
+						var ai_c := healer.controller as AIController
+						healers.append("%s %s (controller %s, queue %d, patient %s, work %s, life %d)" % [healer.unit_name, Command.Kind.keys()[order.kind] if order else "idle",
+							healer.controller.get_class() if healer.controller else "none", ai_c.queue.size() if ai_c else -1,
+							str(ai_c._nearest_patient()) if ai_c else "-", healer.visual.is_working() if healer.visual else false, healer.life])
+				print("AUTOTEST heal %s: patients %s; healers %s" % [step[2], ", ".join(parts), ", ".join(healers)])
+				for healer: Unit in _cavalry:
+					if not is_instance_valid(healer):
+						continue
+					var checks: Array[String] = []
+					for patient: Unit in _patients:
+						if is_instance_valid(patient):
+							checks.append("%.1f m %s" % [patient.global_position.distance_to(healer.global_position), healer.heals(patient)])
+					print("AUTOTEST heal check %s at %s los %.1f: %s" % [healer.unit_name, str(healer.global_position.snapped(Vector3.ONE * 0.1)), healer.line_of_sight, ", ".join(checks)])
+			"stretch_row":
+				_stretch.clear()
+				var names: Array = step[2]
+				for index in names.size():
+					var unit_name := str(names[index])
+					if AssetCache.unit(unit_name).is_empty():
+						print("AUTOTEST stretch: %s not converted" % unit_name)
+						continue
+					var at := Vector3((index - (names.size() - 1) * 0.5) * 14.0, 0.0, -22.0)
+					var unit: Unit = main.spawn(unit_name, at, main._civ(GameConfig.LOCAL_PLAYER), GameConfig.LOCAL_PLAYER)
+					unit.rotation.y = PI * 0.5
+					unit.set_controller(AIController.new())
+					_stretch.append(unit)
+				print("AUTOTEST stretch row: %s" % str(_stretch.map(func(unit: Unit) -> String: return unit.unit_name)))
+			"edge_report":
+				var outskirts: Outskirts = main.field.outskirts
+				var wet := 0
+				for point: Dictionary in outskirts.border:
+					if float(point["wet"]) > 0.0:
+						wet += 1
+				print("AUTOTEST edge: %d border points, %d on water, sea %s at %.2f m, map half size %s" % [outskirts.border.size(), wet, outskirts.has_sea, outskirts.sea_level, str(WorldMap.size() * 0.5)])
+				var half := WorldMap.size() * 0.5
+				var index := 0
+				for spot: Vector2 in [Vector2(half.x, 0), Vector2(-half.x, 0), Vector2(0, half.y), Vector2(0, -half.y), Vector2(half.x, half.y)]:
+					var inside := Vector3(spot.x * 0.8, 0.0, spot.y * 0.8)
+					inside.y = WorldMap.height(inside.x, inside.z)
+					var outward := Vector3(spot.x, 0, spot.y).normalized()
+					var eye := inside + Vector3.UP * 25.0 - outward * 10.0
+					print("AUTOTEST edge view %d toward %s: water at the edge %s, ground at edge %.1f" % [index, str(spot), WorldMap.is_water(spot.x * 0.99, spot.y * 0.99), WorldMap.height(spot.x * 0.99, spot.y * 0.99)])
+					await _camera_shot("edge_%d" % index, eye, inside + outward * 120.0, 65.0)
+					index += 1
+			"perf_process":
+				var wanted := str(step[2])
+				var count := 0
+				for node in get_tree().root.find_children("*", "", true, false):
+					var script: Script = node.get_script()
+					if script and script.get_global_name() == wanted:
+						node.set_process(not node.is_processing())
+						count += 1
+				print("AUTOTEST perf toggled processing of %d %s" % [count, wanted])
+			"process_census":
+				var processing := {}
+				var physics := {}
+				for node in get_tree().root.find_children("*", "", true, false):
+					var script: Script = node.get_script()
+					var label: String = script.get_global_name() if script and script.get_global_name() != "" else (script.resource_path.get_file() if script else node.get_class())
+					if node.is_processing():
+						processing[label] = int(processing.get(label, 0)) + 1
+					if node.is_physics_processing():
+						physics[label] = int(physics.get(label, 0)) + 1
+				var top := func(table: Dictionary) -> String:
+					var keys: Array = table.keys()
+					keys.sort_custom(func(a: String, b: String) -> bool: return int(table[a]) > int(table[b]))
+					return ", ".join(keys.slice(0, 14).map(func(key: String) -> String: return "%s %d" % [key, int(table[key])]))
+				print("AUTOTEST perf process: %s" % top.call(processing))
+				print("AUTOTEST perf physics: %s" % top.call(physics))
+			"perf_measure":
+				var frames := 0
+				var started := Time.get_ticks_usec()
+				var worst := 0.0
+				var last := started
+				while frames < 120:
+					await get_tree().process_frame
+					var now := Time.get_ticks_usec()
+					worst = maxf(worst, (now - last) / 1000.0)
+					last = now
+					frames += 1
+				var average := (Time.get_ticks_usec() - started) / 1000.0 / frames
+				var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+				var objects := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+				var primitives := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+				print("AUTOTEST perf %-22s fps %5.1f  frame %5.2f ms (worst %5.2f)  draws %5d  objects %5d  primitives %8d  process %5.2f ms  physics %5.2f ms  nodes %d" % [step[2],
+					1000.0 / average, average, worst, draws, objects, primitives, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+					Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+			"perf_toggle":
+				match str(step[2]):
+					"shadows":
+						for light: DirectionalLight3D in get_tree().current_scene.find_children("*", "DirectionalLight3D", true, false):
+							light.shadow_enabled = not light.shadow_enabled
+					"props":
+						for group: String in ["props", "resources"]:
+							for node in get_tree().get_nodes_in_group(group):
+								(node as Node3D).visible = not (node as Node3D).visible
+					"units":
+						for node in get_tree().get_nodes_in_group("units"):
+							(node as Node3D).visible = not (node as Node3D).visible
+					"grass":
+						if main.field.grass:
+							main.field.grass.visible = not main.field.grass.visible
+					"outskirts":
+						if main.field.outskirts:
+							main.field.outskirts.visible = not main.field.outskirts.visible
+					"fog":
+						if main.fog:
+							main.fog.set_process(not main.fog.is_processing())
+			"perch_upgrade":
+				var hero: Unit = main.hero
+				var spot := hero.global_position + Vector3(0, 0, -6)
+				var post: Building = main.place_building("WallConnector", spot, hero.player, true)
+				var segment: Building = main.place_building("WallStraight5", spot + Vector3(3.5, 0, 0), hero.player, true)
+				await _wait(0.5)
+				_place(hero, post.global_position + Vector3(0, 0.2, post.radius + 1.5))
+				await _wait(0.4)
+				main.session.climb_up(main.session.nearest_perch())
+				await _wait(0.6)
+				var top := TradeRoutes.bounds(post.visual, post)
+				print("AUTOTEST perch upgrade before: post height %.2f, model %s top %.2f, hero feet %.2f, model file %s" % [post.height, str(top.size.snapped(Vector3.ONE * 0.01)), post.global_position.y + top.end.y, hero.global_position.y, post.visual.model_file.get_file()])
+				await _camera_shot("perch_upgrade_1_before", hero.global_position + Vector3(4.0, 1.5, 4.0), hero.global_position + Vector3.UP * 0.5, 50.0)
+				for tech: String in ["Bastion"]:
+					Techs.activate(hero.player, tech)
+				for node in get_tree().get_nodes_in_group("buildings"):
+					(node as Building).refresh_from_techs()
+				await _wait(1.0)
+				top = TradeRoutes.bounds(post.visual, post)
+				print("AUTOTEST perch upgrade after: post height %.2f, model %s top %.2f, hero feet %.2f, model file %s, still on top %s" % [post.height, str(top.size.snapped(Vector3.ONE * 0.01)), post.global_position.y + top.end.y, hero.global_position.y, post.visual.model_file.get_file(), hero.perch == post])
+				await _camera_shot("perch_upgrade_2_after", hero.global_position + Vector3(4.0, 1.5, 4.0), hero.global_position + Vector3.UP * 0.5, 50.0)
+				await _camera_shot("perch_upgrade_3_side", hero.global_position + Vector3(7.0, -1.0, 0.0), hero.global_position, 50.0)
+			"perch_test":
+				var hero: Unit = main.hero
+				var base := hero.global_position + Vector3(0, 0, -6)
+				var post: Building = main.place_building("WallConnector", base + Vector3(-4, 0, 0), hero.player, true)
+				var tower: Building = main.place_building("Outpost", base + Vector3(6, 0, 0), hero.player, true)
+				var enemies: Array[Unit] = []
+				for index in 4:
+					var foe: Unit = main.spawn("Musketeer", base + Vector3(-6 + index * 4, 0, -14), main._civ(GameConfig.ENEMY_PLAYER), GameConfig.ENEMY_PLAYER)
+					foe.set_controller(AIController.new())
+					(foe.controller as AIController).command(Command.hold())
+					enemies.append(foe)
+				await _wait(1.0)
+				print("AUTOTEST perch kinds: post '%s' height %.1f, tower '%s' height %.1f" % [post.perch_kind() if post else "-", post.height if post else 0.0, tower.perch_kind() if tower else "-", tower.height if tower else 0.0])
+				for spot: Array in [[post, "post"], [tower, "tower"]]:
+					var building: Building = spot[0]
+					if building == null:
+						continue
+					_place(hero, building.global_position + Vector3(0, 0.2, 2.0 + building.radius))
+					await _wait(0.5)
+					var found: Building = main.session.nearest_perch()
+					main.session.climb_up(found)
+					await _wait(0.5)
+					print("AUTOTEST perch %s: climbed %s, manning %s, hero at %s visible %s targetable %s (building top %.1f), camera distance %.1f" % [spot[1], found == building, hero.manning,
+						str(hero.global_position.snapped(Vector3.ONE * 0.01)), hero.visible, hero.is_targetable(), building.global_position.y + building.height, main.rig.distance])
+					var hp_before := enemies.map(func(foe: Unit) -> float: return foe.hp if is_instance_valid(foe) else 0.0)
+					var direct: DirectController = main.session.direct
+					direct.select_weapon(true)
+					for shot in 3:
+						var target := enemies[shot % enemies.size()]
+						if not is_instance_valid(target):
+							continue
+						var to := target.chest_position() - hero.global_position
+						direct.aim_yaw = atan2(-to.x, -to.z)
+						direct.aim_pitch = atan2(to.y, Vector2(to.x, to.z).length())
+						direct.scripted_aiming = true
+						await _wait(0.4)
+						for attempt in 30:
+							await get_tree().physics_frame
+							var miss := direct.aim_point - target.chest_position()
+							if Vector2(miss.x, miss.z).length() < 1.0:
+								break
+							var flat_hero := Vector2(hero.global_position.x, hero.global_position.z)
+							var too_far := flat_hero.distance_to(Vector2(direct.aim_point.x, direct.aim_point.z)) > flat_hero.distance_to(Vector2(target.global_position.x, target.global_position.z))
+							direct.aim_pitch += deg_to_rad(-0.8 if too_far else 0.8)
+							var side := direct.aim_point - hero.global_position
+							direct.aim_yaw = lerp_angle(direct.aim_yaw, atan2(-to.x, -to.z) - (atan2(-side.x, -side.z) - atan2(-to.x, -to.z)), 0.5)
+						print("AUTOTEST perch aim: crosshair %.2f m from the target" % Vector2(direct.aim_point.x - target.global_position.x, direct.aim_point.z - target.global_position.z).length())
+						await _wait(0.3)
+						direct.scripted_attack = true
+						await _wait(0.3)
+						direct.scripted_attack = false
+						await _wait(2.2)
+					direct.scripted_aiming = false
+					await _shot("perch_%s_on_top" % spot[1])
+					var hp_after := enemies.map(func(foe: Unit) -> float: return foe.hp if is_instance_valid(foe) else 0.0)
+					print("AUTOTEST perch %s: enemy hp %s -> %s, still on top %s" % [spot[1], str(hp_before), str(hp_after), hero.perch == building])
+					main.session.climb_down()
+					await _wait(0.6)
+					print("AUTOTEST perch %s: climbed down to %s, ground %.2f" % [spot[1], str(hero.global_position.snapped(Vector3.ONE * 0.01)), WorldMap.height(hero.global_position.x, hero.global_position.z)])
+			"stretch_closeups":
+				for unit: Unit in _stretch:
+					if not is_instance_valid(unit):
+						continue
+					var box := TradeRoutes.bounds(unit.visual, unit) if unit.visual else AABB()
+					var center := unit.global_position + Vector3.UP * maxf(box.size.y * 0.5, 1.0)
+					var reach := maxf(maxf(box.size.x, box.size.z), box.size.y) * 1.6 + 2.0
+					print("AUTOTEST stretch %s %s: model box %s" % [unit.unit_name, step[2], str(box.size.snapped(Vector3.ONE * 0.01))])
+					if box.size.y > 6.0:
+						for player_node: AnimationPlayer in unit.visual.find_children("*", "AnimationPlayer", true, false):
+							var current := player_node.current_animation
+							print("AUTOTEST stretch player %s plays '%s' at %.2f of %s" % [player_node.get_parent().name, current, player_node.current_animation_position, str(player_node.get_animation_list().slice(0, 8))])
+							if current != "":
+								var animation := player_node.get_animation(current)
+								for track in animation.get_track_count():
+									var path := str(animation.track_get_path(track))
+									if path.contains("Spine1") or path.contains("Bip01:") or path.ends_with(":Bip01"):
+										print("AUTOTEST stretch track %s type %d first %s" % [path, animation.track_get_type(track), str(animation.track_get_key_value(track, 0)) if animation.track_get_key_count(track) > 0 else "-"])
+						for skeleton: Skeleton3D in unit.visual.find_children("*", "Skeleton3D", true, false):
+							var spine := skeleton.find_bone("Bip01 Spine1")
+							if spine >= 0:
+								print("AUTOTEST stretch local Spine1 pose %s rest %s" % [str(skeleton.get_bone_pose_position(spine)), str(skeleton.get_bone_rest(spine).origin)])
+						for skeleton: Skeleton3D in unit.visual.find_children("*", "Skeleton3D", true, false):
+							for bone in skeleton.get_bone_count():
+								var pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+								var offset := pose.origin - unit.global_position
+								var stretch := maxf(pose.basis.x.length(), maxf(pose.basis.y.length(), pose.basis.z.length()))
+								if offset.length() > 4.0 or stretch > 3.0:
+									print("AUTOTEST stretch bone %s/%s offset %s scale %.2f (skeleton under %s)" % [skeleton.get_parent().name, skeleton.get_bone_name(bone), str(offset.snapped(Vector3.ONE * 0.01)), stretch, skeleton.get_parent().get_parent().name])
+						for node in unit.visual.find_children("*", "MeshInstance3D", true, false):
+							var part := node as MeshInstance3D
+							var part_box := TradeRoutes.bounds(part, unit)
+							print("AUTOTEST stretch part %s (%s) box %s at %s skin %s" % [part.name, part.get_parent().name, str(part_box.size.snapped(Vector3.ONE * 0.01)), str(part_box.position.snapped(Vector3.ONE * 0.01)), part.skin != null])
+					await _camera_shot("stretch_%s_%s" % [unit.unit_name, step[2]], center + Vector3(reach, reach * 0.35, reach * 0.4), center, 45.0)
+			"stretch_move":
+				for unit: Unit in _stretch:
+					if is_instance_valid(unit):
+						(unit.controller as AIController).command(Command.move_to(unit.global_position + Vector3(0, 0, -float(step[2]))))
 			"cavalry_row":
 				var names: Array[String] = []
 				for unit_name: String in AssetCache.manifest.get("units", {}):
@@ -2162,6 +2893,136 @@ func _run() -> void:
 						for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
 							print("AUTOTEST coach mesh %s: surfaces %d, triangles %d" % [mesh.name, mesh.mesh.get_surface_count(),
 								(mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3])
+			"campaign_report":
+				var campaign: Campaign = main.campaign
+				if campaign == null:
+					print("AUTOTEST campaign %s: this map has no triggers" % step[2])
+					continue
+				var active := 0
+				for id: int in campaign.triggers:
+					if bool(campaign.triggers[id]["on"]):
+						active += 1
+				var owned := {}
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.is_alive():
+						owned[unit.player] = int(owned.get(unit.player, 0)) + 1
+				var top: Array = campaign.unsupported.keys()
+				top.sort_custom(func(a: String, b: String) -> bool: return int(campaign.unsupported[a]) > int(campaign.unsupported[b]))
+				print("AUTOTEST campaign %s: %d triggers, %d active, %d fired, %d named objects, %d armies, outcome '%s', hero %s, units per player %s" % [step[2],
+					campaign.triggers.size(), active, campaign.fired, campaign.named.size(), campaign.armies.size(), campaign.finished, main.hero.unit_name, str(owned)])
+				var panel: Label = main.hud.get("_objectives")
+				print("AUTOTEST campaign objectives: %s, panel %s" % [str(campaign.objective_lines()), "none" if panel == null else "visible %s at %s size %s text %s" % [panel.get_parent().visible, str(panel.get_parent().position), str(panel.get_parent().size), panel.text.replace(char(10), " | ")]])
+				print("AUTOTEST campaign quest vars %s, unsupported %s" % [str(campaign.quest_vars), str(top.slice(0, 12).map(func(kind: String) -> String: return "%s x%d" % [kind, int(campaign.unsupported[kind])]))])
+			"cliff_report":
+				var cliffs: Cliffs = main.field.cliffs
+				var vertex_total := 0
+				for chunk: MeshInstance3D in cliffs.get_children():
+					vertex_total += (chunk.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+				var best := Vector2i(-1, -1)
+				var best_count := 0
+				for tile: Vector2i in cliffs.tiles:
+					var near := 0
+					for other in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2)]:
+						if cliffs.tiles.has(tile + other):
+							near += 1
+					if near > best_count:
+						best_count = near
+						best = tile
+				_cliff_tile = best
+				for piece: String in cliffs._meshes:
+					var arrays: Array = cliffs._meshes[piece]
+					var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					var box := AABB(points[0], Vector3.ZERO)
+					for point in points:
+						box = box.expand(point)
+					var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+					var mean := Vector3.ZERO
+					for normal in normals:
+						mean += normal
+					var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+					var agree := 0
+					for corner in range(0, indices.size(), 3):
+						var a := points[indices[corner]]
+						var b := points[indices[corner + 1]]
+						var c := points[indices[corner + 2]]
+						var face := (b - a).cross(c - a)
+						var given := normals[indices[corner]] + normals[indices[corner + 1]] + normals[indices[corner + 2]]
+						if face.dot(given) > 0.0:
+							agree += 1
+					print("AUTOTEST cliff piece %s: box %s, mean normal %s, %d of %d triangles wound with +normal (cross(b-a, c-a))" % [piece, str(box), str((mean / normals.size()).snapped(Vector3.ONE * 0.01)), agree, indices.size() / 3])
+				print("AUTOTEST cliffs: grid %dx%d step %.2f m, %d cliff tiles %s, %d chunks, %d vertices, densest tile %s" % [cliffs.columns, cliffs.rows, cliffs.step,
+					cliffs.tiles.size(), str(cliffs.counts), cliffs.get_child_count(), vertex_total, str(best)])
+			"cliff_shot":
+				var cliffs: Cliffs = main.field.cliffs
+				if _cliff_tile.x < 0:
+					print("AUTOTEST %s: no cliff on this map" % step[2][0])
+					continue
+				var info: Dictionary = cliffs.tiles[_cliff_tile]
+				var corner := cliffs.vertex(_cliff_tile.x, _cliff_tile.y)
+				var center := corner + Vector3(cliffs.step * 0.5, 0.0, cliffs.z_sign * cliffs.step * 0.5)
+				var low := Vector3.ZERO
+				var high := Vector3.ZERO
+				var low_count := 0
+				var high_count := 0
+				for index in 4:
+					var offset: Vector2i = Cliffs.CORNERS[index]
+					var at := cliffs.vertex(_cliff_tile.x + offset.x, _cliff_tile.y + offset.y)
+					if float(info["top"][index]) == at.y and float(info["bottom"][index]) != at.y:
+						high += at
+						high_count += 1
+					else:
+						low += at
+						low_count += 1
+				low /= maxf(low_count, 1)
+				high /= maxf(high_count, 1)
+				var outward := Vector3(low.x - high.x, 0.0, low.z - high.z).normalized() if (low - high).length() > 0.01 else Vector3.FORWARD
+				var bottom := minf(float(info["bottom"].min()), float(info["bottom"].max()))
+				var top := float(info["top"].max())
+				center.y = (bottom + top) * 0.5
+				print("AUTOTEST cliff tile %s: %s turn %d, bottom %.1f top %.1f m, faces %s" % [str(_cliff_tile), info["piece"], int(info["turn"]), bottom, top, str(outward.snapped(Vector3.ONE * 0.01))])
+				match str(step[2][1]):
+					"face":
+						await _camera_shot(step[2][0], center + outward * 14.0 + Vector3.UP * 3.0, center, 55.0)
+					"above":
+						await _camera_shot(step[2][0], center + outward * 10.0 + Vector3.UP * 16.0, center, 55.0)
+					"wide":
+						await _camera_shot(step[2][0], center + outward * 40.0 + outward.cross(Vector3.UP) * 20.0 + Vector3.UP * 22.0, center, 55.0)
+					"top":
+						await _camera_shot(step[2][0], center + outward * 0.5 + Vector3.UP * 24.0, center, 50.0)
+					"low":
+						var ground := Vector3(center.x, bottom + 1.6, center.z)
+						await _camera_shot(step[2][0], ground + outward * 9.0 + outward.cross(Vector3.UP) * 7.0, ground + Vector3.UP * 1.5 - outward.cross(Vector3.UP) * 2.0, 60.0)
+			"route_end_shot":
+				var routes: TradeRoutes = main.trade_routes
+				var route: Dictionary = routes.routes[0]
+				var cap := float(route.get("cap", 0.0))
+				var length := float(route["length"])
+				var ribbon: MeshInstance3D = route["mesh"]
+				var ends: Node3D = route.get("ends")
+				var track: MeshInstance3D = route["track"]
+				var track_end := Vector3.ZERO
+				if track and track.mesh:
+					var track_vertices: PackedVector3Array = track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+					track_end = track_vertices[0]
+				print("AUTOTEST route end %s: %s length %.0f m, cap %.1f m, ribbon surfaces %d, end models %d, track starts %.1f m from the route start" % [step[2][0], routes.route_type(route), length, cap,
+					ribbon.mesh.get_surface_count() if ribbon and ribbon.mesh else 0, ends.get_child_count() if ends else 0,
+					Vector2(track_end.x, track_end.z).distance_to(Vector2(routes.point_at(route, 0.0).x, routes.point_at(route, 0.0).z)) if track else -1.0])
+				if ends:
+					for model: Node3D in ends.get_children():
+						print("AUTOTEST route end model at %s, x axis %s, scale %.2f" % [str(model.global_position.snapped(Vector3.ONE * 0.1)), str(model.global_basis.x.normalized().snapped(Vector3.ONE * 0.01)), model.global_basis.x.length()])
+				var which := int(step[2][1])
+				var tip := 0.0 if which != 1 else length
+				var inward := 1.0 if which != 1 else -1.0
+				var target := routes.point_at(route, tip + inward * maxf(cap, 8.0) * 0.45)
+				var back := routes.point_at(route, tip + inward * maxf(cap, 8.0) * 2.2)
+				var along := (target - back).normalized()
+				var side := along.cross(Vector3.UP).normalized()
+				if which == 2:
+					var seam := routes.point_at(route, tip + inward * cap)
+					await _camera_shot(step[2][0], seam + side * 5.0 - along * 2.0 + Vector3.UP * 2.0, seam + along * 3.0, 55.0)
+				else:
+					await _camera_shot(step[2][0], back + side * 6.0 + Vector3.UP * 14.0, target, 55.0)
 			"train_shot":
 				var routes: TradeRoutes = main.trade_routes
 				var route: Dictionary = routes.routes[0]
@@ -2335,6 +3196,16 @@ const AGE_GRID_COLUMNS := 5
 const AGE_GRID_STEP := 17.0
 var _age_buildings: Array[Building] = []
 var _cavalry: Array[Unit] = []
+var _patients: Array[Unit] = []
+var _factory: Building = null
+var _pen: Building = null
+var _herds: Array[ResourceSite] = []
+var _herd_food := 0.0
+var _hero_hp := 0.0
+var _wall_from := Vector3.ZERO
+var _wonder_offered := 0
+var _wall_to := Vector3.ZERO
+var _factory_before: Dictionary = {}
 var _age_center := AGE_GRID_CENTER
 var _frontier_before: Dictionary = {}
 var _frontier_index := -1
@@ -3296,6 +4167,10 @@ func _aim_at(target: Unit) -> void:
 	var offset := target.chest_position() - origin
 	main.session.direct.aim_yaw = atan2(-offset.x, -offset.z)
 	main.session.direct.aim_pitch = atan2(offset.y, Vector2(offset.x, offset.z).length())
+
+
+func _wait(seconds: float) -> void:
+	await get_tree().create_timer(seconds).timeout
 
 
 func _place(unit: Unit, at: Vector3) -> void:

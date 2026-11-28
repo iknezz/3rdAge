@@ -76,6 +76,14 @@ class TechTree:
         return names
 
 
+START_RESOURCES = {"Food": "food", "Wood": "wood", "Gold": "gold"}
+
+
+def proto_name(catalog, name):
+    element = catalog.units.get((name or "").lower())
+    return element.get("name", name) if element is not None else name
+
+
 def civ_rules(sources):
     for relative in CIV_SOURCES:
         root, _ = sources.xml(relative)
@@ -107,6 +115,9 @@ def civ_rules(sources):
                 "starting_units": [units.text(entry) for entry in find_all(civ, "startingunit")],
                 "town_starting_units": [units.text(entry) for entry in find_all(civ, "townstartingunit")],
                 "building_efficiency": number(units.text(find(civ, "buildingefficiency")), 0.0),
+                "resources": {kind: number(units.text(find(civ, tag)), 0.0) for kind, tag in START_RESOURCES.items() if find(civ, tag) is not None},
+                "unit_regen": [{"type": units.text(find(entry, "unittype")), "rate": number(units.text(find(entry, "rate")), 0.0),
+                                "idle": number(units.text(find(entry, "idletimeout")), 0.0)} for entry in find_all(civ, "unitregen")],
             }
         return result
     return {}
@@ -206,8 +217,11 @@ def build(catalog, civ_section, icon, extra_roots=()):
     civs = {}
     for civ in civ_section:
         rule = rules.get(civ, {})
-        civs[civ] = {key: rule.get(key) for key in ("age_techs", "blocktrain", "starting_units", "town_starting_units", "building_efficiency")
+        civs[civ] = {key: rule.get(key) for key in ("age_techs", "blocktrain", "starting_units", "town_starting_units", "building_efficiency", "resources", "unit_regen")
                      if rule.get(key) is not None}
+        for key in ("starting_units", "town_starting_units"):
+            if key in civs[civ]:
+                civs[civ][key] = [proto_name(catalog, name) for name in civs[civ][key]]
     log.info("techs    %d techs from %s for %d civs", len(exported), tree.label, len(civs))
     return {"format": TECHS_FORMAT, "source": tree.label, "techs": exported, "civs": civs}
 

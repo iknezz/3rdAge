@@ -1,6 +1,9 @@
 class_name ObjectVisual
 extends Node3D
 
+const MODE_IDLE := "Mode%d_Idle"
+const MODE_MIN := 6.0
+const MODE_MAX := 14.0
 const GHOST_VALID := Color(0.3, 1.0, 0.4, 0.45)
 const GHOST_INVALID := Color(1.0, 0.25, 0.2, 0.45)
 const IDLE := "idle"
@@ -15,17 +18,28 @@ const GROUND_YAW := PI
 const GROUND_DEPTH := 8.0
 const GROUND_FADE := 0.15
 const GROUND_UNBUILT := Color(0.8, 0.7, 0.55, 0.6)
+const LOCKED_VARIATION := "variationlocked"
+const DISTANCE_FADE := 0.08
+const SCENERY_DISTANCE := 140.0
+const RESOURCE_DISTANCE := 260.0
 
 var manifest: Dictionary = {}
 var model: Node3D = null
 var player := 0
 var selectors: Dictionary = {}
 var model_file := ""
+var draw_distance := 0.0
 var _random := RandomNumberGenerator.new()
 var _ghost: StandardMaterial3D = null
 var _ring: MeshInstance3D = null
 var animate := false
 var animator: AnimationPlayer = null
+var _walking := false
+var _modes: Dictionary = {}
+var _mode := 1
+var _mode_target := 1
+var _mode_timer := 0.0
+var _mode_transition := ""
 var health := 1.0
 var _fires: Array[Node] = []
 var ground: Decal = null
@@ -33,7 +47,16 @@ var _ground_shade := 1.0
 static var _idle_cache: Dictionary = {}
 
 
+static func limit_distance(root: Node, distance: float) -> void:
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		var geometry := node as GeometryInstance3D
+		geometry.visibility_range_end = distance
+		geometry.visibility_range_end_margin = distance * DISTANCE_FADE
+		geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
 func build(unit_name: String, owner_player: int, progress := 100.0, overrides := {}) -> bool:
+	set_process(not _modes.is_empty())
 	manifest = AssetCache.unit(unit_name)
 	if manifest.is_empty():
 		push_error("%s is not in the asset cache" % unit_name)
@@ -48,6 +71,8 @@ func build(unit_name: String, owner_player: int, progress := 100.0, overrides :=
 	if owner_player > 0:
 		selectors["Tech"] = Techs.visual_tech(owner_player, unit_name)
 	selectors["Destruction"] = 100.0
+	if Campaign.flags_of(manifest).has(LOCKED_VARIATION):
+		Variants.first_variation(manifest.get("body", []), selectors)
 	Variants.choose_variation(manifest.get("body", []), selectors, _random)
 	return set_progress(progress)
 
@@ -84,6 +109,8 @@ func set_progress(progress: float) -> bool:
 	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE
 	model.rotation.y = PI
 	add_child(model)
+	if draw_distance > 0.0:
+		ObjectVisual.limit_distance(model, draw_distance)
 	animator = null
 	_update_ground()
 	if _ghost:
@@ -307,7 +334,7 @@ func _scope() -> Dictionary:
 	return manifest
 
 
-func play_once(anim_name: String) -> float:
+func play_once(anim_name: String, loop := false) -> float:
 	if model == null or _ghost:
 		return 0.0
 	var variants: Array = _scope().get("anims", {}).get(anim_name, {}).get("variants", [])
@@ -315,10 +342,10 @@ func play_once(anim_name: String) -> float:
 	if variants.is_empty() or skeletons.is_empty():
 		return 0.0
 	var variant: Dictionary = variants[_random.randi() % variants.size()]
-	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), variant.get("layers", []), false)
+	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), variant.get("layers", []), loop)
 	if animation == null:
 		return 0.0
-	animation.loop_mode = Animation.LOOP_NONE
+	animation.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	if animator:
 		animator.queue_free()
 	var library := AnimationLibrary.new()
@@ -332,7 +359,77 @@ func play_once(anim_name: String) -> float:
 	return animation.length
 
 
+func set_walking(on: bool) -> void:
+	if on == _walking or model == null or _ghost:
+		return
+	_walking = on
+	if not on:
+		if animator:
+			animator.queue_free()
+			animator = null
+		_start_idle()
+		return
+	var variants: Array = _scope().get("anims", {}).get("Walk", {}).get("variants", [])
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if variants.is_empty() or skeletons.is_empty():
+		return
+	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), (variants[0] as Dictionary).get("layers", []), true)
+	if animation == null:
+		return
+	if animator:
+		animator.queue_free()
+	var library := AnimationLibrary.new()
+	library.add_animation("Walk", animation)
+	animator = AnimationPlayer.new()
+	animator.name = "Animator"
+	model.add_child(animator)
+	animator.root_node = NodePath("..")
+	animator.add_animation_library("", library)
+	animator.play("Walk")
+
+
+func _start_modes() -> bool:
+	var anims: Dictionary = _scope().get("anims", {})
+	if anims.has("Idle") or not anims.has(MODE_IDLE % 1):
+		return false
+	_modes = anims
+	_mode = 1
+	_mode_transition = ""
+	play_once(MODE_IDLE % _mode, true)
+	_mode_timer = _random.randf_range(MODE_MIN, MODE_MAX)
+	set_process(true)
+	return true
+
+
+func _process(delta: float) -> void:
+	if _modes.is_empty() or model == null:
+		set_process(false)
+		return
+	_mode_timer -= delta
+	if _mode_timer > 0.0:
+		return
+	if _mode_transition != "":
+		_mode = _mode_target
+		_mode_transition = ""
+		play_once(MODE_IDLE % _mode, true)
+		_mode_timer = _random.randf_range(MODE_MIN, MODE_MAX)
+		return
+	var options: Array[String] = []
+	for key: String in _modes:
+		if key.begins_with("Mode%d_Mode" % _mode):
+			options.append(key)
+	if options.is_empty():
+		_mode_timer = MODE_MAX
+		return
+	var pick := options[_random.randi() % options.size()]
+	_mode_target = int(pick.get_slice("_", 1).trim_prefix("Mode"))
+	_mode_transition = pick
+	_mode_timer = maxf(play_once(pick, false), 0.1)
+
+
 func _start_idle() -> void:
+	if _start_modes():
+		return
 	var key := "%s|%s" % [manifest.get("unit", ""), model_file]
 	if not _idle_cache.has(key):
 		_idle_cache[key] = _compose_idle()

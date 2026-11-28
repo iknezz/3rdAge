@@ -62,6 +62,16 @@ static func _matching(variants: Array, selectors: Dictionary) -> Array:
 	return matches
 
 
+static func first_variation(variants: Array, selectors: Dictionary) -> void:
+	if selectors.has("Variation"):
+		return
+	for variant: Dictionary in variants:
+		var value: Variant = variant.get("when", {}).get("Variation")
+		if value != null:
+			selectors["Variation"] = value
+			return
+
+
 static func choose_variation(variants: Array, selectors: Dictionary, random: RandomNumberGenerator) -> void:
 	if selectors.has("Variation"):
 		return

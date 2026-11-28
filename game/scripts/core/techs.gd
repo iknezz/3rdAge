@@ -242,6 +242,16 @@ func _apply_player_effect(player: int, state: Dictionary, subtype: String, effec
 		"resourcetricklerate":
 			if RESOURCES.has(resource) or resource == "XP":
 				state["trickle"][resource] = float(state["trickle"].get(resource, 0.0)) + amount
+		"market":
+			var component := str(effect.get("component", "")).to_lower()
+			var factors: Dictionary = state.get("market", {})
+			var current := float(factors.get(component, 1.0))
+			factors[component] = amount if str(effect.get("relativity", "")).to_lower() in ["absolute", "assign"] else current * amount
+			state["market"] = factors
+
+
+func market_factor(player: int, component: String) -> float:
+	return float(_state.get(player, {}).get("market", {}).get(component.to_lower(), 1.0))
 
 
 func add_effect(player: int, effect: Dictionary) -> void:

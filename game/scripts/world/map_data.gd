@@ -27,6 +27,12 @@ var starts: Array = []
 var map_types: Array = []
 var trade_routes: Array = []
 var mercs: Array = []
+var cliff_type := ""
+var triggers: Array = []
+var objectives: Array = []
+var player_names: Dictionary = {}
+var teams: Dictionary = {}
+var cliff_texture := ""
 
 
 static func load_map(map_id: String) -> MapData:
@@ -81,6 +87,12 @@ func _read(document: Dictionary) -> bool:
 	map_types = document.get("map_types", [])
 	trade_routes = document.get("trade_routes", [])
 	mercs = document.get("mercs", [])
+	cliff_type = str(document.get("cliff_type", ""))
+	triggers = document.get("triggers", [])
+	objectives = document.get("objectives", [])
+	player_names = document.get("player_names", {})
+	teams = document.get("teams", {})
+	cliff_texture = str(document.get("cliff_texture", ""))
 	size = Vector2(width, depth) * tile_size * unit_scale
 	var data_path := str(document.get("data", ""))
 	var full := base_dir.path_join(data_path.get_file()) if FileAccess.file_exists(base_dir.path_join(data_path.get_file())) else AssetCache.cache_path(data_path)

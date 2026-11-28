@@ -15,8 +15,11 @@ var placer: BuildPlacer = null
 var world: Node = null
 var forced_rts := false
 var vessel: Unit = null
+var _mode_before_perch := CameraRig.Mode.THIRD_PERSON
 var helm: ShipHelm = null
 const BOARD_REACH := 10.0
+const PERCH_REACH := 3.5
+const TOWER_CAMERA_DISTANCE := 9.0
 const ASHORE_REACH := 18.0
 const SHIP_CAMERA_DISTANCE := 16.0
 
@@ -107,8 +110,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("board") and not in_rts():
 		if vessel:
 			go_ashore()
-		else:
+		elif hero.perch:
+			climb_down()
+		elif nearest_ship():
 			board(nearest_ship())
+		elif nearest_perch():
+			climb_up(nearest_perch())
+		else:
+			notice.emit("No ship, wall post or watchtower of yours close enough (G).")
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("build_menu") and vessel == null and (in_rts() or hero.is_alive()):
 		placer.cancel()
@@ -147,6 +156,40 @@ func nearest_ship() -> Unit:
 				best_distance = distance
 				best = unit
 	return best
+
+
+func nearest_perch() -> Building:
+	var best: Building = null
+	var best_gap := PERCH_REACH
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or GameConfig.is_enemy(hero.player, building.player) or building.perch_kind() == "":
+			continue
+		var gap := Vector2(building.global_position.x - hero.global_position.x, building.global_position.z - hero.global_position.z).length() - building.radius
+		if gap < best_gap:
+			best_gap = gap
+			best = building
+	return best
+
+
+func climb_up(building: Building) -> void:
+	if not hero.enter_perch(building):
+		return
+	_mode_before_perch = rig.mode
+	if hero.manning:
+		if rig.mode != CameraRig.Mode.THIRD_PERSON:
+			rig.set_mode(CameraRig.Mode.THIRD_PERSON)
+		rig.distance = building.radius * 2.0 + TOWER_CAMERA_DISTANCE
+		notice.emit("You man the %s: aim and left-click to fire its guns (reloads every %.1f s). G to leave." % [building.display_name, building.ranged_rate])
+	else:
+		notice.emit("On top of the %s: aim and fire down at the enemy. G to climb down." % building.display_name)
+
+
+func climb_down() -> void:
+	hero.leave_perch(-direct.aim_basis().z)
+	rig.distance = GameConfig.THIRD_PERSON_DISTANCE
+	if rig.mode != _mode_before_perch and not in_rts():
+		rig.set_mode(_mode_before_perch)
 
 
 func board(ship: Unit) -> void:

@@ -21,6 +21,8 @@ const TERRAIN_SHADER := preload("res://shaders/terrain.gdshader")
 const TILES_SHADER := preload("res://shaders/terrain_tiles.gdshader")
 const WATER_SHADER := preload("res://shaders/water.gdshader")
 const DIRT_RADIUS := 16.0
+const HANDMADE_CLIFF_CELLS := 2.0
+const CLIFF_TEXTURE_METERS := 6.0
 const LAYERS := {
 	"grass_tex": "terrain/new_england/ground1_ne", "grass2_tex": "terrain/new_england/ground3_ne", "dirt_tex": "terrain/new_england/ground2_ne",
 	"forest_tex": "terrain/new_england/groundforest_ne", "cliff_tex": "terrain/new_england/cliff_side_ne",
@@ -32,6 +34,11 @@ var navigation_enabled := true
 var _fog_materials: Array[ShaderMaterial] = []
 var bakes := 0
 var columns := 0
+var cliffs: Cliffs = null
+var grass: Grass = null
+var outskirts: Outskirts = null
+var _layer_images: Dictionary = {}
+var _remap := PackedInt32Array()
 var rows := 0
 var _rebake_timer := -1.0
 
@@ -64,10 +71,34 @@ func build(towns: Array) -> void:
 	for side: Vector3 in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
 		var extent := Vector3(1.0 if side.x != 0.0 else size.x + 2.0, WALL_DEPTH, 1.0 if side.z != 0.0 else size.y + 2.0)
 		_box(extent, Vector3(side.x * (half.x + 0.5), floor_y + WALL_DEPTH * 0.5, side.z * (half.y + 0.5)))
-	add_child(_terrain_mesh(heights, towns))
+	cliffs = Cliffs.new()
+	cliffs.name = "Cliffs"
+	cliffs.setup(CELL * HANDMADE_CLIFF_CELLS)
+	var ground := _terrain_mesh(heights, towns) if WorldMap.data == null else _tile_mesh()
+	add_child(ground)
+	var rock := _cliff_material(ground.material_override)
+	cliffs.build(rock)
+	add_child(cliffs)
+	if bool(Settings.get_value("grass")):
+		grass = Grass.new()
+		grass.name = "Grass"
+		add_child(grass)
+		grass.build(cliffs, towns, _layer_images)
 	var water := _water()
 	if water:
 		add_child(water)
+	outskirts = Outskirts.new()
+	outskirts.name = "Outskirts"
+	add_child(outskirts)
+	var land := rock.duplicate() as Material
+	if land is ShaderMaterial:
+		(land as ShaderMaterial).set_shader_parameter("fog_enabled", 0.0)
+		if WorldMap.data:
+			var single := Image.create(1, 1, false, Image.FORMAT_R8)
+			single.set_pixel(0, 0, Color8(_edge_layer(), 0, 0))
+			(land as ShaderMaterial).set_shader_parameter("tile_map", ImageTexture.create_from_image(single))
+			(land as ShaderMaterial).set_shader_parameter("tiles", Vector2.ONE)
+	outskirts.build(land, water.material_override if water else (_water_material(true) if WorldMap.data else null))
 	var navigation := NavigationMesh.new()
 	navigation.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
@@ -141,6 +172,8 @@ func _terrain_mesh(heights: PackedFloat32Array, towns: Array) -> MeshInstance3D:
 			uv2[index] = Vector2(float(column) / (columns - 1), float(row) / (rows - 1))
 	for row in rows - 1:
 		for column in columns - 1:
+			if cliffs and cliffs.covers(_x(column) + CELL * 0.5, _z(row) + CELL * 0.5):
+				continue
 			var a := row * columns + column
 			indices.append_array([a, a + 1, a + columns, a + 1, a + columns + 1, a + columns])
 	var arrays := []
@@ -158,6 +191,88 @@ func _terrain_mesh(heights: PackedFloat32Array, towns: Array) -> MeshInstance3D:
 	ground.material_override = _map_material() if WorldMap.data else _handmade_material(towns)
 	_fog_materials.append(ground.material_override)
 	return ground
+
+
+func _edge_layer() -> int:
+	var map := WorldMap.data
+	var counts := {}
+	for i in map.width:
+		for j in map.depth:
+			if i != 0 and j != 0 and i != map.width - 1 and j != map.depth - 1:
+				continue
+			if map.is_wet_tile(i, j):
+				continue
+			var layer := _layer_of(map.tile_texture[i * map.depth + j])
+			counts[layer] = int(counts.get(layer, 0)) + 1
+	var best := 0
+	var best_count := -1
+	for layer: int in counts:
+		if int(counts[layer]) > best_count:
+			best_count = int(counts[layer])
+			best = layer
+	return best
+
+
+func _layer_of(texture_index: int) -> int:
+	return _remap[texture_index] if texture_index < _remap.size() and _remap[texture_index] >= 0 else 0
+
+
+func _tile_mesh() -> MeshInstance3D:
+	var count_x := cliffs.columns
+	var count_z := cliffs.rows
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	vertices.resize(count_x * count_z)
+	normals.resize(count_x * count_z)
+	for j in count_z:
+		for i in count_x:
+			var own := cliffs.height_at(i, j)
+			var slope_x := (cliffs.beside(own, cliffs.height_at(i + 1, j)) - cliffs.beside(own, cliffs.height_at(i - 1, j))) / (2.0 * cliffs.step)
+			var slope_z := (cliffs.beside(own, cliffs.height_at(i, j + 1)) - cliffs.beside(own, cliffs.height_at(i, j - 1))) / (2.0 * cliffs.step * cliffs.z_sign)
+			vertices[j * count_x + i] = cliffs.vertex(i, j)
+			normals[j * count_x + i] = Vector3(-slope_x, 1.0, -slope_z).normalized()
+	for j in count_z - 1:
+		for i in count_x - 1:
+			if cliffs.tiles.has(Vector2i(i, j)):
+				continue
+			var a := j * count_x + i
+			var b := a + 1
+			var c := a + count_x
+			var d := c + 1
+			if cliffs.z_sign > 0.0:
+				indices.append_array([a, b, c, b, d, c])
+			else:
+				indices.append_array([a, c, b, b, c, d])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var ground := MeshInstance3D.new()
+	ground.name = "Terrain"
+	ground.mesh = mesh
+	ground.layers = 1 | GameConfig.layer_bit(GameConfig.RENDER_GROUND)
+	ground.material_override = _map_material()
+	_fog_materials.append(ground.material_override)
+	return ground
+
+
+func _cliff_material(ground: Material) -> Material:
+	var map := WorldMap.data
+	if map == null or map.cliff_texture == "" or not ground is ShaderMaterial:
+		return ground
+	var texture := AssetCache.texture(map.cliff_texture)
+	if texture == null:
+		return ground
+	var material := (ground as ShaderMaterial).duplicate() as ShaderMaterial
+	material.set_shader_parameter("cliff_tex", texture)
+	material.set_shader_parameter("cliff_mix", 1.0)
+	material.set_shader_parameter("cliff_meters", CLIFF_TEXTURE_METERS)
+	_fog_materials.append(material)
+	return material
 
 
 func _handmade_material(towns: Array) -> ShaderMaterial:
@@ -195,6 +310,7 @@ func _map_material() -> ShaderMaterial:
 		if image.get_width() != LAYER_SIZE or image.get_height() != LAYER_SIZE:
 			image.resize(LAYER_SIZE, LAYER_SIZE, Image.INTERPOLATE_BILINEAR)
 		image.generate_mipmaps()
+		_layer_images[index] = image
 		remap[index] = layers.size()
 		if fallback < 0:
 			fallback = layers.size()
@@ -205,6 +321,7 @@ func _map_material() -> ShaderMaterial:
 		plain.generate_mipmaps()
 		layers.append(plain)
 		fallback = 0
+	_remap = remap
 	var tiles := Image.create(map.width, map.depth, false, Image.FORMAT_R8)
 	for i in map.width:
 		for j in map.depth:

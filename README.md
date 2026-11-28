@@ -96,7 +96,7 @@ All keys can be changed under **Options › Controls**.
 | **B** | Build menu |
 | **H** | Home City shipments |
 | **T** (hold) | Throw torches at a building |
-| **G** | Board a ship / go ashore |
+| **G** | Board a ship / go ashore; stand on your wall post or man your watchtower (you become the tower and fire its guns) / leave |
 | **Esc** | Free the mouse |
 
 </td><td>

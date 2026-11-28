@@ -10,6 +10,7 @@ const DEFAULTS := {
 	"master_volume": 0.9, "music_volume": 0.6, "sfx_volume": 0.9, "voice_volume": 0.9,
 	"fullscreen": false, "vsync": true, "msaa": 2, "shadows": true, "mouse_sensitivity": 1.0,
 	"player_name": "Explorer", "show_fps": true, "day_night": true, "day_minutes": 24.0, "weather": true, "fog_of_war": true,
+	"grass": true,
 }
 const MSAA_LEVELS := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const MSAA_NAMES := ["Off", "2x", "4x", "8x"]

@@ -489,8 +489,29 @@ dump(root, entry) / sample(root, model_entry, anim_entry, fps, model_index, anim
     Run the helper's dump / sample command on archive entries and return the parsed JSON.
 
 rest_transform(transform, conversion)
-    A Granny transform (flags say which parts are present) to converted translation, rotation and scale.
-    Shear is dropped (glTF has none); unit models have none.
+    A Granny transform (flags say which parts are present) to converted translation, rotation, scale and
+    whether its scale/shear matrix is sheared. The scale goes through split_scale_shear().
+
+is_sheared / split_scale_shear(rotation, scale_shear) / compose / rebind_sheared(bones, sheared)
+    Granny keeps each bone's scale as a 3x3 scale/shear matrix (the symmetric stretch left after taking
+    out the rotation); glTF only has a scale per axis. Taking just the matrix's diagonal, as before, was
+    exact for most bones but not for the ones whose matrix has off-diagonal terms (a stretch along a
+    slanted axis): 125 of the 3891 skinned models then had a rest pose that did not match their bind pose
+    and showed stretched or skewed parts standing still (travois, Oprichnik whips, Chinese flail and
+    meteor hammer riders, the stagecoach brake, colony bushes, native baskets, eagle chicks, seagull,
+    campaign characters' bags), and 832 animation tracks lost their shear.
+    split_scale_shear(): a matrix without off-diagonal terms (beyond SHEAR_TOLERANCE, 0.001) keeps its
+    diagonal exactly as before. Otherwise the scale is the length of each transformed axis (column norms,
+    one negated for a mirror) and the rest of the matrix, made a rotation by SVD, is folded into the bone's
+    rotation. rebind_sheared(): the inverse bind matrices of sheared bones and all their descendants are
+    rebuilt from the rest pose as converted (inverse of the composed T*R*S chain), so that pose now gives
+    exactly the modelled mesh. Because the approximation of a bone depends only on its own scale/shear
+    matrix, every animation in which that matrix stays the same deforms exactly too; only animations that
+    change the stretch itself (a flail chain lengthening) stay approximate. Inverse binds of other bones
+    keep Granny's values: some models are bound in a pose that differs from their rest pose on purpose
+    (bush_a's root turned 43 degrees), which a full rebuild would have changed.
+    clip_from_samples() applies the same split to every sampled frame whose matrix is sheared.
+    main.py SKIN_VERSION is part of every model and clip fingerprint, so the next import reconverts them.
 
 column(layout, rows, name)
     One named column of a variant vertex array, as a float array, plus its Granny member type.
@@ -681,7 +702,9 @@ DEFAULT_PROPS / --props
     Rock and underbrush models for decorating the map (cliff_rock_a-d_ne, underbrush_rock/bush_*_ne,
     lake_rocks*_ne), converted like unit models and listed in the manifest's "props" (art path -> glTF).
     Also the railway model art/terrain/trade_route/train_straight_a.gr2, which the game sweeps along
-    train routes as their rails.
+    train routes as their rails, and train_end_a.gr2, the rails' end piece placed at both route ends.
+    The three cliff pieces art/terrain/cliffs/straight.gr2, bottom_diagonal.gr2 and top_diagonal.gr2
+    (one tile, 2 units tall, untextured), which the game stretches along every cliff edge.
     The default textures now also include New England shorelines, cliff surfaces, the riverbed, underwater
     textures and the first ten frames of the animated lake water (art/terrain/water/lake1/).
 
@@ -1000,7 +1023,9 @@ apply_area(area)
     keeps low continents (Carolina at 0.5 m above the sea) dry up to their edge.
     build_cliff(): raises (or lowers) the area by the cliff height, steeply along rmSetAreaCliffEdge's
     edge sections and as ramps elsewhere, paints top, top edge, side and bottom edge textures from the
-    cliff type and marks the steep tiles as BLOCKED.
+    cliff type and marks the steep tiles as BLOCKED. CLIFF_BLEND is 1 tile (was 1.5): the steep sides
+    rise within one tile like AoE3's cliffs, so the game puts one row of cliff pieces on them instead of
+    two disagreeing rows. The cliff types used are kept in order (cliff_types) for the map document.
     plant_forest(): trees of the forest type on a jittered grid over the area's dry tiles; density
     (forest.xml or rmSetAreaForestDensity) decides how many grid points get a tree; underbrush protos are
     added near trees when the script asked for underbrush.
@@ -1173,6 +1198,12 @@ importer/gr2.py material_flags / wants_alpha_test / see_through_share
     re-converts them and nothing else; the "alpha" name rule reaches other models whenever they are
     re-converted.
 
+importer/main.py Importer.plan (optional attachment models)
+    An attachment model that cannot be converted (two files in the install are empty Granny files with no
+    model: skirmisher_1age_hat.gr2 and cacadore_4age_pack.gr2) is skipped with a warning, like the
+    optional death models. Before, it failed the whole unit, so the Skirmisher and the Cacadore were
+    missing from the game.
+
 importer/main.py MATERIAL_VERSION
     Part of every model's fingerprint, so changing how materials are written re-converts the models.
     Texture info handed to gr2 includes png_path, the decoded PNG in the cache, for the coverage test.
@@ -1278,18 +1309,29 @@ main.py
     the card techs are extra roots for techs.py, so techs.json has every card's effects and icon.
 
 homecity.py read_trade_routes / trade_units / trade_techs
-    traderoutes.json: route types (texture of the straight block, block size, travellers and "spacing",
-    each traveller's distance attribute: how far behind the one before it it runs) from
+    traderoutes.json: route types (texture of the straight block, the end block's texture end_texture
+    and, when the install has one, its model end_model (only train_end_a.gr2 exists), block size,
+    travellers and "spacing", each traveller's distance attribute: how far behind the one before it
+    it runs) from
     art/terrain/traderoutes.xml and the upgrade levels and length scale from data/traderoutes.xml.
     trade_units(): the Trading Post, the travellers and every unit the Trading Post and the Saloon can
     train (natives, outlaws, mercenaries), converted like other units. trade_techs(): the Trading Post's
     techs and every tribe's Native<SubCiv> tech (from the sockets' SubCiv), added to techs.json.
 
+main.py map_cliff
+    Picks each map's cliff type and converts its piecetex: a random map uses the first cliff type its
+    script asked for; a scenario uses the type whose side texture is painted on most of its tiles, or
+    else the first type whose piece texture lives in the map's most common terrain folder. The map
+    document gets cliff_type and cliff_texture (cache path of the PNG). 172 of the 191 maps have one.
+
 main.py (map objects)
     DEFAULT_MAP_OBJECTS also converts Nugget*, Native*, Socket*, PropsNative* and SM* (the animated native
     villagers), so treasures, native villages and sockets have models; DEFAULT_TEXTURES the trade-route
-    straight blocks. Map documents carry map_types, trade_routes and mercs when the map has them.
+    straight blocks and end blocks (*_straight_end_a, snow_end_a, train_end_a, temp_end_a). Map documents carry map_types, trade_routes and mercs when the map has them.
 
+randommap.py (version 7)
+    Version 6 made the cliffs one-tile steps, version 7 added cliff_types to the saved maps. The cliff
+    library also reads each type's piecetex (the rock texture of its cliff pieces).
 randommap.py (version 5)
     rmBuildTradeRoute keeps the terrain name; generate() exports every built route as points every
     ROUTE_STEP (6) units with their height, plus the map types (rmSetMapType) and the mercenaries
@@ -1300,3 +1342,72 @@ randommap.py (version 5)
 gr2.py read_mesh
     A mesh bound to a bone named like the mesh itself that the skeleton lacks (the native wigwams) is
     bound to the root bone instead of failing.
+
+civs.py enabled_protos (TechStatus chains), DEFAULT_CIVS, TECH_NAMES
+    The six expansion nations are exported too (XPIroquois, XPSioux, XPAztec, Japanese, Chinese, Indians;
+    the Asian Age0 techs are named YPAge0<Nation>). The Asian Age0 techs enable almost nothing themselves:
+    they activate other techs (TechStatus active) that do, so enabled_protos follows active-status chains
+    from the Age0 tech (at most 40 techs) and collects every ProtoUnit they enable. units.py: buildings
+    keep their nine cultures; a unit whose variants all have a culture other than westerneurope (native
+    and Asian villagers) is planned again with only the Tech filter. main.py converts every nation's
+    starting units; techs.py proto_name stores them with the proto's own spelling (civs.xml writes
+    xpIroquoisWarchief, the proto is xpIroquoisWarChief).
+gr2.py write_gltf (empty meshes)
+    A mesh with no vertices or no triangles is left out of the glTF; the Chinese Confucian Academy wonders
+    have one and failed to convert ("zero-size array" from the position bounds).
+
+triggers.py
+    Reads what the campaign scenarios script with: triggers, objectives, player names and teams. All 145
+    scenario files of the install parse (11 172 triggers, 46 kinds of condition, 142 kinds of effect).
+    Strings: Reader.text() is a u32 length (with the closing zero) and Latin-1 bytes, Reader.wide() a u32
+    character count and UTF-16 text.
+    read_triggers(): the TR chunk (version 9) holds five u32 (the last is the trigger count), then per
+    trigger four u32 (version 6, the trigger's id that Fire Event / Disable Trigger name, its editor group
+    and a priority), its name, a u32, five flag bytes (byte 1 active at the start, byte 2 run immediately,
+    byte 4 loop), the conditions and the effects. A condition or effect is a version, its name, a display
+    name, its parameters (version, name, display name, type, a count of values, each a wide string; text
+    parameters, type 22, carry one more u32 before each value), its XS expression and its XS commands
+    (each with a loop flag and loop parameters). The XS is not needed: the game implements the effects by
+    name. Unit parameters (type 4) are lists of scenario object names, areas (type 5) "x, y, z" in AoE3
+    units, armies "player,army", string ids "{12345}". What follows the triggers in the chunk is the
+    editor's trigger groups, which are skipped.
+    read_objectives(): the OM chunk (version 7): next id, count, then per objective its id, name, player,
+    a u32, the description's string id and inline text, the hint's string id and inline text (inline texts
+    are empty in the first campaign and filled in The Asian Dynasties), and 29 more bytes.
+    read_players(): BP chunks (version 143) give each player's number and display name ("Morgan Black"),
+    TE chunks (version 8) each team's players.
+    resolve_text(): replaces every "{id}" parameter with the string table's text and gives each objective
+    its description and hint (string table first, then the inline text, then its name). protos_in(): the
+    units the effects create or turn objects into (ProtoName, ProtoUnit), so they get converted.
+scenario.py objects "name"
+    Each object's scenario name, the string at the start of its UN chunk. It defaults to the number the
+    object got when it was placed, and triggers refer to objects by it ("45"), not by their position in
+    the file.
+main.py campaign data
+    Scenarios with triggers get "triggers", "objectives", "player_names" and "teams" in their map
+    document, with texts resolved from the string table. map_object_protos() also converts every proto
+    a scripted scenario's players own and every proto its triggers create, so the campaign units
+    (SPCMorgan, fort walls, tents, IGC units) have models. unit_textures() takes the first entry when a
+    unit lists two icons.
+
+main.py generator_objects / GENERATOR_PALETTE
+    Every object in World Generator/palette.json ("objects", written by --full-palette) that the proto
+    catalog knows is converted like a map object, so whatever a player paints on objects.png has a model.
+
+gr2.py REFERENCE_UNITS / read_model / clip_from_samples (one unit for every model and clip)
+    Granny files declare their units (ArtToolInfo.UnitsPerMeter). 4218 of the 4221 converted models use
+    0.615157485 (Ensemble's post-export tool); three come straight from 3ds Max in inches (39.37): the
+    age 1 and age 3 Chinese Arquebusier and the age 2 Japanese Sohei, whose skeleton and mesh really are
+    64 times larger. Models used to keep their own units, so those three were 64 times too big in the
+    game, and a clip shared by many units was stored in the units of whichever model sampled it first:
+    the volley clips were sampled with the inch Arquebusier (first in sort order), which stretched every
+    Musketeer and John Black to 40 m while firing or standing in volley stance. Every model is now
+    converted to REFERENCE_UNITS (points and inverse bind translations scaled by reference / declared
+    units) and every clip into the same units (anim units -> reference), so one copy of each clip fits
+    every unit. main.py UNITS_VERSION is part of the model and clip fingerprints.
+hold_sane(values) / SANE_TRANSLATION
+    Some building collapse clips come out of sampling with corrupt translations (debris bones valid on
+    the first frame, then 1e22 and more): the debris vanished at once and the bounds became enormous.
+    A translation that is not finite or beyond 500 units now holds the bone's last valid value. Why the
+    sampling corrupts them is not found yet.
+

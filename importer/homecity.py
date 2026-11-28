@@ -145,8 +145,15 @@ def read_trade_routes(sources):
         straight = techs.find(route, "straight")
         decal = techs.find(straight, "decal") if straight is not None else None
         texture = units.text(decal) if decal is not None else (straight.text or "").strip() if straight is not None else ""
+        end = techs.find(route, "end")
+        end_decal = techs.find(end, "decal") if end is not None else None
+        end_texture = units.text(end_decal) if end_decal is not None else (end.text or "").strip() if end is not None else ""
+        end_model = (end.text or "").strip().replace("\\", "/") if end is not None else ""
+        end_model = "art/" + end_model + ".gr2" if end_model and sources.find("art/" + end_model + ".gr2") is not None else ""
         routes[name] = {
             "texture": "art/" + texture.replace("\\", "/") + ".ddt" if texture else "",
+            "end_texture": "art/" + end_texture.replace("\\", "/") + ".ddt" if end_texture else "",
+            "end_model": end_model,
             "block": techs.number(route.get("blocksize", "16"), 16.0),
             "nautical": (route.get("nautical", "false") or "").lower() == "true",
             "units": [units.text(unit) for unit in techs.find_all(techs.find(route, "units"), "unit")],

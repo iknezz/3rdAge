@@ -20,7 +20,9 @@ LOWPOLY_BRANCH = "lowpoly"
 ANIMFILE_KNOWN = {"definebone", "attachment", "component", "anim", "submodel"}
 COMPONENT_KNOWN = {"assetreference", "logic", "attach", "decal", "submodelref"}
 DEFAULT_FILTERS = {"Culture": ["westerneurope"], "Tech": ["none"]}
-BUILDING_FILTERS = {"Culture": ["westerneurope", "easterneurope", "mediterranean"]}
+BUILDING_FILTERS = {"Culture": ["westerneurope", "easterneurope", "mediterranean", "iroquois", "sioux", "aztec",
+                                "japanese", "chinese", "indian"]}
+UNIT_FALLBACK_FILTERS = {"Tech": ["none"]}
 BUILDING_TYPE = "Building"
 MAX_SYNCED_DEPTH = 2
 CIV_SOURCES = ["data/civs.xml.xmb"]
@@ -389,9 +391,16 @@ def is_building(unit):
 
 
 def plan_unit(catalog, name, lod="normal", filters=None):
+    if filters is None and not is_building(catalog.unit(name)):
+        try:
+            return plan_unit(catalog, name, lod, DEFAULT_FILTERS)
+        except UnitError as error:
+            if "passes the filters" not in str(error):
+                raise
+            return plan_unit(catalog, name, lod, UNIT_FALLBACK_FILTERS)
     unit = catalog.unit(name)
     if filters is None:
-        filters = BUILDING_FILTERS if is_building(unit) else DEFAULT_FILTERS
+        filters = BUILDING_FILTERS
     anim_file = text(unit.find("animfile"))
     if not anim_file:
         raise UnitError(f"unit {name!r} has no AnimFile in proto")

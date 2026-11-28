@@ -104,7 +104,7 @@ func _identity_row() -> Control:
 	grid.add_child(_caption("Nation"))
 	_nation = OptionButton.new()
 	for civ: String in MatchSetup.CIVS:
-		_nation.add_item(civ)
+		_nation.add_item(MatchSetup.civ_label(civ))
 	_nation.custom_minimum_size = Vector2(170, 0)
 	_nation.item_selected.connect(func(_index: int) -> void:
 		_store_names()

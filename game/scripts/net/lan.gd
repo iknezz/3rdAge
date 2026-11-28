@@ -16,12 +16,17 @@ const MAX_CLIENTS := 7
 const TIMEOUT_LIMIT := 32
 const TIMEOUT_MIN_MS := 20000
 const TIMEOUT_MAX_MS := 60000
+const UPNP_TIMEOUT_MS := 2000
+const UPNP_DESCRIPTION := "3rdAge"
 
 var hosting := false
 var joined := false
 var games := {}
 var status := ""
 var _broadcaster: PacketPeerUDP = null
+var external_address := ""
+var _upnp: UPNP = null
+var _upnp_thread: Thread = null
 var _listener: PacketPeerUDP = null
 var _broadcast_timer := 0.0
 
@@ -55,7 +60,41 @@ func host() -> bool:
 	_broadcaster.set_broadcast_enabled(true)
 	_broadcaster.bind(0)
 	_set_status("Hosting on port %d. Addresses: %s" % [GAME_PORT, ", ".join(local_addresses())])
+	_open_router_port()
 	return true
+
+
+func _open_router_port() -> void:
+	if _upnp_thread != null or OS.has_feature("headless") or GameConfig.ignore_player_input:
+		return
+	_upnp_thread = Thread.new()
+	_upnp_thread.start(_map_port)
+
+
+func _map_port() -> void:
+	var upnp := UPNP.new()
+	var found := upnp.discover(UPNP_TIMEOUT_MS, 2, "InternetGatewayDevice")
+	var gateway := upnp.get_gateway() if found == UPNP.UPNP_RESULT_SUCCESS else null
+	var address := ""
+	if gateway and gateway.is_valid_gateway() and upnp.add_port_mapping(GAME_PORT, GAME_PORT, UPNP_DESCRIPTION, "UDP") == UPNP.UPNP_RESULT_SUCCESS:
+		address = upnp.query_external_address()
+	call_deferred("_router_port_opened", upnp if address != "" else null, address)
+
+
+func _router_port_opened(upnp: UPNP, address: String) -> void:
+	if _upnp_thread:
+		_upnp_thread.wait_to_finish()
+		_upnp_thread = null
+	if not hosting:
+		if upnp:
+			upnp.delete_port_mapping(GAME_PORT, "UDP")
+		return
+	_upnp = upnp
+	external_address = address
+	if address != "":
+		_set_status("Hosting on port %d. LAN: %s. Internet players can join at %s (router port opened)." % [GAME_PORT, ", ".join(local_addresses()), address])
+	else:
+		_set_status("Hosting on port %d. Addresses: %s. The router did not open the port: forward UDP %d for internet play, or use a VPN." % [GAME_PORT, ", ".join(local_addresses()), GAME_PORT])
 
 
 func browse() -> void:
@@ -89,6 +128,10 @@ func join(address: String) -> bool:
 
 
 func leave() -> void:
+	if _upnp:
+		_upnp.delete_port_mapping(GAME_PORT, "UDP")
+		_upnp = null
+	external_address = ""
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -196,8 +239,12 @@ func _on_peer_disconnected(id: int) -> void:
 		return
 	for index in MatchSetup.slots.size():
 		if int(MatchSetup.slots[index].get("peer", 0)) == id and MatchSetup.slots[index]["kind"] == MatchSetup.KIND_HUMAN:
-			MatchSetup.set_slot(index, {"kind": MatchSetup.KIND_OPEN})
-			_chat.rpc("%s left the lobby." % str(MatchSetup.slots[index].get("name", "A player")))
+			if Net.started:
+				MatchSetup.set_slot(index, {"peer": 0, "dropped": true})
+				_chat.rpc("%s lost the connection; they can rejoin by joining this game again." % str(MatchSetup.slots[index].get("name", "A player")))
+			else:
+				MatchSetup.set_slot(index, {"kind": MatchSetup.KIND_OPEN})
+				_chat.rpc("%s left the lobby." % str(MatchSetup.slots[index].get("name", "A player")))
 
 
 func _on_connected() -> void:
@@ -231,6 +278,17 @@ func _request_join(player_name: String, protocol: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if protocol != PROTOCOL:
 		_refuse.rpc_id(id, "Version mismatch: the host runs %s." % PROTOCOL)
+		return
+	if Net.started:
+		for index in MatchSetup.slots.size():
+			var slot: Dictionary = MatchSetup.slots[index]
+			if slot["kind"] == MatchSetup.KIND_HUMAN and bool(slot.get("dropped", false)) and str(slot.get("name", "")) == player_name:
+				MatchSetup.set_slot(index, {"peer": id, "dropped": false})
+				Net.rejoin(MatchSetup.player_of(index), id)
+				_begin.rpc_id(id, MatchSetup.to_dict(), MatchSetup.game_seed)
+				_chat.rpc("%s rejoined the game." % player_name)
+				return
+		_refuse.rpc_id(id, "The game has already started.")
 		return
 	for index in MatchSetup.slots.size():
 		if MatchSetup.slots[index]["kind"] == MatchSetup.KIND_OPEN:

@@ -19,6 +19,10 @@ const PATH_STEP := 1.5
 const RIBBON_COLUMNS := 8
 const RAIL_ROUTE := "train"
 const TRACK_MODEL := "art/terrain/trade_route/train_straight_a.gr2"
+const END_MIN_BLOCKS := 3.0
+const END_MODEL_AXIS := 1.0
+const STATION_EPSILON := 0.01
+const END_OVERLAP := 0.3
 const BOGIE := 2.0
 const MIN_BOGIE := 0.5
 const BOGIE_SHARE := 0.3
@@ -134,33 +138,99 @@ func route_type(route: Dictionary) -> String:
 
 
 func _build_mesh(route: Dictionary) -> void:
-	for key: String in ["mesh", "track"]:
-		if route[key] != null and is_instance_valid(route[key]):
+	for key: String in ["mesh", "track", "ends"]:
+		if route.get(key) != null and is_instance_valid(route[key]):
 			(route[key] as Node).queue_free()
 		route[key] = null
 	route["rail_top"] = 0.0
 	var kind := route_type(route)
 	var info: Dictionary = data.get("routes", {}).get(kind, {})
 	var width := float(info.get("block", DEFAULT_BLOCK)) * GameConfig.AOE3_UNIT_SCALE
-	var texture_path := str(info.get("texture", "")).to_lower().trim_prefix("art/").get_basename()
-	var texture := AssetCache.texture("textures/%s.png" % texture_path) if texture_path != "" else null
+	var texture := _route_texture(str(info.get("texture", "")))
+	var end_texture := _route_texture(str(info.get("end_texture", "")))
+	var length := float(route["length"])
+	var cap := width if texture and end_texture and length >= width * END_MIN_BLOCKS else 0.0
+	route["cap"] = cap
+	var ribbon := ArrayMesh.new()
+	if cap > 0.0:
+		var repeats := maxf(roundf((length - 2.0 * cap) / width), 1.0)
+		var middle := maxf(length - 2.0 * cap, 0.001)
+		_add_ribbon(ribbon, route, width, cap, length - cap, func(along: float) -> float: return (along - cap) / middle * repeats, false, _route_material(texture))
+		var end_material := _route_material(end_texture)
+		_add_ribbon(ribbon, route, width, 0.0, cap, func(along: float) -> float: return 1.0 - along / cap, true, end_material)
+		_add_ribbon(ribbon, route, width, length - cap, length, func(along: float) -> float: return (along - length + cap) / cap, false, end_material)
+	else:
+		_add_ribbon(ribbon, route, width, 0.0, length, func(along: float) -> float: return along / width, false, _route_material(texture))
+	var mesh := MeshInstance3D.new()
+	mesh.name = "Route"
+	mesh.mesh = ribbon
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mesh)
+	route["mesh"] = mesh
+	if kind == RAIL_ROUTE:
+		var ends := _build_track_ends(route, str(info.get("end_model", "")), cap)
+		var track := _build_track(route, width, maxf(cap - END_OVERLAP, 0.0) if ends else 0.0)
+		if track:
+			add_child(track)
+			route["track"] = track
+		if ends:
+			add_child(ends)
+			route["ends"] = ends
+
+
+func _route_texture(art_path: String) -> Texture2D:
+	var relative := art_path.to_lower().trim_prefix("art/").get_basename()
+	return AssetCache.texture("textures/%s.png" % relative) if relative != "" else null
+
+
+func _route_material(texture: Texture2D) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = texture
+	material.albedo_color = Color.WHITE if texture else Color(0.55, 0.45, 0.3)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.roughness = 1.0
+	material.texture_repeat = true
+	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	material.render_priority = 1
+	return material
+
+
+func _stations(route: Dictionary, from_along: float, to_along: float) -> Array[Dictionary]:
 	var points: PackedVector3Array = route["points"]
 	var cumulative: PackedFloat32Array = route["cumulative"]
+	var result: Array[Dictionary] = [{"at": point_at(route, from_along), "tangent": _tangent_along(route, from_along), "along": from_along}]
+	for index in points.size():
+		if cumulative[index] > from_along + STATION_EPSILON and cumulative[index] < to_along - STATION_EPSILON:
+			result.append({"at": points[index], "tangent": tangent_at(points, index), "along": cumulative[index]})
+	result.append({"at": point_at(route, to_along), "tangent": _tangent_along(route, to_along), "along": to_along})
+	return result
+
+
+func _tangent_along(route: Dictionary, along: float) -> Vector3:
+	var points: PackedVector3Array = route["points"]
+	var cumulative: PackedFloat32Array = route["cumulative"]
+	return tangent_at(points, clampi(cumulative.bsearch(along), 0, points.size() - 1))
+
+
+func _add_ribbon(ribbon: ArrayMesh, route: Dictionary, width: float, from_along: float, to_along: float, u_of: Callable, turned: bool, material: Material) -> void:
+	var stations := _stations(route, from_along, to_along)
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var normals := PackedVector3Array()
-	for index in points.size():
-		var side := tangent_at(points, index).cross(Vector3.UP).normalized() * width
+	for station: Dictionary in stations:
+		var side := (station["tangent"] as Vector3).cross(Vector3.UP).normalized() * width
+		var u := float(u_of.call(float(station["along"])))
 		for column in RIBBON_COLUMNS + 1:
 			var share := float(column) / RIBBON_COLUMNS
-			var at := points[index] + side * (0.5 - share)
+			var at: Vector3 = station["at"] + side * (0.5 - share)
 			at.y = WorldMap.height(at.x, at.z) + ROUTE_LIFT
 			vertices.append(at)
-			uvs.append(Vector2(cumulative[index] / width, 1.0 - share))
+			uvs.append(Vector2(u, share if turned else 1.0 - share))
 			normals.append(Vector3.UP)
 	var indices := PackedInt32Array()
 	var row := RIBBON_COLUMNS + 1
-	for index in points.size() - 1:
+	for index in stations.size() - 1:
 		for column in RIBBON_COLUMNS:
 			var a := index * row + column
 			var b := a + row
@@ -171,58 +241,37 @@ func _build_mesh(route: Dictionary) -> void:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
-	var ribbon := ArrayMesh.new()
 	ribbon.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = texture
-	material.albedo_color = Color.WHITE if texture else Color(0.55, 0.45, 0.3)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = 1.0
-	material.texture_repeat = true
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	material.render_priority = 1
-	var mesh := MeshInstance3D.new()
-	mesh.name = "Route"
-	mesh.mesh = ribbon
-	mesh.material_override = material
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mesh)
-	route["mesh"] = mesh
-	if kind == RAIL_ROUTE:
-		var track := _build_track(route, width)
-		if track:
-			add_child(track)
-			route["track"] = track
+	ribbon.surface_set_material(ribbon.get_surface_count() - 1, material)
 
 
-func _build_track(route: Dictionary, width: float) -> MeshInstance3D:
+func _build_track(route: Dictionary, width: float, cap: float) -> MeshInstance3D:
 	var profile := _track_profile()
 	if profile.is_empty():
 		return null
 	var scale := GameConfig.AOE3_UNIT_SCALE
-	var points: PackedVector3Array = route["points"]
-	var cumulative: PackedFloat32Array = route["cumulative"]
+	var stations := _stations(route, cap, float(route["length"]) - cap)
 	var shape: Array = profile["vertices"]
 	var top := float(profile["top"])
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	for index in points.size():
-		var tangent := tangent_at(points, index)
+	for station: Dictionary in stations:
+		var tangent: Vector3 = station["tangent"]
 		var side := tangent.cross(Vector3.UP).normalized()
+		var center: Vector3 = station["at"]
 		for corner: Dictionary in shape:
-			var at := points[index] + side * float(corner["z"]) * scale
+			var at := center + side * float(corner["z"]) * scale
 			var blend := clampf(float(corner["y"]) / top, 0.0, 1.0) if top > 0.0 else 1.0
-			at.y = lerpf(WorldMap.height(at.x, at.z), points[index].y, blend) + ROUTE_LIFT + float(corner["y"]) * scale
+			at.y = lerpf(WorldMap.height(at.x, at.z), center.y, blend) + ROUTE_LIFT + float(corner["y"]) * scale
 			var normal: Vector3 = corner["normal"]
 			vertices.append(at)
 			normals.append((tangent * normal.x + Vector3.UP * normal.y + side * normal.z).normalized())
-			uvs.append(Vector2(cumulative[index] / width, float(corner["v"])))
+			uvs.append(Vector2(float(station["along"]) / width, float(corner["v"])))
 	var strip: PackedInt32Array = profile["strip"]
 	var count := shape.size()
 	var indices := PackedInt32Array()
-	for index in points.size() - 1:
+	for index in stations.size() - 1:
 		for slot in range(0, strip.size(), 2):
 			indices.append((index + strip[slot]) * count + strip[slot + 1])
 	var arrays := []
@@ -241,15 +290,66 @@ func _build_track(route: Dictionary, width: float) -> MeshInstance3D:
 	return instance
 
 
+func _build_track_ends(route: Dictionary, model_path: String, cap: float) -> Node3D:
+	if cap <= 0.0 or model_path == "":
+		return null
+	var relative := _prop_path(model_path)
+	if relative == "":
+		return null
+	var holder := Node3D.new()
+	holder.name = "TrackEnds"
+	var length := float(route["length"])
+	for spot: Array in [[0.0, cap], [length, length - cap]]:
+		var model := AssetCache.instantiate(relative)
+		if model == null:
+			holder.free()
+			return null
+		var outer := point_at(route, float(spot[0]))
+		var inner := point_at(route, float(spot[1]))
+		var along := (outer - inner) * END_MODEL_AXIS
+		if along.length() < 0.01:
+			model.free()
+			continue
+		var x_axis := along.normalized()
+		var z_axis := x_axis.cross(Vector3.UP).normalized()
+		var y_axis := z_axis.cross(x_axis).normalized()
+		var scale := GameConfig.AOE3_UNIT_SCALE
+		holder.add_child(model)
+		var basis := Basis(x_axis, y_axis, z_axis)
+		model.transform = Transform3D(basis.scaled_local(Vector3.ONE * scale), inner - x_axis * _model_start(model) * scale + Vector3.UP * ROUTE_LIFT)
+	return holder
+
+
+static func _model_start(model: Node3D) -> float:
+	var start := INF
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh.mesh == null:
+			continue
+		var box := mesh.mesh.get_aabb()
+		var to_model := Transform3D.IDENTITY
+		var walker: Node = mesh
+		while walker != model and walker is Node3D:
+			to_model = (walker as Node3D).transform * to_model
+			walker = walker.get_parent()
+		for corner in 8:
+			start = minf(start, (to_model * box.get_endpoint(corner)).x)
+	return start if start < INF else 0.0
+
+
+func _prop_path(art_path: String) -> String:
+	var props: Dictionary = AssetCache.manifest.get("props", {})
+	for key: String in props:
+		if key.to_lower().replace("\\", "/") == art_path.to_lower():
+			return str(props[key])
+	return ""
+
+
 func _track_profile() -> Dictionary:
 	if _profile_read:
 		return _profile
 	_profile_read = true
-	var relative := ""
-	var props: Dictionary = AssetCache.manifest.get("props", {})
-	for key: String in props:
-		if key.to_lower().replace("\\", "/") == TRACK_MODEL:
-			relative = str(props[key])
+	var relative := _prop_path(TRACK_MODEL)
 	if relative == "":
 		return _profile
 	var model := AssetCache.instantiate(relative)

@@ -20,6 +20,10 @@ const TRACK_TOAST_SECONDS := 5.0
 const NOTICE_SECONDS := 6.0
 const HIT_MARKER_SECONDS := 0.2
 const HIT_COLOR := Color(1.0, 0.3, 0.25)
+const OBJECTIVES_AT := Vector2(-8, 84)
+const OBJECTIVES_TITLE := "Objectives"
+const DIALOGUE_AT := Vector2(0, -300)
+const DIALOGUE_WIDTH := 640.0
 
 var session: PlayerSession = null
 var _info: Label
@@ -51,6 +55,9 @@ var _card_portrait: TextureRect = null
 var _card_name: Label = null
 var _card_health: ProgressBar = null
 var _track_tween: Tween = null
+var _objectives: Label = null
+var _dialogue: Label = null
+var _dialogue_tween: Tween = null
 
 
 func _ready() -> void:
@@ -80,6 +87,15 @@ func _ready() -> void:
 	add_child(_box)
 	_track = _framed(14, Control.PRESET_TOP_RIGHT, Vector2(-8, 46))
 	_track.get_parent().modulate.a = 0.0
+	_pin_right(_track.get_parent() as Control, Vector2(-8, 46))
+	_objectives = _framed(13, Control.PRESET_TOP_RIGHT, OBJECTIVES_AT)
+	_objectives.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_pin_right(_objectives.get_parent() as Control, OBJECTIVES_AT)
+	_objectives.get_parent().visible = false
+	_dialogue = _framed(16, Control.PRESET_CENTER_BOTTOM, DIALOGUE_AT)
+	_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_dialogue.custom_minimum_size = Vector2(DIALOGUE_WIDTH, 0)
+	_dialogue.get_parent().modulate.a = 0.0
 	Music.track_started.connect(_on_track_started)
 
 
@@ -128,6 +144,22 @@ func show_notice(text: String) -> void:
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(NOTICE_SECONDS)
 	_notice_tween.tween_property(panel, "modulate:a", 0.0, 1.0)
+
+
+func show_objectives(lines: Array[String]) -> void:
+	_objectives.text = OBJECTIVES_TITLE + "\n" + "\n".join(lines)
+	_objectives.get_parent().visible = not lines.is_empty()
+
+
+func show_dialogue(text: String, seconds: float) -> void:
+	_dialogue.text = text
+	if _dialogue_tween:
+		_dialogue_tween.kill()
+	var panel := _dialogue.get_parent() as Control
+	panel.modulate.a = 1.0
+	_dialogue_tween = create_tween()
+	_dialogue_tween.tween_interval(seconds)
+	_dialogue_tween.tween_property(panel, "modulate:a", 0.0, 0.6)
 
 
 func _on_hero_hit_landed(_target: Unit, _amount: float) -> void:
@@ -337,7 +369,7 @@ func _update_resource_bar() -> void:
 	var player := session.hero.player
 	for kind: String in RESOURCE_ICONS:
 		var label: Label = _resource_values[kind]
-		label.text = str(label.get_meta("prefix", "")) + str(floori(Economy.amount(player, kind)))
+		label.text = str(label.get_meta("prefix", "")) + str(floori(Economy.amount(player, kind) + 0.01))
 	var population: Label = _resource_values["Population"]
 	population.text = str(population.get_meta("prefix", "")) + "%d/%d" % [Economy.population(player), Economy.population_cap(player)]
 	var progress := Economy.age_progress(player)
@@ -365,6 +397,18 @@ func _on_box_changed(rect: Rect2, shown: bool) -> void:
 	_box.visible = shown
 	_box.position = rect.position
 	_box.size = rect.size
+
+
+func _pin_right(panel: Control, at: Vector2) -> void:
+	panel.anchor_left = 1.0
+	panel.anchor_right = 1.0
+	panel.anchor_top = 0.0
+	panel.anchor_bottom = 0.0
+	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	panel.offset_right = at.x
+	panel.offset_left = at.x
+	panel.offset_top = at.y
+	panel.offset_bottom = at.y
 
 
 func _framed(size: int, preset: int, at: Vector2) -> Label:
@@ -489,9 +533,13 @@ func _update_hero_card(rts: bool) -> void:
 		return
 	if _card_portrait.texture == null and hero.visual:
 		_card_portrait.texture = hero.visual.portrait()
+	var share := hero.hp / maxf(hero.max_hp, 1.0)
 	_card_name.text = hero.display_name()
-	_card_health.value = hero.hp / maxf(hero.max_hp, 1.0) * 100.0
-	(_card_health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.25, 0.75, 0.2).lerp(Color(0.85, 0.15, 0.1), 1.0 - hero.hp / maxf(hero.max_hp, 1.0))
+	if hero.manning and is_instance_valid(hero.perch):
+		share = hero.perch.hp / maxf(hero.perch.max_hp, 1.0)
+		_card_name.text = hero.perch.display_name
+	_card_health.value = share * 100.0
+	(_card_health.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.25, 0.75, 0.2).lerp(Color(0.85, 0.15, 0.1), 1.0 - share)
 
 
 func _label(size: int, preset: int) -> Label:
@@ -508,6 +556,10 @@ func _label(size: int, preset: int) -> Label:
 
 func _weapon_text() -> String:
 	var hero := session.hero
+	if hero.manning and is_instance_valid(hero.perch):
+		var tower := hero.perch
+		var guns := "reloading %.1f s" % tower.reload_left() if tower.reload_left() > 0.0 else "loaded"
+		return "%s  %d / %d  —  Guns (%s)  %d dmg" % [tower.display_name, ceili(tower.hp), ceili(tower.max_hp), guns, roundi(tower.ranged_damage)]
 	var status := "%s  %d / %d" % [hero.display_name(), ceili(hero.hp), ceili(hero.max_hp)]
 	match hero.life:
 		Unit.Life.KNOCKED_OUT:

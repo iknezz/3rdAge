@@ -199,7 +199,7 @@ func _fire() -> void:
 	var max_range := ranged.reach * GameConfig.MUSKET_MAX_RANGE_FACTOR
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * max_range,
 		GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS))
-	query.exclude = [unit.get_rid()]
+	query.exclude = [unit.get_rid(), unit.perch.get_rid()] if is_instance_valid(unit.perch) else [unit.get_rid()]
 	var hit := unit.get_world_3d().direct_space_state.intersect_ray(query)
 	var end := origin + direction * max_range
 	var victim: Unit = null

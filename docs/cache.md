@@ -102,6 +102,8 @@ Not converted yet: particle systems (`HealRays`), attachment animations for `syn
 `maps/<id>.json` holds the title, campaign, size in tiles, tile size, the texture palette (cache paths,
 `null` when a texture is missing), water type names, the scenario's player numbers and every placed
 object (`proto`, `player`, `at` in AoE3 units, `facing` as the x/z of the object's forward axis).
+When the map has cliffs or a cliff type can be guessed, `cliff_type` names it (data/clifftypes.xml)
+and `cliff_texture` is the cache path of that type's piece texture.
 `maps/<id>.bin` holds, little-endian: vertex heights (float32, (w+1)·(h+1), x-major), water surface
 heights (same), water colour (RGBA8 per vertex), texture palette index (uint16 per tile, 65535 none)
 and water type (uint8 per tile, 255 dry).

@@ -157,17 +157,23 @@ def parse_impact(root):
 
 
 def _walk_anims(scope, sets, files):
-    for definition in scope.get("anims", {}).values():
+    if not isinstance(scope, dict):
+        return
+    for definition in (scope.get("anims") or {}).values():
+        if not isinstance(definition, dict):
+            continue
         for variant in definition.get("variants", []):
             for tag in variant.get("tags", []):
                 if str(tag.get("type", "")).lower() == "particles" and tag.get("particlename"):
                     sets.add(str(tag["particlename"]))
-    for attachment in scope.get("attachments", {}).values():
+    for attachment in (scope.get("attachments") or {}).values():
         _walk_attachment(attachment, files)
 
 
 def _walk_attachment(attachment, files):
-    for component in attachment.get("components", {}).values():
+    if not isinstance(attachment, dict):
+        return
+    for component in (attachment.get("components") or {}).values():
         for variant in component.get("variants", []):
             for asset in variant.get("assets", []):
                 if str(asset.get("type", "")).lower() == "particlesystem":

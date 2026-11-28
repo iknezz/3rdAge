@@ -37,6 +37,7 @@ func _ready() -> void:
 		var options := OptionsMenu.new()
 		options.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(options))
+	_button("Help & Credits", func() -> void: add_child(CreditsScreen.new()))
 	_button("Quit to Main Menu", _quit_to_menu)
 	_button("Exit Game", func() -> void: get_tree().quit())
 

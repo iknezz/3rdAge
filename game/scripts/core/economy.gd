@@ -10,20 +10,36 @@ const AGE_NAMES := ["Discovery Age", "Colonial Age", "Fortress Age", "Industrial
 const AGE_NUMERALS := ["I", "II", "III", "IV", "V"]
 const AGE_UP_COST := [{}, {"Food": 800.0}, {"Food": 1200.0, "Gold": 1000.0}, {"Food": 2000.0, "Gold": 1200.0}, {"Food": 4000.0, "Gold": 4000.0}]
 const AGE_UP_SECONDS := [0.0, 90.0, 110.0, 90.0, 90.0]
-const EXCLUDED_BUILDINGS := ["FieldHospital", "LivestockPen"]
-const VILLAGERS := ["Coureur", "Settler"]
+const EXCLUDED_BUILDINGS: Array[String] = []
+const VILLAGERS := ["Coureur", "Settler", "SettlerNative", "ypSettlerJapanese", "ypSettlerAsian", "ypSettlerIndian"]
 const NOT_TRAINED := ["Explorer", "SettlerWagon"]
+const WONDER_TYPE := "abstractwonder"
+const MARKET_KINDS := ["Food", "Wood"]
+const MARKET_BUILDING := "Market"
+const MARKET_LOT := 100.0
+const MARKET_START := 100.0
+const MARKET_STEP := 0.04
+const MARKET_SELL_SHARE := 0.7
+const MARKET_MIN := 20.0
+const MARKET_MAX := 600.0
+const MARKET_RECOVERY := 0.004
+const MARKET_SPREAD := 0.95
 
 var stock: Dictionary = {}
 var gathered: Dictionary = {}
 var ages: Dictionary = {}
 var aging: Dictionary = {}
 var cheat_speed: Dictionary = {}
+var market: Dictionary = {}
 var _count_frame := -1
 var _counts: Dictionary = {}
 
 
 func _physics_process(delta: float) -> void:
+	var settle := 1.0 - exp(-MARKET_RECOVERY * delta)
+	for player: int in market.keys():
+		for kind: String in market[player]:
+			market[player][kind] = lerpf(float(market[player][kind]), MARKET_START, settle)
 	for player: int in aging.keys():
 		var state: Dictionary = aging[player]
 		state["left"] = float(state["left"]) - delta * speed_factor(player)
@@ -61,6 +77,8 @@ func age_up_problem(player: int) -> String:
 	var next := age(player) + 1
 	if next >= AGE_NAMES.size():
 		return "already in the last age"
+	if uses_wonders(player):
+		return "build a Wonder to advance"
 	if aging.has(player):
 		return "already advancing"
 	var price: Dictionary = AGE_UP_COST[next]
@@ -147,10 +165,44 @@ func civ_entry(player: int) -> Dictionary:
 	return AssetCache.manifest.get("civs", {}).get(Techs.civ_of(player), {})
 
 
+static func wonder_age(unit_name: String) -> int:
+	if not Techs.types_of(unit_name).has(WONDER_TYPE) or unit_name.is_empty() or not unit_name.right(1).is_valid_int():
+		return -1
+	return int(unit_name.right(1)) - 1
+
+
+func uses_wonders(player: int) -> bool:
+	for entry: Dictionary in civ_entry(player).get("buildings", []):
+		if wonder_age(str(entry.get("name", ""))) >= 0:
+			return true
+	return false
+
+
+func _wonder_started(player: int, target: int) -> bool:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and not building.dying and wonder_age(building.unit_name) == target:
+			return true
+	return false
+
+
+func wonder_built(building: Building) -> void:
+	var target := wonder_age(building.unit_name)
+	if target < 0 or target != age(building.player) + 1 or not Net.simulates():
+		return
+	aging.erase(building.player)
+	ages[building.player] = target
+	age_reached.emit(building.player, target)
+
+
 func buildings_for(player: int) -> Array[String]:
 	var result: Array[String] = []
+	var next_age := age(player) + 1
 	for entry: Dictionary in civ_entry(player).get("buildings", []):
 		var name := str(entry.get("name", ""))
+		var wonder := wonder_age(name)
+		if wonder >= 0 and (wonder != next_age or _wonder_started(player, wonder)):
+			continue
 		if name != "" and not EXCLUDED_BUILDINGS.has(name) and not AssetCache.unit(name).is_empty() and Techs.is_enabled(player, name) != 0:
 			result.append(name)
 	for name: String in _extra_enabled(player, true):
@@ -221,6 +273,7 @@ func set_stock(player: int, amounts: Dictionary) -> void:
 
 
 func reset(player: int, amounts: Dictionary) -> void:
+	market.erase(player)
 	stock[player] = {}
 	gathered[player] = {}
 	ages[player] = 0
@@ -228,6 +281,61 @@ func reset(player: int, amounts: Dictionary) -> void:
 	for kind: String in KINDS:
 		stock[player][kind] = float(amounts.get(kind, 0.0))
 		gathered[player][kind] = 0.0
+
+
+func market_price(player: int, kind: String) -> float:
+	return float(market.get(player, {}).get(kind, MARKET_START))
+
+
+func market_buy_cost(player: int, kind: String) -> int:
+	return maxi(roundi(market_price(player, kind) * Techs.market_factor(player, "BuyFactor")), 1)
+
+
+func market_sell_gain(player: int, kind: String) -> int:
+	var price := market_price(player, kind)
+	var gain := price * MARKET_SELL_SHARE * Techs.market_factor(player, "SellFactor")
+	var ceiling := price * (1.0 - MARKET_STEP) * Techs.market_factor(player, "BuyFactor") * MARKET_SPREAD
+	return maxi(roundi(minf(gain, ceiling)), 1)
+
+
+func has_market(player: int) -> bool:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and building.unit_name == MARKET_BUILDING and building.is_complete() and not building.dying:
+			return true
+	return false
+
+
+func market_trade(player: int, kind: String, buying: bool) -> String:
+	if not MARKET_KINDS.has(kind):
+		return "only food and wood are traded"
+	if Net.is_client():
+		Net.request_market(kind, buying)
+		return ""
+	if not has_market(player):
+		return "build a Market first"
+	var prices: Dictionary = market.get(player, {})
+	var price := market_price(player, kind)
+	if buying:
+		var cost := market_buy_cost(player, kind)
+		if amount(player, "Gold") < cost:
+			return "not enough coin"
+		add(player, "Gold", -cost)
+		add(player, kind, MARKET_LOT)
+		price *= 1.0 + MARKET_STEP
+	else:
+		if amount(player, kind) < MARKET_LOT:
+			return "not enough %s" % str(LABELS[kind]).to_lower()
+		add(player, kind, -MARKET_LOT)
+		add(player, "Gold", market_sell_gain(player, kind))
+		price *= 1.0 - MARKET_STEP
+	prices[kind] = clampf(price, MARKET_MIN, MARKET_MAX)
+	market[player] = prices
+	return ""
+
+
+func set_market(player: int, prices: Dictionary) -> void:
+	market[player] = prices.duplicate()
 
 
 func amount(player: int, kind: String) -> float:

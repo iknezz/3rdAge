@@ -170,6 +170,26 @@ func host_waiting() -> void:
 		_start_host()
 
 
+func rejoin(player: int, peer: int) -> void:
+	if not is_host() or world == null:
+		return
+	waiting_for.erase(peer)
+	for id: int in entities:
+		var unit := node_of(id) as Unit
+		if unit == null or unit.player != player or not unit.is_hero or not unit.is_alive():
+			continue
+		var direct := unit.controller as DirectController
+		var ai := unit.controller as AIController
+		if direct == null:
+			direct = DirectController.new()
+			direct.remote = true
+		if ai:
+			ai.queue.clear()
+		unit.set_controller(direct)
+		remote_heroes[player] = {"hero": unit, "direct": direct, "ai": ai if ai else AIController.new()}
+		return
+
+
 func client_loaded() -> void:
 	_client_ready.rpc_id(1)
 	_deck.rpc_id(1, HomeCity.active_deck(MatchSetup.civ_selector(GameConfig.local_player)))
@@ -194,6 +214,14 @@ func request_cheat(text: String) -> void:
 
 func request_age_up() -> void:
 	_age_up.rpc_id(1)
+
+
+func request_market(kind: String, buying: bool) -> void:
+	_market.rpc_id(1, kind, buying)
+
+
+func request_option(building: Building, key: String, value: String) -> void:
+	_option.rpc_id(1, id_of(building), key, value)
 
 
 func request_train(building: Building, unit_name: String) -> void:
@@ -288,7 +316,7 @@ func _slow_state() -> Dictionary:
 		var cycle: SkyCycle = world.get("sky")
 		sky_state = [cycle.hour, int(cycle.weather)]
 	return {"buildings": buildings, "stock": stock, "ages": age_state, "sky": sky_state, "homecity": HomeCity.snapshot(),
-		"routes": TradeRoutes.current.levels() if TradeRoutes.current else []}
+		"routes": TradeRoutes.current.levels() if TradeRoutes.current else [], "market": Economy.market.duplicate(true)}
 
 
 func _record(node: Node3D) -> Array:
@@ -493,6 +521,9 @@ func _snapshot(units: PackedFloat32Array, slow: Dictionary) -> void:
 	for player: int in stock:
 		Economy.set_stock(player, stock[player])
 	HomeCity.apply_snapshot(slow.get("homecity", {}))
+	var prices: Dictionary = slow.get("market", {})
+	for player: Variant in prices:
+		Economy.set_market(int(player), prices[player])
 	if TradeRoutes.current:
 		TradeRoutes.current.apply_levels(slow.get("routes", []))
 	var sky_state: Array = slow.get("sky", [])
@@ -645,6 +676,25 @@ func _cheat(text: String) -> void:
 	if not is_host() or player <= 0 or not MatchSetup.cheats or not Cheats.is_cheat(text):
 		return
 	notify(player, "Cheat: %s" % Cheats.apply(text, player, world))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _option(id: int, key: String, value: String) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	var building := entities.get(id) as Building
+	if not is_host() or building == null or not is_instance_valid(building) or building.player != player:
+		return
+	building.set_option(key, value)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _market(kind: String, buying: bool) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if not is_host() or player <= 0:
+		return
+	var problem := Economy.market_trade(player, kind, buying)
+	if problem != "":
+		notify(player, "Can't %s %s: %s" % ["buy" if buying else "sell", kind.to_lower(), problem])
 
 
 @rpc("any_peer", "call_remote", "reliable")

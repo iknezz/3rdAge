@@ -7,6 +7,8 @@ signal destroyed(building: Building)
 signal damaged(building: Building, amount: float, source: Node)
 
 const MIN_HEIGHT := 2.0
+const HEAL_INTERVAL := 0.5
+const GATHER_CHOICE := "gather_choice"
 const QUEUE_LIMIT := 5
 const FOUNDATION_HP_FACTOR := 0.1
 const RUBBLE_SECONDS := 2.0
@@ -30,17 +32,29 @@ var visual: ObjectVisual = null
 var selected := false
 var dying := false
 var height := MIN_HEIGHT
+var top := 0.0
 var armor: Dictionary = {}
 var ranged_damage := 0.0
 var ranged_reach := 0.0
 var ranged_rate := 3.0
 var ranged_bonus: Dictionary = {}
 var _fire_cooldown := 0.0
+const PERCH_POST := "post"
+const PERCH_TOWER := "tower"
+const TOWER_WORDS := ["outpost", "tower"]
+const TOWER_PLATFORM := 0.5
+const MANNED_POINT := 0.8
+const MANUAL_AIM_REACH := 3.0
+var manned := false
 var _scan := 0.0
 var _defend_target: Unit = null
 var field_site: FieldSite = null
 var puppet := false
 var autogather: Dictionary = {}
+var gather_options: Dictionary = {}
+var heal_rate := 0.0
+var heal_range := 0.0
+var _heal_wait := 0.0
 var maintain_elapsed := 0.0
 var _maintain_check := 0.0
 var _maintained := ""
@@ -59,6 +73,7 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	radius = float(proto.get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
 	_read_stats(proto)
 	height = maxf(visual.bounds().size.y, MIN_HEIGHT)
+	top = maxf(visual.bounds().end.y, 0.0)
 	progress = build_points if complete else 0.0
 	hp = max_hp if complete else max_hp * FOUNDATION_HP_FACTOR
 	visual.set_progress(percent())
@@ -67,7 +82,7 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	collision_mask = 0
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(radius * 2.0, height, radius * 2.0)
+	shape.size = Vector3(radius * 2.0, height, Placement.footprint_depth(unit_name) * 2.0)
 	var collider := CollisionShape3D.new()
 	collider.shape = shape
 	collider.position.y = height * 0.5
@@ -97,6 +112,13 @@ func _read_stats(proto: Dictionary) -> void:
 			armor[str(entry["@type"]).to_lower()] = float(entry.get("@value", 0.0))
 	ranged_bonus.clear()
 	autogather.clear()
+	gather_options.clear()
+	heal_rate = 0.0
+	var heal_action := Techs.tactic_action(unit_name, Unit.HEAL_ACTION)
+	if not heal_action.is_empty():
+		var heal_entry: Variant = heal_action.get("rate", {})
+		heal_rate = float(heal_entry.get("#text", 0.0)) if heal_entry is Dictionary else 0.0
+		heal_range = float(heal_action.get("maxrange", 0.0)) * GameConfig.AOE3_UNIT_SCALE
 	for action: Variant in _list(proto.get("protoaction", [])):
 		if not action is Dictionary:
 			continue
@@ -108,10 +130,39 @@ func _read_stats(proto: Dictionary) -> void:
 			for bonus: Variant in _list(action.get("damagebonus", [])):
 				if bonus is Dictionary and bonus.has("@type"):
 					ranged_bonus[str(bonus["@type"])] = float(bonus.get("#text", 1.0))
-		elif action_name.to_lower().begins_with("autogather") and autogather.is_empty():
+		elif action_name == Unit.HEAL_ACTION:
+			for rate: Variant in _list(action.get("rate", [])):
+				if rate is Dictionary and str(rate.get("@type", "")) == Unit.HEALED_TYPE:
+					heal_rate = float(rate.get("#text", heal_rate))
+		elif action_name.to_lower().begins_with("autogather"):
 			for rate: Variant in _list(action.get("rate", [])):
 				if rate is Dictionary and Economy.KINDS.has(str(rate.get("@type", ""))) and float(rate.get("#text", 0.0)) > 0.0:
-					autogather[str(rate["@type"])] = float(rate["#text"])
+					gather_options[str(rate["@type"])] = float(rate["#text"])
+	_apply_gather_choice()
+
+
+func _apply_gather_choice() -> void:
+	autogather.clear()
+	if gather_options.is_empty():
+		return
+	if gather_options.size() == 1:
+		autogather = gather_options.duplicate()
+		return
+	var choice := str(get_meta(GATHER_CHOICE, ""))
+	if not gather_options.has(choice):
+		choice = str(gather_options.keys()[0])
+		set_meta(GATHER_CHOICE, choice)
+	autogather[choice] = gather_options[choice]
+
+
+func set_option(key: String, value: String) -> void:
+	if puppet:
+		Net.request_option(self, key, value)
+		return
+	set_meta(key, value)
+	if key == GATHER_CHOICE:
+		_apply_gather_choice()
+	Net.unit_event(self, "option", [key, value])
 
 
 func refresh_from_techs() -> void:
@@ -125,6 +176,7 @@ func refresh_from_techs() -> void:
 	_maintain_check = 0.0
 	if visual.refresh_tech(unit_name):
 		height = maxf(visual.bounds().size.y, MIN_HEIGHT)
+		top = maxf(visual.bounds().end.y, 0.0)
 
 
 static func _list(value: Variant) -> Array:
@@ -200,6 +252,7 @@ func add_build(points: float) -> void:
 		hp = max_hp
 		_open_field()
 		completed.emit(self)
+		Economy.wonder_built(self)
 		_spawn_on_complete()
 		HomeCity.add_xp(player, float(Techs.proto(player, unit_name).get("buildbounty", 0.0)))
 
@@ -302,6 +355,10 @@ func apply_event(kind: String, args: Array) -> void:
 				_destroy()
 		"defend_shot":
 			show_shot(args[0], args[1], args[2])
+		"option":
+			set_meta(str(args[0]), str(args[1]))
+			if str(args[0]) == GATHER_CHOICE:
+				_apply_gather_choice()
 
 
 func train(trained_name: String) -> String:
@@ -408,6 +465,8 @@ func _physics_process(delta: float) -> void:
 		_defend(delta)
 	for kind: String in autogather:
 		Economy.add(player, kind, float(autogather[kind]) * delta * Economy.speed_factor(player))
+	if heal_rate > 0.0 and heal_range > 0.0:
+		_heal_area(delta)
 	_maintain(delta)
 	if queue.is_empty():
 		return
@@ -422,6 +481,21 @@ func _physics_process(delta: float) -> void:
 		else:
 			for index in batch(finished):
 				trained.emit(self, finished)
+
+
+func _heal_area(delta: float) -> void:
+	_heal_wait -= delta
+	if _heal_wait > 0.0:
+		return
+	_heal_wait += HEAL_INTERVAL
+	for node in get_tree().get_nodes_in_group("units"):
+		var patient := node as Unit
+		if patient == null or patient.life != Unit.Life.ALIVE or patient.player <= 0 or GameConfig.is_enemy(player, patient.player):
+			continue
+		if not patient.unit_types.has(Unit.HEALED_TYPE) or patient.hp >= patient.max_hp:
+			continue
+		if patient.global_position.distance_to(global_position) <= heal_range + radius:
+			patient.hp = minf(patient.max_hp, patient.hp + heal_rate * HEAL_INTERVAL)
 
 
 func _route_upgrade(tech: String) -> void:
@@ -475,6 +549,8 @@ func _maintain(delta: float) -> void:
 
 func _defend(delta: float) -> void:
 	_fire_cooldown = maxf(0.0, _fire_cooldown - delta)
+	if manned:
+		return
 	_scan -= delta
 	if _scan <= 0.0:
 		_scan = GameConfig.BUILDING_SCAN_INTERVAL
@@ -495,6 +571,65 @@ func _defend(delta: float) -> void:
 	show_shot(origin, direction, _defend_target.chest_position())
 	Net.unit_event(self, "defend_shot", [origin, direction, _defend_target.chest_position()])
 	_defend_target.take_damage(ranged_damage * multiplier, "Ranged", self)
+
+
+func perch_kind() -> String:
+	if not is_complete() or dying or not is_targetable():
+		return ""
+	var lowered := unit_name.to_lower()
+	if lowered.contains(TOWER_WORDS[0]) or lowered.contains(TOWER_WORDS[1]):
+		return PERCH_TOWER
+	if Placement.is_wall(unit_name) and absf(Placement.footprint(unit_name) - Placement.footprint_depth(unit_name)) < 0.01:
+		return PERCH_POST
+	return ""
+
+
+func perch_point() -> Vector3:
+	if perch_kind() == PERCH_TOWER:
+		return global_position + Vector3.UP * height * TOWER_PLATFORM
+	return global_position + Vector3.UP * top
+
+
+func can_man() -> bool:
+	return perch_kind() == PERCH_TOWER and ranged_damage > 0.0 and ranged_reach > 0.0
+
+
+func reload_left() -> float:
+	return _fire_cooldown
+
+
+func manual_fire(point: Vector3) -> bool:
+	if _fire_cooldown > 0.0 or not is_targetable():
+		return false
+	_fire_cooldown = ranged_rate
+	var victim: Unit = null
+	var best := MANUAL_AIM_REACH
+	for node in get_tree().get_nodes_in_group("units"):
+		var other := node as Unit
+		if other and other.is_targetable() and GameConfig.is_enemy(player, other.player):
+			var distance := other.global_position.distance_to(point)
+			if distance < best:
+				best = distance
+				victim = other
+	var end := victim.chest_position() if victim else point
+	if victim and victim.global_position.distance_to(global_position) - radius > ranged_reach:
+		victim = null
+	var origin := launch_point(end)
+	var direction := (end - origin).normalized()
+	show_shot(origin, direction, end)
+	Net.unit_event(self, "defend_shot", [origin, direction, end])
+	if victim:
+		var multiplier := 1.0
+		for entry: String in victim.unit_types:
+			multiplier *= float(ranged_bonus.get(entry, 1.0))
+		victim.take_damage(ranged_damage * multiplier, "Ranged", self)
+	return true
+
+
+func command_shot(target: Node3D) -> void:
+	if target is Unit and is_instance_valid(target) and GameConfig.is_enemy(player, (target as Unit).player):
+		_defend_target = target as Unit
+		_scan = GameConfig.BUILDING_SCAN_INTERVAL
 
 
 func launch_point(target: Vector3) -> Vector3:

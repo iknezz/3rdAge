@@ -80,7 +80,7 @@ const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "Abstra
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
 	"Huntable": "GatherHunt", "Herdable": "GatherHunt", "AbstractResourceCrate": "GatherCrate",
 	"Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
-const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build", "GatherHunt", "GatherCrate"]
+const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build", "GatherHunt", "GatherCrate", "Heal"]
 const GATHER_FAMILIES := ["Tree", "AbstractFruit", "Huntable", "Herdable", "AbstractMine", "AbstractFish", "AbstractWhale", "AbstractResourceCrate"]
 const ANIMATED_RESOURCES := ["AnimalPrey", "Huntable", "Herdable", "AbstractWhale"]
 const TRAINABLE := ["Settler", "Musketeer"]

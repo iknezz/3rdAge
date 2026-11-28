@@ -1,0 +1,735 @@
+image,name,r,g,b,hex,becomes
+layout.png,Grass,70,130,40,#468228,terrain/new_england/ground1_ne
+layout.png,Meadow,120,170,60,#78AA3C,terrain/new_england/ground3_ne
+layout.png,Dirt,140,100,60,#8C643C,terrain/new_england/ground2_ne
+layout.png,Forest,20,70,25,#144619,terrain/new_england/groundforest_ne
+layout.png,Sand,220,200,140,#DCC88C,terrain/caribbean/ground_shoreline1_crb
+layout.png,Rock,128,128,128,#808080,terrain/new_england/cliff_top_ne
+layout.png,Snow,245,245,250,#F5F5FA,terrain/great_lakes/ground_snow1_gl
+layout.png,Road,90,80,70,#5A5046,terrain/carolinas/cobblestone
+layout.png,Plains,190,170,90,#BEAA5A,terrain/great_plains/ground1_gp
+layout.png,Water,30,80,200,#1E50C8,terrain/new_england/underwater1_ne
+layout.png,Gold mine,255,210,0,#FFD200,terrain/new_england/ground2_ne
+layout.png,Berry bushes,220,30,60,#DC1E3C,terrain/new_england/ground1_ne
+layout.png,Player start,255,0,255,#FF00FF,terrain/new_england/ground2_ne
+layout.png,Amazon: cliff_top1_ama,136,187,227,#88BBE3,terrain/Amazon/cliff_top1_ama
+layout.png,Amazon: ground1_ama,36,178,87,#24B257,terrain/Amazon/ground1_ama
+layout.png,Amazon: ground2_ama,221,80,155,#DD509B,terrain/Amazon/ground2_ama
+layout.png,Amazon: ground3_ama,185,117,237,#B975ED,terrain/Amazon/ground3_ama
+layout.png,Amazon: ground4_ama,142,216,29,#8ED81D,terrain/Amazon/ground4_ama
+layout.png,Amazon: ground5_ama,88,90,107,#585A6B,terrain/Amazon/ground5_ama
+layout.png,Amazon: ground_road_spc_ama,193,8,201,#C108C9,terrain/Amazon/ground_road_spc_ama
+layout.png,Amazon: groundforest_ama,247,58,95,#F73A5F,terrain/Amazon/groundforest_ama
+layout.png,Amazon: river1_am,36,141,15,#248D0F,terrain/Amazon/river1_am
+layout.png,Amazon: river2_am,13,85,44,#0D552C,terrain/Amazon/river2_am
+layout.png,Amazon: river3_am,245,213,188,#F5D5BC,terrain/Amazon/river3_am
+layout.png,Andes: ground07_and,122,250,178,#7AFAB2,terrain/andes/ground07_and
+layout.png,Andes: ground08_and,181,64,0,#B54000,terrain/andes/ground08_and
+layout.png,Andes: ground09_and,79,0,178,#4F00B2,terrain/andes/ground09_and
+layout.png,Andes: ground10_and,154,245,207,#9AF5CF,terrain/andes/ground10_and
+layout.png,Andes: ground11_and,174,219,128,#AEDB80,terrain/andes/ground11_and
+layout.png,Andes: ground12_and,45,152,42,#2D982A,terrain/andes/ground12_and
+layout.png,Andes: ground14_and,227,116,211,#E374D3,terrain/andes/ground14_and
+layout.png,Andes: ground16_and,85,192,246,#55C0F6,terrain/andes/ground16_and
+layout.png,Andes: ground17_and,237,239,24,#EDEF18,terrain/andes/ground17_and
+layout.png,Andes: ground18_and,138,185,29,#8AB91D,terrain/andes/ground18_and
+layout.png,Andes: ground22_and,153,138,118,#998A76,terrain/andes/ground22_and
+layout.png,Andes: ground25_and,201,202,126,#C9CA7E,terrain/andes/ground25_and
+layout.png,Araucania: cliff_coast2_ara,181,99,100,#B56364,terrain/araucania/cliff_coast2_ara
+layout.png,Araucania: cliff_coast3_ara,61,193,68,#3DC144,terrain/araucania/cliff_coast3_ara
+layout.png,Araucania: cliff_coast_ara,153,88,197,#9958C5,terrain/araucania/cliff_coast_ara
+layout.png,Araucania: cliff_dirt2_ara,174,249,148,#AEF994,terrain/araucania/cliff_dirt2_ara
+layout.png,Araucania: cliff_dirt_ara,246,169,71,#F6A947,terrain/araucania/cliff_dirt_ara
+layout.png,Araucania: cliff_dirt_snow_ara,161,230,80,#A1E650,terrain/araucania/cliff_dirt_snow_ara
+layout.png,Araucania: ground07_ara,215,115,144,#D77390,terrain/araucania/ground07_ara
+layout.png,Araucania: ground08_ara,248,112,125,#F8707D,terrain/araucania/ground08_ara
+layout.png,Araucania: ground09_ara,65,247,91,#41F75B,terrain/araucania/ground09_ara
+layout.png,Araucania: ground10_ara,108,209,35,#6CD123,terrain/araucania/ground10_ara
+layout.png,Araucania: ground11_ara,79,52,65,#4F3441,terrain/araucania/ground11_ara
+layout.png,Araucania: ground12_ara,1,163,23,#01A317,terrain/araucania/ground12_ara
+layout.png,Araucania: ground_dirt1_ara,104,117,174,#6875AE,terrain/araucania/ground_dirt1_ara
+layout.png,Araucania: ground_dirt2_ara,19,11,86,#130B56,terrain/araucania/ground_dirt2_ara
+layout.png,Araucania: ground_dirt3_ara,170,225,42,#AAE12A,terrain/araucania/ground_dirt3_ara
+layout.png,Araucania: ground_grass1_ara,38,77,45,#264D2D,terrain/araucania/ground_grass1_ara
+layout.png,Araucania: ground_grass2_ara,186,183,170,#BAB7AA,terrain/araucania/ground_grass2_ara
+layout.png,Araucania: ground_grass3_ara,106,45,200,#6A2DC8,terrain/araucania/ground_grass3_ara
+layout.png,Araucania: ground_snow1_ara,204,54,123,#CC367B,terrain/araucania/ground_snow1_ara
+layout.png,Araucania: ground_snow2_ara,4,46,221,#042EDD,terrain/araucania/ground_snow2_ara
+layout.png,Araucania: ground_snow3_ara,163,24,101,#A31865,terrain/araucania/ground_snow3_ara
+layout.png,Araucania: ground_snow4_ara,119,20,209,#7714D1,terrain/araucania/ground_snow4_ara
+layout.png,Araucania: ground_snow5_ara,55,187,140,#37BB8C,terrain/araucania/ground_snow5_ara
+layout.png,Araucania: groundforestcentral,135,211,91,#87D35B,terrain/araucania/groundforestcentral
+layout.png,Araucania: groundshore1_ara,119,86,80,#775650,terrain/araucania/groundshore1_ara
+layout.png,Araucania: groundshore5_ara,179,183,66,#B3B742,terrain/araucania/groundshore5_ara
+layout.png,Araucania: groundshore8_ara,250,55,244,#FA37F4,terrain/araucania/groundshore8_ara
+layout.png,Bayou: cliff_top1_bay,191,178,9,#BFB209,terrain/bayou/cliff_top1_bay
+layout.png,Bayou: ground1_bay,160,159,152,#A09F98,terrain/bayou/ground1_bay
+layout.png,Bayou: ground2_bay,4,22,100,#041664,terrain/bayou/ground2_bay
+layout.png,Bayou: ground3_bay,27,19,5,#1B1305,terrain/bayou/ground3_bay
+layout.png,Bayou: ground4_bay,184,96,130,#B86082,terrain/bayou/ground4_bay
+layout.png,Bayou: ground5_bay,64,91,1,#405B01,terrain/bayou/ground5_bay
+layout.png,Bayou: ground6_bay,56,45,26,#382D1A,terrain/bayou/ground6_bay
+layout.png,Bayou: ground7_bay,116,29,121,#741D79,terrain/bayou/ground7_bay
+layout.png,Bayou: groundforest_bay,76,164,62,#4CA43E,terrain/bayou/groundforest_bay
+layout.png,Borneo: ground_forest_borneo,117,49,167,#7531A7,terrain/borneo/ground_forest_borneo
+layout.png,Borneo: ground_grass1_borneo,176,118,39,#B07627,terrain/borneo/ground_grass1_borneo
+layout.png,Borneo: ground_grass2_borneo,214,231,48,#D6E730,terrain/borneo/ground_grass2_borneo
+layout.png,Borneo: ground_grass3_borneo,69,225,75,#45E14B,terrain/borneo/ground_grass3_borneo
+layout.png,Borneo: ground_grass4_borneo,241,153,54,#F19936,terrain/borneo/ground_grass4_borneo
+layout.png,Borneo: ground_grass5_borneo,247,133,105,#F78569,terrain/borneo/ground_grass5_borneo
+layout.png,Borneo: ground_sand1_borneo,207,88,127,#CF587F,terrain/borneo/ground_sand1_borneo
+layout.png,Borneo: ground_sand2_borneo,176,136,177,#B088B1,terrain/borneo/ground_sand2_borneo
+layout.png,Borneo: ground_sand3_borneo,139,52,88,#8B3458,terrain/borneo/ground_sand3_borneo
+layout.png,Borneo: seafloor1_borneo,59,43,178,#3B2BB2,terrain/borneo/seafloor1_borneo
+layout.png,Borneo: shoreline1_borneo,41,196,49,#29C431,terrain/borneo/shoreline1_borneo
+layout.png,California: desert2_cal,13,79,255,#0D4FFF,terrain/california/desert2_cal
+layout.png,California: desert3_cal,106,249,154,#6AF99A,terrain/california/desert3_cal
+layout.png,California: desert4_cal,156,202,61,#9CCA3D,terrain/california/desert4_cal
+layout.png,California: desert5_cal,172,199,196,#ACC7C4,terrain/california/desert5_cal
+layout.png,California: desert6_cal,85,232,24,#55E818,terrain/california/desert6_cal
+layout.png,California: fakecalifgrassmix2_cal,149,58,130,#953A82,terrain/california/fakecalifgrassmix2_cal
+layout.png,California: fakecalifgrassmix_cal,185,31,75,#B91F4B,terrain/california/fakecalifgrassmix_cal
+layout.png,California: ground5_cal,73,214,30,#49D61E,terrain/california/ground5_cal
+layout.png,California: ground6_cal,150,129,184,#9681B8,terrain/california/ground6_cal
+layout.png,California: ground7_cal,45,253,222,#2DFDDE,terrain/california/ground7_cal
+layout.png,California: ground8_cal,155,146,170,#9B92AA,terrain/california/ground8_cal
+layout.png,California: ground9_cal,96,223,233,#60DFE9,terrain/california/ground9_cal
+layout.png,California: ground_clifftop_cal,81,79,223,#514FDF,terrain/california/ground_clifftop_cal
+layout.png,California: groundforest2_cal,242,241,98,#F2F162,terrain/california/groundforest2_cal
+layout.png,California: groundforest_cal,204,232,18,#CCE812,terrain/california/groundforest_cal
+layout.png,California: groundshore1_cal,246,112,2,#F67002,terrain/california/groundshore1_cal
+layout.png,California: groundshore2_cal,124,183,138,#7CB78A,terrain/california/groundshore2_cal
+layout.png,California: groundshore3b_cal,168,252,111,#A8FC6F,terrain/california/groundshore3b_cal
+layout.png,California: groundshore3c_cal,125,106,188,#7D6ABC,terrain/california/groundshore3c_cal
+layout.png,California: groundshore3d_cal,22,195,246,#16C3F6,terrain/california/groundshore3d_cal
+layout.png,California: groundshore4_cal,90,66,49,#5A4231,terrain/california/groundshore4_cal
+layout.png,California: madrone_forest_cal,144,11,186,#900BBA,terrain/california/madrone_forest_cal
+layout.png,California: madroneforest2_cal,38,244,194,#26F4C2,terrain/california/madroneforest2_cal
+layout.png,Caribbean: cliff_top1_crb,206,87,16,#CE5710,terrain/caribbean/cliff_top1_crb
+layout.png,Caribbean: ground1_crb,70,151,135,#469787,terrain/caribbean/ground1_crb
+layout.png,Caribbean: ground2_crb,116,210,177,#74D2B1,terrain/caribbean/ground2_crb
+layout.png,Caribbean: ground3_crb,255,45,150,#FF2D96,terrain/caribbean/ground3_crb
+layout.png,Caribbean: ground4_crb,232,12,172,#E80CAC,terrain/caribbean/ground4_crb
+layout.png,Caribbean: ground5_crb,249,78,0,#F94E00,terrain/caribbean/ground5_crb
+layout.png,Caribbean: ground6_crb,37,208,123,#25D07B,terrain/caribbean/ground6_crb
+layout.png,Caribbean: ground7_crb,104,166,44,#68A62C,terrain/caribbean/ground7_crb
+layout.png,Caribbean: ground_shoreline2_crb,88,159,186,#589FBA,terrain/caribbean/ground_shoreline2_crb
+layout.png,Caribbean: ground_shoreline3_crb,17,42,152,#112A98,terrain/caribbean/ground_shoreline3_crb
+layout.png,Caribbean: groundforest_crb,2,55,24,#023718,terrain/caribbean/groundforest_crb
+layout.png,Caribbean: seafloor_coral0_crb,156,218,242,#9CDAF2,terrain/caribbean/seafloor_coral0_crb
+layout.png,Caribbean: seafloor_coral1_crb,20,199,7,#14C707,terrain/caribbean/seafloor_coral1_crb
+layout.png,Caribbean: seafloor_coral2_crb,10,134,117,#0A8675,terrain/caribbean/seafloor_coral2_crb
+layout.png,Caribbean: seafloor_coral3_crb,16,18,194,#1012C2,terrain/caribbean/seafloor_coral3_crb
+layout.png,Caribbean: seafloor_coral4_crb,80,151,84,#509754,terrain/caribbean/seafloor_coral4_crb
+layout.png,Carolinas: blackmap,150,192,255,#96C0FF,terrain/Carolinas/blackmap
+layout.png,Carolinas: cliff_top1_car,252,183,252,#FCB7FC,terrain/carolinas/cliff_top1_car
+layout.png,Carolinas: ground_grass1_car,21,185,181,#15B9B5,terrain/carolinas/ground_grass1_car
+layout.png,Carolinas: ground_grass2_car,191,45,216,#BF2DD8,terrain/carolinas/ground_grass2_car
+layout.png,Carolinas: ground_grass3_car,219,196,225,#DBC4E1,terrain/carolinas/ground_grass3_car
+layout.png,Carolinas: ground_grass4_car,199,122,73,#C77A49,terrain/carolinas/ground_grass4_car
+layout.png,Carolinas: ground_marsh1_car,166,69,76,#A6454C,terrain/carolinas/ground_marsh1_car
+layout.png,Carolinas: ground_marsh2_car,107,83,36,#6B5324,terrain/carolinas/ground_marsh2_car
+layout.png,Carolinas: ground_marsh3_car,82,199,3,#52C703,terrain/carolinas/ground_marsh3_car
+layout.png,Carolinas: ground_shoreline1_car,64,118,104,#407668,terrain/carolinas/ground_shoreline1_car
+layout.png,Carolinas: ground_shoreline2_car,175,8,161,#AF08A1,terrain/carolinas/ground_shoreline2_car
+layout.png,Carolinas: ground_shoreline3_car,109,117,56,#6D7538,terrain/carolinas/ground_shoreline3_car
+layout.png,Carolinas: groundforest_car,244,110,43,#F46E2B,terrain/carolinas/groundforest_car
+layout.png,Carolinas: groundforestmarsh_car,133,52,11,#85340B,terrain/carolinas/groundforestmarsh_car
+layout.png,Carolinas: Underwater1,13,49,4,#0D3104,terrain/Carolinas/Underwater1
+layout.png,Carolinas: Underwater2,126,1,130,#7E0182,terrain/Carolinas/Underwater2
+layout.png,Carolinas: Underwater3,53,63,226,#353FE2,terrain/Carolinas/Underwater3
+layout.png,Cave: cave_ground1,80,241,129,#50F181,terrain/cave/cave_ground1
+layout.png,Cave: cave_ground2,233,189,171,#E9BDAB,terrain/cave/cave_ground2
+layout.png,Cave: cave_ground3,148,86,12,#94560C,terrain/cave/cave_ground3
+layout.png,Cave: cave_ground4,90,139,3,#5A8B03,terrain/cave/cave_ground4
+layout.png,Cave: cave_top,203,177,222,#CBB1DE,terrain/cave/cave_top
+layout.png,Ceylon: clifftop_ceylon,235,210,33,#EBD221,terrain/ceylon/clifftop_ceylon
+layout.png,Ceylon: ground_grass1_ceylon,8,58,190,#083ABE,terrain/ceylon/ground_grass1_ceylon
+layout.png,Ceylon: ground_grass2_ceylon,211,65,217,#D341D9,terrain/ceylon/ground_grass2_ceylon
+layout.png,Ceylon: ground_grass3_ceylon,161,31,162,#A11FA2,terrain/ceylon/ground_grass3_ceylon
+layout.png,Ceylon: ground_grass4_ceylon,129,141,53,#818D35,terrain/ceylon/ground_grass4_ceylon
+layout.png,Ceylon: ground_sand1_ceylon,219,87,67,#DB5743,terrain/ceylon/ground_sand1_ceylon
+layout.png,Ceylon: ground_sand2_ceylon,195,252,51,#C3FC33,terrain/ceylon/ground_sand2_ceylon
+layout.png,Ceylon: ground_sand3_ceylon,246,39,195,#F627C3,terrain/ceylon/ground_sand3_ceylon
+layout.png,Ceylon: ground_sand4_ceylon,84,3,214,#5403D6,terrain/ceylon/ground_sand4_ceylon
+layout.png,Ceylon: ground_shoreline1_ceylon,145,110,226,#916EE2,terrain/ceylon/ground_shoreline1_ceylon
+layout.png,Ceylon: ground_shoreline2_ceylon,163,234,188,#A3EABC,terrain/ceylon/ground_shoreline2_ceylon
+layout.png,Ceylon: seafloor0_ceylon,121,115,216,#7973D8,terrain/ceylon/seafloor0_ceylon
+layout.png,Ceylon: seafloor1_ceylon,17,65,64,#114140,terrain/ceylon/seafloor1_ceylon
+layout.png,Ceylon: seafloor2_ceylon,51,98,120,#336278,terrain/ceylon/seafloor2_ceylon
+layout.png,Ceylon: seafloor3_ceylon,221,65,62,#DD413E,terrain/ceylon/seafloor3_ceylon
+layout.png,Ceylon: seafloor4_ceylon,76,215,155,#4CD79B,terrain/ceylon/seafloor4_ceylon
+layout.png,Ceylon: seafloor5_ceylon,67,226,201,#43E2C9,terrain/ceylon/seafloor5_ceylon
+layout.png,City: ground1_cob,41,191,14,#29BF0E,terrain/city/ground1_cob
+layout.png,Coastal Japan: ground_dirt1_co_japan,106,146,125,#6A927D,terrain/coastal_japan/ground_dirt1_co_japan
+layout.png,Coastal Japan: ground_dirt2_co_japan,31,64,135,#1F4087,terrain/coastal_japan/ground_dirt2_co_japan
+layout.png,Coastal Japan: ground_dirt3_co_japan,65,157,100,#419D64,terrain/coastal_japan/ground_dirt3_co_japan
+layout.png,Coastal Japan: ground_dirt4_co_japan,185,137,21,#B98915,terrain/coastal_japan/ground_dirt4_co_japan
+layout.png,Coastal Japan: ground_forest_co_japan,14,156,113,#0E9C71,terrain/coastal_japan/ground_forest_co_japan
+layout.png,Coastal Japan: ground_grass1_co_japan,203,240,166,#CBF0A6,terrain/coastal_japan/ground_grass1_co_japan
+layout.png,Coastal Japan: ground_grass2_co_japan,216,141,25,#D88D19,terrain/coastal_japan/ground_grass2_co_japan
+layout.png,Coastal Japan: ground_grass3_co_japan,88,210,46,#58D22E,terrain/coastal_japan/ground_grass3_co_japan
+layout.png,Coastal Japan: seafloor_coral1_co_japan,46,73,19,#2E4913,terrain/coastal_japan/seafloor_coral1_co_japan
+layout.png,Coastal Japan: shoreline1_co_japan,162,204,99,#A2CC63,terrain/coastal_japan/shoreline1_co_japan
+layout.png,Deccan: ground_dirt2_deccan,240,135,177,#F087B1,terrain/deccan/ground_dirt2_deccan
+layout.png,Deccan: ground_dirt3_deccan,82,89,192,#5259C0,terrain/deccan/ground_dirt3_deccan
+layout.png,Deccan: ground_dirt4_deccan,197,255,118,#C5FF76,terrain/deccan/ground_dirt4_deccan
+layout.png,Deccan: ground_dirt5_deccan,40,221,152,#28DD98,terrain/deccan/ground_dirt5_deccan
+layout.png,Deccan: ground_forest_deccan,21,99,122,#15637A,terrain/deccan/ground_forest_deccan
+layout.png,Deccan: ground_grass1_deccan,69,115,71,#457347,terrain/deccan/ground_grass1_deccan
+layout.png,Deccan: ground_grass2_deccan,212,26,85,#D41A55,terrain/deccan/ground_grass2_deccan
+layout.png,Deccan: ground_grass3_deccan,63,98,238,#3F62EE,terrain/deccan/ground_grass3_deccan
+layout.png,Deccan: ground_grass4_deccan,229,138,148,#E58A94,terrain/deccan/ground_grass4_deccan
+layout.png,Deccan: wall_deccan,68,210,233,#44D2E9,terrain/deccan/wall_deccan
+layout.png,Great Lakes: ground_grass1_gl,167,124,207,#A77CCF,terrain/great_lakes/ground_grass1_gl
+layout.png,Great Lakes: ground_grass2_gl,136,8,52,#880834,terrain/great_lakes/ground_grass2_gl
+layout.png,Great Lakes: ground_grass3_gl,1,218,36,#01DA24,terrain/great_lakes/ground_grass3_gl
+layout.png,Great Lakes: ground_grass4_gl,43,16,185,#2B10B9,terrain/great_lakes/ground_grass4_gl
+layout.png,Great Lakes: ground_grass5_gl,149,160,65,#95A041,terrain/great_lakes/ground_grass5_gl
+layout.png,Great Lakes: ground_ice1_gl,3,113,43,#03712B,terrain/great_lakes/ground_ice1_gl
+layout.png,Great Lakes: ground_ice2_gl,8,244,120,#08F478,terrain/great_lakes/ground_ice2_gl
+layout.png,Great Lakes: ground_ice3_gl,25,125,228,#197DE4,terrain/great_lakes/ground_ice3_gl
+layout.png,Great Lakes: ground_shoreline1_gl,196,229,246,#C4E5F6,terrain/great_lakes/ground_shoreline1_gl
+layout.png,Great Lakes: ground_shoreline2_gl,45,248,252,#2DF8FC,terrain/great_lakes/ground_shoreline2_gl
+layout.png,Great Lakes: ground_shoreline3_gl,23,141,85,#178D55,terrain/great_lakes/ground_shoreline3_gl
+layout.png,Great Lakes: ground_snow2_gl,80,64,183,#5040B7,terrain/great_lakes/ground_snow2_gl
+layout.png,Great Lakes: ground_snow3_gl,128,20,242,#8014F2,terrain/great_lakes/ground_snow3_gl
+layout.png,Great Lakes: ground_snow4_gl,244,192,210,#F4C0D2,terrain/great_lakes/ground_snow4_gl
+layout.png,Great Lakes: ground_snow5_gl,103,219,135,#67DB87,terrain/great_lakes/ground_snow5_gl
+layout.png,Great Lakes: groundforest_gl,16,244,31,#10F41F,terrain/great_lakes/groundforest_gl
+layout.png,Great Lakes: groundforest_snow_gl,68,207,97,#44CF61,terrain/great_lakes/groundforest_snow_gl
+layout.png,Great Plains: default,110,0,232,#6E00E8,terrain/great_plains/default
+layout.png,Great Plains: ground2_gp,225,175,138,#E1AF8A,terrain/great_plains/ground2_gp
+layout.png,Great Plains: ground3_gp,205,103,109,#CD676D,terrain/great_plains/ground3_gp
+layout.png,Great Plains: ground4_gp,12,33,254,#0C21FE,terrain/great_plains/ground4_gp
+layout.png,Great Plains: ground5_gp,146,250,158,#92FA9E,terrain/great_plains/ground5_gp
+layout.png,Great Plains: ground6_gp,146,121,155,#92799B,terrain/great_plains/ground6_gp
+layout.png,Great Plains: ground7_gp,240,194,59,#F0C23B,terrain/great_plains/ground7_gp
+layout.png,Great Plains: ground8_gp,127,248,112,#7FF870,terrain/great_plains/ground8_gp
+layout.png,Great Plains: groundforest_gp,144,154,240,#909AF0,terrain/great_plains/groundforest_gp
+layout.png,Great Plains: groundSPC_nonpass_gp,44,154,177,#2C9AB1,terrain/great_plains/groundSPC_nonpass_gp
+layout.png,Great Plains: pondbank_gp,102,32,253,#6620FD,terrain/great_plains/pondbank_gp
+layout.png,Himalayas: cliff_himal_edge,155,2,144,#9B0290,terrain/himalayas/cliff_himal_edge
+layout.png,Himalayas: cliff_himal_top,253,113,180,#FD71B4,terrain/himalayas/cliff_himal_top
+layout.png,Himalayas: ground_dirt1_himal,80,244,225,#50F4E1,terrain/himalayas/ground_dirt1_himal
+layout.png,Himalayas: ground_dirt2_himal,6,13,65,#060D41,terrain/himalayas/ground_dirt2_himal
+layout.png,Himalayas: ground_dirt3_himal,207,27,248,#CF1BF8,terrain/himalayas/ground_dirt3_himal
+layout.png,Himalayas: ground_dirt4_himal,15,179,111,#0FB36F,terrain/himalayas/ground_dirt4_himal
+layout.png,Himalayas: ground_dirt5_himal,210,15,137,#D20F89,terrain/himalayas/ground_dirt5_himal
+layout.png,Himalayas: ground_dirt6_himal,38,4,55,#260437,terrain/himalayas/ground_dirt6_himal
+layout.png,Himalayas: ground_dirt7_himal,72,169,154,#48A99A,terrain/himalayas/ground_dirt7_himal
+layout.png,Himalayas: ground_dirt8_himal,50,37,222,#3225DE,terrain/himalayas/ground_dirt8_himal
+layout.png,Mongolia: ground_forest_mongol,218,225,189,#DAE1BD,terrain/mongolia/ground_forest_mongol
+layout.png,Mongolia: ground_grass1_mongol,115,103,3,#736703,terrain/mongolia/ground_grass1_mongol
+layout.png,Mongolia: ground_grass2_mongol,51,245,148,#33F594,terrain/mongolia/ground_grass2_mongol
+layout.png,Mongolia: ground_grass3_mongol,26,210,171,#1AD2AB,terrain/mongolia/ground_grass3_mongol
+layout.png,Mongolia: ground_grass4_mongol,87,61,138,#573D8A,terrain/mongolia/ground_grass4_mongol
+layout.png,Mongolia: ground_grass5_mongol,180,254,92,#B4FE5C,terrain/mongolia/ground_grass5_mongol
+layout.png,Mongolia: ground_grass6_mongol,202,23,37,#CA1725,terrain/mongolia/ground_grass6_mongol
+layout.png,Mongolia: ground_sand1_mongol,116,78,163,#744EA3,terrain/mongolia/ground_sand1_mongol
+layout.png,Mongolia: ground_sand2_mongol,94,27,216,#5E1BD8,terrain/mongolia/ground_sand2_mongol
+layout.png,Mongolia: ground_sand3_mongol,184,53,39,#B83527,terrain/mongolia/ground_sand3_mongol
+layout.png,New England: cliff_edge_ne,77,2,18,#4D0212,terrain/new_england/cliff_edge_ne
+layout.png,New England: cliff_inland_edge_ne,104,10,99,#680A63,terrain/new_england/cliff_inland_edge_ne
+layout.png,New England: cliff_inland_side_ne,246,65,35,#F64123,terrain/new_england/cliff_inland_side_ne
+layout.png,New England: cliff_inland_top_ne,2,91,218,#025BDA,terrain/new_england/cliff_inland_top_ne
+layout.png,New England: cliff_side_ne,15,215,80,#0FD750,terrain/new_england/cliff_side_ne
+layout.png,New England: ground2_cliff_ne,114,238,255,#72EEFF,terrain/new_england/ground2_cliff_ne
+layout.png,New England: ground4_ne,204,43,72,#CC2B48,terrain/new_england/ground4_ne
+layout.png,New England: ground5_ne,226,13,200,#E20DC8,terrain/new_england/ground5_ne
+layout.png,New England: river1_ne,214,248,102,#D6F866,terrain/new_england/river1_ne
+layout.png,New England: shoreline1_ne,184,185,254,#B8B9FE,terrain/new_england/shoreline1_ne
+layout.png,New England: shoreline2_ne,233,241,218,#E9F1DA,terrain/new_england/shoreline2_ne
+layout.png,New England: shoreline3_ne,68,183,192,#44B7C0,terrain/new_england/shoreline3_ne
+layout.png,New England: shoreline4_ne,229,68,7,#E54407,terrain/new_england/shoreline4_ne
+layout.png,New England: shoreline5_ne,164,86,157,#A4569D,terrain/new_england/shoreline5_ne
+layout.png,New England: Underwater2_ne,71,55,2,#473702,terrain/new_england/Underwater2_ne
+layout.png,Nwterritory: ground_grass1_nwt,31,96,63,#1F603F,terrain/nwterritory/ground_grass1_nwt
+layout.png,Nwterritory: ground_grass1a_nwt,85,164,116,#55A474,terrain/nwterritory/ground_grass1a_nwt
+layout.png,Nwterritory: ground_grass2_nwt,167,146,241,#A792F1,terrain/nwterritory/ground_grass2_nwt
+layout.png,Nwterritory: ground_grass3_nwt,119,216,221,#77D8DD,terrain/nwterritory/ground_grass3_nwt
+layout.png,Nwterritory: ground_grass5_nwt,47,99,178,#2F63B2,terrain/nwterritory/ground_grass5_nwt
+layout.png,Nwterritory: ground_riverbed2_nwt,226,106,19,#E26A13,terrain/nwterritory/ground_riverbed2_nwt
+layout.png,Nwterritory: ground_riverbed_nwt,201,183,146,#C9B792,terrain/nwterritory/ground_riverbed_nwt
+layout.png,Nwterritory: ground_shoreline3_nwt,170,6,250,#AA06FA,terrain/nwterritory/ground_shoreline3_nwt
+layout.png,Nwterritory: ground_shoreline4_nwt,53,61,112,#353D70,terrain/nwterritory/ground_shoreline4_nwt
+layout.png,Painteddesert: pd_cliff_diffuse_a,128,47,55,#802F37,terrain/Painteddesert/pd_cliff_diffuse_a
+layout.png,Painteddesert: pd_ground_diffuse_a,224,231,157,#E0E79D,terrain/Painteddesert/pd_ground_diffuse_a
+layout.png,Painteddesert: pd_ground_diffuse_b,218,0,220,#DA00DC,terrain/Painteddesert/pd_ground_diffuse_b
+layout.png,Painteddesert: pd_ground_diffuse_c,1,9,35,#010923,terrain/Painteddesert/pd_ground_diffuse_c
+layout.png,Painteddesert: pd_ground_diffuse_d,193,207,94,#C1CF5E,terrain/Painteddesert/pd_ground_diffuse_d
+layout.png,Painteddesert: pd_ground_diffuse_e,124,218,110,#7CDA6E,terrain/Painteddesert/pd_ground_diffuse_e
+layout.png,Painteddesert: pd_ground_diffuse_f,94,89,18,#5E5912,terrain/Painteddesert/pd_ground_diffuse_f
+layout.png,Painteddesert: pd_ground_diffuse_g,70,6,54,#460636,terrain/Painteddesert/pd_ground_diffuse_g
+layout.png,Painteddesert: pd_ground_diffuse_h,16,175,254,#10AFFE,terrain/Painteddesert/pd_ground_diffuse_h
+layout.png,Painteddesert: pd_ground_diffuse_i,77,61,90,#4D3D5A,terrain/Painteddesert/pd_ground_diffuse_i
+layout.png,Painteddesert: pd_ground_diffuse_j,251,27,131,#FB1B83,terrain/Painteddesert/pd_ground_diffuse_j
+layout.png,Painteddesert: pd_ground_diffuse_k,141,22,109,#8D166D,terrain/Painteddesert/pd_ground_diffuse_k
+layout.png,Painteddesert: pd_ground_diffuse_l,32,172,214,#20ACD6,terrain/Painteddesert/pd_ground_diffuse_l
+layout.png,Pampas: ground1_pam,48,7,78,#30074E,terrain/pampas/ground1_pam
+layout.png,Pampas: ground2_pam,106,6,165,#6A06A5,terrain/pampas/ground2_pam
+layout.png,Pampas: ground3_pam,11,111,64,#0B6F40,terrain/pampas/ground3_pam
+layout.png,Pampas: ground4_pam,147,121,103,#937967,terrain/pampas/ground4_pam
+layout.png,Pampas: ground5_pam,165,133,95,#A5855F,terrain/pampas/ground5_pam
+layout.png,Pampas: ground6_pam,173,183,233,#ADB7E9,terrain/pampas/ground6_pam
+layout.png,Pampas: groundforest_pam,93,223,181,#5DDFB5,terrain/pampas/groundforest_pam
+layout.png,Pampas: river_shoreline1_pam,179,245,5,#B3F505,terrain/pampas/river_shoreline1_pam
+layout.png,Pampas: river_shoreline2_pam,214,58,167,#D63AA7,terrain/pampas/river_shoreline2_pam
+layout.png,Pampas: river_shoreline3_pam,24,9,125,#18097D,terrain/pampas/river_shoreline3_pam
+layout.png,Patagonia: ground_clifftop_pat,227,117,251,#E375FB,terrain/patagonia/ground_clifftop_pat
+layout.png,Patagonia: ground_dirt1_pat,227,37,38,#E32526,terrain/patagonia/ground_dirt1_pat
+layout.png,Patagonia: ground_dirt2_pat,31,121,169,#1F79A9,terrain/patagonia/ground_dirt2_pat
+layout.png,Patagonia: ground_dirt3_pat,248,181,22,#F8B516,terrain/patagonia/ground_dirt3_pat
+layout.png,Patagonia: ground_glacier_pat,2,25,6,#021906,terrain/patagonia/ground_glacier_pat
+layout.png,Patagonia: ground_grass1_pat,28,35,26,#1C231A,terrain/patagonia/ground_grass1_pat
+layout.png,Patagonia: ground_grass2_pat,185,215,175,#B9D7AF,terrain/patagonia/ground_grass2_pat
+layout.png,Patagonia: ground_grass3_pat,200,88,220,#C858DC,terrain/patagonia/ground_grass3_pat
+layout.png,Patagonia: ground_shoreline1_pat,157,245,58,#9DF53A,terrain/patagonia/ground_shoreline1_pat
+layout.png,Patagonia: ground_shoreline2_pat,66,36,76,#42244C,terrain/patagonia/ground_shoreline2_pat
+layout.png,Patagonia: ground_shoreline3_pat,37,24,146,#251892,terrain/patagonia/ground_shoreline3_pat
+layout.png,Patagonia: ground_snow1_pat,52,32,97,#342061,terrain/patagonia/ground_snow1_pat
+layout.png,Patagonia: ground_snow2_pat,186,86,31,#BA561F,terrain/patagonia/ground_snow2_pat
+layout.png,Patagonia: ground_snow3_pat,118,99,246,#7663F6,terrain/patagonia/ground_snow3_pat
+layout.png,Patagonia: groundforest_pat,162,160,111,#A2A06F,terrain/patagonia/groundforest_pat
+layout.png,Patagonia: groundforest_snow_pat,63,8,104,#3F0868,terrain/patagonia/groundforest_snow_pat
+layout.png,Props: east_colony,244,161,191,#F4A1BF,terrain/props/east_colony
+layout.png,Props: east_colony1,161,146,193,#A192C1,terrain/props/east_colony1
+layout.png,Props: east_colony2,35,141,124,#238D7C,terrain/props/east_colony2
+layout.png,Rockies: clifftop_roc,107,191,11,#6BBF0B,terrain/rockies/clifftop_roc
+layout.png,Rockies: ground1_roc,30,4,224,#1E04E0,terrain/rockies/ground1_roc
+layout.png,Rockies: ground2_roc,35,250,173,#23FAAD,terrain/rockies/ground2_roc
+layout.png,Rockies: ground3_roc,105,172,89,#69AC59,terrain/rockies/ground3_roc
+layout.png,Rockies: ground4_roc,102,40,9,#662809,terrain/rockies/ground4_roc
+layout.png,Rockies: ground5_roc,17,43,97,#112B61,terrain/rockies/ground5_roc
+layout.png,Rockies: groundforest_roc,8,40,172,#0828AC,terrain/rockies/groundforest_roc
+layout.png,Rockies: groundforestsnow_roc,3,242,177,#03F2B1,terrain/rockies/groundforestsnow_roc
+layout.png,Rockies: groundsnow1_roc,19,109,143,#136D8F,terrain/rockies/groundsnow1_roc
+layout.png,Rockies: groundsnow2_roc,167,214,12,#A7D60C,terrain/rockies/groundsnow2_roc
+layout.png,Rockies: groundsnow3_roc,111,139,25,#6F8B19,terrain/rockies/groundsnow3_roc
+layout.png,Rockies: groundsnow4_roc,251,173,47,#FBAD2F,terrain/rockies/groundsnow4_roc
+layout.png,Rockies: groundsnow5_roc,15,24,139,#0F188B,terrain/rockies/groundsnow5_roc
+layout.png,Rockies: groundsnow6_roc,136,236,70,#88EC46,terrain/rockies/groundsnow6_roc
+layout.png,Rockies: groundsnow7_roc,218,7,42,#DA072A,terrain/rockies/groundsnow7_roc
+layout.png,Rockies: groundsnow8_roc,176,113,163,#B071A3,terrain/rockies/groundsnow8_roc
+layout.png,Saguenay: ground1_sag,83,181,98,#53B562,terrain/Saguenay/ground1_sag
+layout.png,Saguenay: ground2_sag,79,79,152,#4F4F98,terrain/Saguenay/ground2_sag
+layout.png,Saguenay: ground3_sag,104,157,251,#689DFB,terrain/Saguenay/ground3_sag
+layout.png,Saguenay: ground4_sag,201,37,183,#C925B7,terrain/Saguenay/ground4_sag
+layout.png,Saguenay: ground5_sag,233,249,141,#E9F98D,terrain/Saguenay/ground5_sag
+layout.png,Saguenay: ground6_sag,216,101,171,#D865AB,terrain/Saguenay/ground6_sag
+layout.png,Saguenay: groundforest_sag,53,109,41,#356D29,terrain/saguenay/groundforest_sag
+layout.png,Saguenay: river1_sag,180,61,254,#B43DFE,terrain/saguenay/river1_sag
+layout.png,Saguenay: shoreline1_sag,90,82,244,#5A52F4,terrain/saguenay/shoreline1_sag
+layout.png,Saguenay: shoreline2_sag,4,253,143,#04FD8F,terrain/saguenay/shoreline2_sag
+layout.png,Saguenay: shoreline3_sag,109,143,220,#6D8FDC,terrain/saguenay/shoreline3_sag
+layout.png,Saguenay: underwater1_sag,38,164,12,#26A40C,terrain/saguenay/underwater1_sag
+layout.png,Saguenay: underwater2_sag,24,158,197,#189EC5,terrain/saguenay/underwater2_sag
+layout.png,Saguenay: underwater3_sag,52,65,254,#3441FE,terrain/saguenay/underwater3_sag
+layout.png,Sonora: cliff_edge_son,247,20,7,#F71407,terrain/sonora/cliff_edge_son
+layout.png,Sonora: ground1_son,46,53,50,#2E3532,terrain/sonora/ground1_son
+layout.png,Sonora: ground1clifftop_son,178,59,153,#B23B99,terrain/sonora/ground1clifftop_son
+layout.png,Sonora: ground2_son,175,58,199,#AF3AC7,terrain/sonora/ground2_son
+layout.png,Sonora: ground3_son,253,33,96,#FD2160,terrain/sonora/ground3_son
+layout.png,Sonora: ground4_son,243,12,238,#F30CEE,terrain/sonora/ground4_son
+layout.png,Sonora: ground5_son,41,229,53,#29E535,terrain/sonora/ground5_son
+layout.png,Sonora: ground6_son,239,216,226,#EFD8E2,terrain/sonora/ground6_son
+layout.png,Sonora: ground7_son,92,131,248,#5C83F8,terrain/sonora/ground7_son
+layout.png,Sonora: groundforest_son,78,8,147,#4E0893,terrain/sonora/groundforest_son
+layout.png,Spc: scorched01,246,86,181,#F656B5,terrain/spc/scorched01
+layout.png,Spc: scorched02,234,92,211,#EA5CD3,terrain/spc/scorched02
+layout.png,Spc: scorched03,161,88,232,#A158E8,terrain/spc/scorched03
+layout.png,Spc: scorched04,200,201,212,#C8C9D4,terrain/spc/scorched04
+layout.png,Texas: cliff_edge_tex,140,152,216,#8C98D8,terrain/Texas/cliff_edge_tex
+layout.png,Texas: cliff_top_grass_tex,210,171,68,#D2AB44,terrain/Texas/cliff_top_grass_tex
+layout.png,Texas: cliff_top_tex,14,225,59,#0EE13B,terrain/Texas/cliff_top_tex
+layout.png,Texas: ground1_tex,43,130,203,#2B82CB,terrain/Texas/ground1_tex
+layout.png,Texas: ground2_tex,145,168,181,#91A8B5,terrain/Texas/ground2_tex
+layout.png,Texas: ground3_tex,216,216,248,#D8D8F8,terrain/Texas/ground3_tex
+layout.png,Texas: ground4_tex,246,210,166,#F6D2A6,terrain/Texas/ground4_tex
+layout.png,Texas: ground5_tex,17,228,199,#11E4C7,terrain/Texas/ground5_tex
+layout.png,Texas: ground6_tex,251,132,45,#FB842D,terrain/Texas/ground6_tex
+layout.png,Texas: groundforest_tex,63,241,11,#3FF10B,terrain/texas/groundforest_tex
+layout.png,Texas: groundforestdirt_tex,223,43,228,#DF2BE4,terrain/texas/groundforestdirt_tex
+layout.png,Texas: nonpassable_temp,109,247,214,#6DF7D6,terrain/texas/nonpassable_temp
+layout.png,Texas: river1_tex,50,120,83,#327853,terrain/texas/river1_tex
+layout.png,Texas: river2_tex,185,85,7,#B95507,terrain/Texas/river2_tex
+layout.png,Yellow River: forest_yellow_riv,190,163,39,#BEA327,terrain/Yellow_river/forest_yellow_riv
+layout.png,Yellow River: grass1_yellow_riv,26,112,43,#1A702B,terrain/Yellow_river/grass1_yellow_riv
+layout.png,Yellow River: grass2_yellow_riv,89,52,215,#5934D7,terrain/Yellow_river/grass2_yellow_riv
+layout.png,Yellow River: grass3_yellow_riv,134,140,28,#868C1C,terrain/Yellow_river/grass3_yellow_riv
+layout.png,Yellow River: grass4_yellow_riv,201,255,224,#C9FFE0,terrain/Yellow_river/grass4_yellow_riv
+layout.png,Yellow River: shoreline1_yellow_riv,109,90,184,#6D5AB8,terrain/Yellow_river/shoreline1_yellow_riv
+layout.png,Yellow River: stone1_yellow_riv,151,48,55,#973037,terrain/Yellow_river/stone1_yellow_riv
+layout.png,Yellow River: stone2_yellow_riv,181,1,229,#B501E5,terrain/Yellow_river/stone2_yellow_riv
+layout.png,Yellow River: stone3_yellow_riv,11,160,72,#0BA048,terrain/Yellow_river/stone3_yellow_riv
+layout.png,Yucatan: ground_shoreline1_yuc,0,122,241,#007AF1,terrain/yucatan/ground_shoreline1_yuc
+layout.png,Yucatan: ground_shoreline2_yuc,62,15,129,#3E0F81,terrain/yucatan/ground_shoreline2_yuc
+layout.png,Yucatan: ground_shoreline3_yuc,3,243,83,#03F353,terrain/yucatan/ground_shoreline3_yuc
+layout.png,Yukon: ground10_yuk,187,158,69,#BB9E45,terrain/yukon/ground10_yuk
+layout.png,Yukon: ground11_yuk,242,126,83,#F27E53,terrain/yukon/ground11_yuk
+layout.png,Yukon: ground1_yuk,93,137,155,#5D899B,terrain/yukon/ground1_yuk
+layout.png,Yukon: ground2_yuk,81,249,63,#51F93F,terrain/yukon/ground2_yuk
+layout.png,Yukon: ground3_SPCnonbuild_yuk,95,127,102,#5F7F66,terrain/yukon/ground3_SPCnonbuild_yuk
+layout.png,Yukon: ground3_yuk,196,208,66,#C4D042,terrain/yukon/ground3_yuk
+layout.png,Yukon: ground3x_yuk,247,169,233,#F7A9E9,terrain/yukon/ground3x_yuk
+layout.png,Yukon: ground4_yuk,82,163,12,#52A30C,terrain/yukon/ground4_yuk
+layout.png,Yukon: ground5_yuk,209,35,155,#D1239B,terrain/yukon/ground5_yuk
+layout.png,Yukon: ground6_yuk,29,182,35,#1DB623,terrain/yukon/ground6_yuk
+layout.png,Yukon: ground7_yuk,206,3,247,#CE03F7,terrain/yukon/ground7_yuk
+layout.png,Yukon: ground8_yuk,119,108,116,#776C74,terrain/yukon/ground8_yuk
+layout.png,Yukon: ground9_yuk,37,135,56,#258738,terrain/yukon/ground9_yuk
+layout.png,Yukon: groundforest_yuk,194,34,0,#C22200,terrain/yukon/groundforest_yuk
+layout.png,Yukon: groundforestsnow_yuk,87,201,112,#57C970,terrain/yukon/groundforestsnow_yuk
+objects.png,Alligator,198,23,121,#C61779,Alligator
+objects.png,Bat,164,38,36,#A42624,Bat
+objects.png,Beluga,162,142,252,#A28EFC,Beluga
+objects.png,BerryBush,22,183,241,#16B7F1,BerryBush
+objects.png,BighornSheep,97,146,187,#6192BB,BighornSheep
+objects.png,BigPropGeyser,173,31,229,#AD1FE5,BigPropGeyser
+objects.png,BigPropNewEngland,115,0,166,#7300A6,BigPropNewEngland
+objects.png,BigPropPaintedDesert,144,156,8,#909C08,BigPropPaintedDesert
+objects.png,BigPropTexas,120,221,137,#78DD89,BigPropTexas
+objects.png,Bison,53,67,133,#354385,Bison
+objects.png,BlackBear,196,38,245,#C426F5,BlackBear
+objects.png,BlackbirdFlock,133,26,240,#851AF0,BlackbirdFlock
+objects.png,BuildingRubbleCabinNugget,32,113,145,#207191,BuildingRubbleCabinNugget
+objects.png,BuzzardFlock,136,205,240,#88CDF0,BuzzardFlock
+objects.png,CanadaGoose,94,177,209,#5EB1D1,CanadaGoose
+objects.png,Capybara,141,53,94,#8D355E,Capybara
+objects.png,Caribou,139,8,197,#8B08C5,Caribou
+objects.png,CityStreets,85,151,65,#559741,CityStreets
+objects.png,CliffFoliageNE,202,0,220,#CA00DC,CliffFoliageNE
+objects.png,CoastalRocksSaguenay,158,56,116,#9E3874,CoastalRocksSaguenay
+objects.png,Condor,177,43,177,#B12BB1,Condor
+objects.png,Cougar,123,207,41,#7BCF29,Cougar
+objects.png,Cow,73,79,179,#494FB3,Cow
+objects.png,Coyote,21,155,168,#159BA8,Coyote
+objects.png,CrateofCoin,23,145,219,#1791DB,CrateofCoin
+objects.png,CrateofCoinLarge,212,124,35,#D47C23,CrateofCoinLarge
+objects.png,CrateofFood,196,152,16,#C49810,CrateofFood
+objects.png,CrateofFoodLarge,111,99,39,#6F6327,CrateofFoodLarge
+objects.png,CrateofSquash,57,250,48,#39FA30,CrateofSquash
+objects.png,CrateofSquashLarge,251,223,21,#FBDF15,CrateofSquashLarge
+objects.png,CrateofTurkey,136,121,172,#8879AC,CrateofTurkey
+objects.png,CrateofTurkeyLarge,27,90,19,#1B5A13,CrateofTurkeyLarge
+objects.png,CrateofWheatBundle,9,211,80,#09D350,CrateofWheatBundle
+objects.png,CrateofWheatBundleLarge,80,252,215,#50FCD7,CrateofWheatBundleLarge
+objects.png,CrateofWood,71,215,42,#47D72A,CrateofWood
+objects.png,CrateofWoodLarge,16,147,71,#109347,CrateofWoodLarge
+objects.png,CrateofXP,52,95,116,#345F74,CrateofXP
+objects.png,Deer,158,196,209,#9EC4D1,Deer
+objects.png,DuckFlock,16,141,41,#108D29,DuckFlock
+objects.png,DuneGrass,170,136,222,#AA88DE,DuneGrass
+objects.png,Eagle,123,25,59,#7B193B,Eagle
+objects.png,Elk,71,17,177,#4711B1,Elk
+objects.png,FenceRock,85,100,249,#5564F9,FenceRock
+objects.png,FirewoodPile,34,201,126,#22C97E,FirewoodPile
+objects.png,FishBass,184,59,95,#B83B5F,FishBass
+objects.png,FishCod,200,142,185,#C88EB9,FishCod
+objects.png,FishMahi,209,234,37,#D1EA25,FishMahi
+objects.png,FishMoonBass,148,44,239,#942CEF,FishMoonBass
+objects.png,FishSalmon,22,16,237,#1610ED,FishSalmon
+objects.png,FishSardine,30,249,138,#1EF98A,FishSardine
+objects.png,FishTarpon,160,19,254,#A013FE,FishTarpon
+objects.png,GatherFlagEconomy,111,63,16,#6F3F10,GatherFlagEconomy
+objects.png,GatherFlagMilitary,88,101,81,#586551,GatherFlagMilitary
+objects.png,GatherFlagNaval,8,185,219,#08B9DB,GatherFlagNaval
+objects.png,GiftCoin,107,223,8,#6BDF08,GiftCoin
+objects.png,GiftFood,99,12,192,#630CC0,GiftFood
+objects.png,GiftWood,116,45,3,#742D03,GiftWood
+objects.png,GooseFlock,68,191,5,#44BF05,GooseFlock
+objects.png,Graves,134,209,124,#86D17C,Graves
+objects.png,GrizzlyBear,45,215,42,#2DD72A,GrizzlyBear
+objects.png,GroundDecalGP,135,28,93,#871C5D,GroundDecalGP
+objects.png,GroundPropsAm,196,245,23,#C4F517,GroundPropsAm
+objects.png,GroundPropsSag,113,73,215,#7149D7,GroundPropsSag
+objects.png,GroundPropsYuk,87,2,149,#570295,GroundPropsYuk
+objects.png,Guanaco,139,252,158,#8BFC9E,Guanaco
+objects.png,Hawk,134,94,28,#865E1C,Hawk
+objects.png,Horse,203,67,125,#CB437D,Horse
+objects.png,HumpbackWhale,152,44,199,#982CC7,HumpbackWhale
+objects.png,IGCDynamiteKeg,123,119,53,#7B7735,IGCDynamiteKeg
+objects.png,IGCFlotsam,89,246,132,#59F684,IGCFlotsam
+objects.png,IGCGunpowderTrail,81,249,42,#51F92A,IGCGunpowderTrail
+objects.png,IGCShipwreck,7,130,154,#07829A,IGCShipwreck
+objects.png,IGCTumblingKeg,29,170,76,#1DAA4C,IGCTumblingKeg
+objects.png,Jaguar,1,124,118,#017C76,Jaguar
+objects.png,LakePlantsNe,133,231,116,#85E774,LakePlantsNe
+objects.png,LakeRocksNe,178,106,91,#B26A5B,LakeRocksNe
+objects.png,LakeWaterPlantsNe,81,132,83,#518453,LakeWaterPlantsNe
+objects.png,Llama,244,174,75,#F4AE4B,Llama
+objects.png,Macaw,52,143,19,#348F13,Macaw
+objects.png,MarshPlantsBay,112,126,228,#707EE4,MarshPlantsBay
+objects.png,Mine,57,230,179,#39E6B3,Mine
+objects.png,MineCopper,95,118,18,#5F7612,MineCopper
+objects.png,MineGold,139,94,102,#8B5E66,MineGold
+objects.png,MineTin,59,177,170,#3BB1AA,MineTin
+objects.png,MinkeWhale,210,99,208,#D263D0,MinkeWhale
+objects.png,Moose,217,163,45,#D9A32D,Moose
+objects.png,MuskOx,232,75,197,#E84BC5,MuskOx
+objects.png,OpenbrushAmazon,119,71,246,#7747F6,OpenbrushAmazon
+objects.png,Parrot,136,23,11,#88170B,Parrot
+objects.png,PlantsBay,253,54,220,#FD36DC,PlantsBay
+objects.png,PolarBear,111,224,158,#6FE09E,PolarBear
+objects.png,Pronghorn,157,251,121,#9DFB79,Pronghorn
+objects.png,PropDeadTree,128,23,138,#80178A,PropDeadTree
+objects.png,PropEaglesRocks,7,67,120,#074378,PropEaglesRocks
+objects.png,PropFish,54,233,136,#36E988,PropFish
+objects.png,PropGrassShort,167,0,74,#A7004A,PropGrassShort
+objects.png,PropKingfisher,134,254,99,#86FE63,PropKingfisher
+objects.png,PropsCave,67,87,99,#435763,PropsCave
+objects.png,PropsColony,141,212,75,#8DD44B,PropsColony
+objects.png,PropsNative,19,34,218,#1322DA,PropsNative
+objects.png,PropsPoles,116,24,21,#741815,PropsPoles
+objects.png,PropsPottedPlants,243,91,126,#F35B7E,PropsPottedPlants
+objects.png,PropSwan,132,241,3,#84F103,PropSwan
+objects.png,PropTurtles,191,167,154,#BFA79A,PropTurtles
+objects.png,PropVulturePerching,232,172,133,#E8AC85,PropVulturePerching
+objects.png,Reindeer,38,25,250,#2619FA,Reindeer
+objects.png,Rhea,157,195,55,#9DC337,Rhea
+objects.png,RiverObjectsOri,170,140,190,#AA8CBE,RiverObjectsOri
+objects.png,RiverObjectsPam,178,237,49,#B2ED31,RiverObjectsPam
+objects.png,RiverPlantsAm,196,47,69,#C42F45,RiverPlantsAm
+objects.png,RiverPropsAm,207,199,206,#CFC7CE,RiverPropsAm
+objects.png,RiverPropsNWTerritory,106,155,54,#6A9B36,RiverPropsNWTerritory
+objects.png,RiverPropsYuk,119,145,198,#7791C6,RiverPropsYuk
+objects.png,RiverRocksLarge,75,116,181,#4B74B5,RiverRocksLarge
+objects.png,RiverRocksSmall,229,28,141,#E51C8D,RiverRocksSmall
+objects.png,RiverShallowsOri,40,1,162,#2801A2,RiverShallowsOri
+objects.png,RiverShallowsPam,85,67,46,#55432E,RiverShallowsPam
+objects.png,RockBridgeDead,254,77,98,#FE4D62,RockBridgeDead
+objects.png,RockBridgeMiddle,100,35,206,#6423CE,RockBridgeMiddle
+objects.png,Rubble,68,220,92,#44DC5C,Rubble
+objects.png,RuinWallLarge,13,48,83,#0D3053,RuinWallLarge
+objects.png,RuinWallMedium,236,223,173,#ECDFAD,RuinWallMedium
+objects.png,RuinWallSmall,100,84,25,#645419,RuinWallSmall
+objects.png,Seagull,241,58,31,#F13A1F,Seagull
+objects.png,Seal,224,69,252,#E045FC,Seal
+objects.png,ShallowRocksLarge,11,203,110,#0BCB6E,ShallowRocksLarge
+objects.png,ShallowRocksSmall,230,233,97,#E6E961,ShallowRocksSmall
+objects.png,Sheep,241,34,34,#F12222,Sheep
+objects.png,ShorelineFoam,187,25,10,#BB190A,ShorelineFoam
+objects.png,ShorelinePlantCAR,113,182,233,#71B6E9,ShorelinePlantCAR
+objects.png,ShorelineRockBigCJ,115,127,128,#737F80,ShorelineRockBigCJ
+objects.png,ShorelineRockBigNE,55,160,227,#37A0E3,ShorelineRockBigNE
+objects.png,ShorelineRockSmallCJ,149,232,18,#95E812,ShorelineRockSmallCJ
+objects.png,ShorelineRockSmallNE,99,209,45,#63D12D,ShorelineRockSmallNE
+objects.png,Skulls,121,67,163,#7943A3,Skulls
+objects.png,SMBuffaloCookpot,228,114,190,#E472BE,SMBuffaloCookpot
+objects.png,SMBuffaloFence,142,169,66,#8EA942,SMBuffaloFence
+objects.png,SMBuffaloMixerPoker,189,181,249,#BDB5F9,SMBuffaloMixerPoker
+objects.png,SMBuffaloPickerSitting,219,222,200,#DBDEC8,SMBuffaloPickerSitting
+objects.png,SMBuffaloStoryTelling,81,21,114,#511572,SMBuffaloStoryTelling
+objects.png,SMIncanCookpot,30,224,231,#1EE0E7,SMIncanCookpot
+objects.png,SMIncanFence,64,181,106,#40B56A,SMIncanFence
+objects.png,SMIncanMixerPoker,248,94,8,#F85E08,SMIncanMixerPoker
+objects.png,SMIncanPickerSitting,237,199,36,#EDC724,SMIncanPickerSitting
+objects.png,SMIncanStoryTelling,185,187,217,#B9BBD9,SMIncanStoryTelling
+objects.png,SMNWCookpot,111,252,229,#6FFCE5,SMNWCookpot
+objects.png,SMNWFence,77,140,233,#4D8CE9,SMNWFence
+objects.png,SMNWMixerPoker,206,3,24,#CE0318,SMNWMixerPoker
+objects.png,SMNWPickerSitting,104,20,94,#68145E,SMNWPickerSitting
+objects.png,SMNWStoryTelling,55,152,77,#37984D,SMNWStoryTelling
+objects.png,SMTupiCookpot,98,222,115,#62DE73,SMTupiCookpot
+objects.png,SMTupiFence,216,128,125,#D8807D,SMTupiFence
+objects.png,SMTupiMixerPoker,197,1,163,#C501A3,SMTupiMixerPoker
+objects.png,SMTupiPickerSitting,39,85,190,#2755BE,SMTupiPickerSitting
+objects.png,SMTupiStoryTelling,122,107,112,#7A6B70,SMTupiStoryTelling
+objects.png,SnowyOwl,153,36,125,#99247D,SnowyOwl
+objects.png,SPCAztecProps,61,102,80,#3D6650,SPCAztecProps
+objects.png,SPCFalcon,19,62,245,#133EF5,SPCFalcon
+objects.png,SPCFlag,210,231,120,#D2E778,SPCFlag
+objects.png,SPCFlagKevin,85,254,77,#55FE4D,SPCFlagKevin
+objects.png,SPCMine,72,27,11,#481B0B,SPCMine
+objects.png,SPCMineProps,22,162,99,#16A263,SPCMineProps
+objects.png,SPCMudTrail,222,246,155,#DEF69B,SPCMudTrail
+objects.png,SPCRails,79,175,145,#4FAF91,SPCRails
+objects.png,SPCRailwayProps,21,117,191,#1575BF,SPCRailwayProps
+objects.png,SPCSpanishShipRuins,224,4,83,#E00453,SPCSpanishShipRuins
+objects.png,SPCTrainParts,220,147,243,#DC93F3,SPCTrainParts
+objects.png,SPCTutorialFlag,229,161,108,#E5A16C,SPCTutorialFlag
+objects.png,SPCXPSplitRailFence,174,197,157,#AEC59D,SPCXPSplitRailFence
+objects.png,SPCXPSplitRailStraight,133,251,56,#85FB38,SPCXPSplitRailStraight
+objects.png,Tapir,100,141,120,#648D78,Tapir
+objects.png,TreeAmazon,144,213,216,#90D5D8,TreeAmazon
+objects.png,TreeAndes,239,135,178,#EF87B2,TreeAndes
+objects.png,TreeAraucania,162,230,174,#A2E6AE,TreeAraucania
+objects.png,TreeBayou,7,172,253,#07ACFD,TreeBayou
+objects.png,TreeBayouMarsh,72,105,49,#486931,TreeBayouMarsh
+objects.png,TreeCaribbean,227,31,192,#E31FC0,TreeCaribbean
+objects.png,TreeCarolinaGrass,123,6,80,#7B0650,TreeCarolinaGrass
+objects.png,TreeCarolinaMarsh,192,168,181,#C0A8B5,TreeCarolinaMarsh
+objects.png,TreeChristmas,55,165,198,#37A5C6,TreeChristmas
+objects.png,TreeGreatLakes,253,251,39,#FDFB27,TreeGreatLakes
+objects.png,TreeGreatLakesSnow,242,97,155,#F2619B,TreeGreatLakesSnow
+objects.png,TreeGreatPlains,240,22,89,#F01659,TreeGreatPlains
+objects.png,TreeGreatPlainsGrass,56,112,205,#3870CD,TreeGreatPlainsGrass
+objects.png,TreeGreatPlainsGrassGreen,154,97,202,#9A61CA,TreeGreatPlainsGrassGreen
+objects.png,TreeJuniper,2,67,75,#02434B,TreeJuniper
+objects.png,TreeKapok,218,40,156,#DA289C,TreeKapok
+objects.png,TreeMadrone,91,110,163,#5B6EA3,TreeMadrone
+objects.png,TreeNewEngland,80,99,9,#506309,TreeNewEngland
+objects.png,TreeNewEnglandSnow,254,158,193,#FE9EC1,TreeNewEnglandSnow
+objects.png,TreeNorthwestTerritory,226,141,72,#E28D48,TreeNorthwestTerritory
+objects.png,TreePaintedDesert,34,152,138,#22988A,TreePaintedDesert
+objects.png,TreePampas,107,171,6,#6BAB06,TreePampas
+objects.png,TreePatagoniaDirt,244,191,101,#F4BF65,TreePatagoniaDirt
+objects.png,TreePatagoniaSnow,122,160,96,#7AA060,TreePatagoniaSnow
+objects.png,TreePinonPine,157,51,154,#9D339A,TreePinonPine
+objects.png,TreePolyepis,155,176,96,#9BB060,TreePolyepis
+objects.png,TreePonderosaPine,109,194,162,#6DC2A2,TreePonderosaPine
+objects.png,TreePuya,130,65,32,#824120,TreePuya
+objects.png,TreeRedwood,38,167,245,#26A7F5,TreeRedwood
+objects.png,TreeRockies,139,62,188,#8B3EBC,TreeRockies
+objects.png,TreeRockiesSnow,234,130,50,#EA8232,TreeRockiesSnow
+objects.png,TreeSaguenay,106,233,243,#6AE9F3,TreeSaguenay
+objects.png,TreeSonora,83,139,138,#538B8A,TreeSonora
+objects.png,TreeTexas,102,106,99,#666A63,TreeTexas
+objects.png,TreeTexasDirt,106,136,78,#6A884E,TreeTexasDirt
+objects.png,TreeYucatan,68,224,213,#44E0D5,TreeYucatan
+objects.png,TreeYukon,146,190,32,#92BE20,TreeYukon
+objects.png,TreeYukonSnow,47,66,97,#2F4261,TreeYukonSnow
+objects.png,Turkey,140,207,7,#8CCF07,Turkey
+objects.png,UnderbrushAmazon,255,15,231,#FF0FE7,UnderbrushAmazon
+objects.png,UnderbrushAraucania,74,209,143,#4AD18F,UnderbrushAraucania
+objects.png,UnderbrushBorneo,108,101,1,#6C6501,UnderbrushBorneo
+objects.png,UnderbrushCalifornia,182,0,201,#B600C9,UnderbrushCalifornia
+objects.png,UnderbrushCarolinas,8,77,180,#084DB4,UnderbrushCarolinas
+objects.png,UnderbrushCarolinasForest,163,205,253,#A3CDFD,UnderbrushCarolinasForest
+objects.png,UnderbrushCarolinasMarsh,249,156,158,#F99C9E,UnderbrushCarolinasMarsh
+objects.png,UnderbrushCeylon,188,225,205,#BCE1CD,UnderbrushCeylon
+objects.png,UnderbrushCoast,177,222,125,#B1DE7D,UnderbrushCoast
+objects.png,UnderbrushCoastalJapan,78,118,131,#4E7683,UnderbrushCoastalJapan
+objects.png,UnderbrushDeccan,99,22,149,#631695,UnderbrushDeccan
+objects.png,UnderbrushDesert,192,223,61,#C0DF3D,UnderbrushDesert
+objects.png,UnderbrushForest,34,107,34,#226B22,UnderbrushForest
+objects.png,UnderbrushGreatPlains,248,182,248,#F8B6F8,UnderbrushGreatPlains
+objects.png,UnderbrushHimalayas,167,88,31,#A7581F,UnderbrushHimalayas
+objects.png,UnderbrushJungle,75,226,235,#4BE2EB,UnderbrushJungle
+objects.png,UnderbrushLake,23,158,7,#179E07,UnderbrushLake
+objects.png,UnderbrushMongolia,129,117,198,#8175C6,UnderbrushMongolia
+objects.png,UnderbrushNewEngland,215,53,80,#D73550,UnderbrushNewEngland
+objects.png,UnderbrushPampas,198,122,166,#C67AA6,UnderbrushPampas
+objects.png,UnderbrushPatagoniaDirt,129,123,5,#817B05,UnderbrushPatagoniaDirt
+objects.png,UnderbrushPatagoniaSnow,44,133,41,#2C8529,UnderbrushPatagoniaSnow
+objects.png,UnderbrushRockies,181,175,64,#B5AF40,UnderbrushRockies
+objects.png,UnderbrushRockiesSnow,205,55,209,#CD37D1,UnderbrushRockiesSnow
+objects.png,UnderbrushSaguenay,95,29,53,#5F1D35,UnderbrushSaguenay
+objects.png,UnderbrushSnow,142,104,63,#8E683F,UnderbrushSnow
+objects.png,UnderbrushTexas,255,237,100,#FFED64,UnderbrushTexas
+objects.png,UnderbrushTexasGrass,2,109,140,#026D8C,UnderbrushTexasGrass
+objects.png,UnderbrushYellowRiver,119,178,184,#77B2B8,UnderbrushYellowRiver
+objects.png,UnderbrushYucatan,221,46,17,#DD2E11,UnderbrushYucatan
+objects.png,UnderbrushYukon,189,239,247,#BDEFF7,UnderbrushYukon
+objects.png,Vulture,125,231,213,#7DE7D5,Vulture
+objects.png,Waves,23,94,248,#175EF8,Waves
+objects.png,Wolf,65,140,161,#418CA1,Wolf
+objects.png,ypBarHeadedGoose,111,165,162,#6FA5A2,ypBarHeadedGoose
+objects.png,ypBarHeadedGooseFlock,170,54,252,#AA36FC,ypBarHeadedGooseFlock
+objects.png,ypBlackPanther,180,5,93,#B4055D,ypBlackPanther
+objects.png,ypBuildingRubbleShrineNugget,58,47,229,#3A2FE5,ypBuildingRubbleShrineNugget
+objects.png,ypBuildingRubbleShrineNuggetChinese,221,78,68,#DD4E44,ypBuildingRubbleShrineNuggetChinese
+objects.png,ypBuildingRubbleShrineNuggetJapanese,31,46,142,#1F2E8E,ypBuildingRubbleShrineNuggetJapanese
+objects.png,ypBuildingRubbleTowerNugget,233,242,4,#E9F204,ypBuildingRubbleTowerNugget
+objects.png,ypCrateofCoin,169,247,15,#A9F70F,ypCrateofCoin
+objects.png,ypCrateofCoin1,1,185,47,#01B92F,ypCrateofCoin1
+objects.png,ypCrateofFood,109,210,188,#6DD2BC,ypCrateofFood
+objects.png,ypCrateofFood1,155,79,246,#9B4FF6,ypCrateofFood1
+objects.png,ypCrateofWood,245,205,234,#F5CDEA,ypCrateofWood
+objects.png,ypCrateofWood1,111,49,42,#6F312A,ypCrateofWood1
+objects.png,ypFishCarp,60,252,108,#3CFC6C,ypFishCarp
+objects.png,ypFishCatfish,18,246,106,#12F66A,ypFishCatfish
+objects.png,ypFishMolaMola,216,183,241,#D8B7F1,ypFishMolaMola
+objects.png,ypFishTuna,60,93,227,#3C5DE3,ypFishTuna
+objects.png,ypGiantSalamander,162,137,135,#A28987,ypGiantSalamander
+objects.png,ypGoat,75,193,46,#4BC12E,ypGoat
+objects.png,ypGoatFat,79,247,15,#4FF70F,ypGoatFat
+objects.png,ypGreatWhiteShark,139,98,239,#8B62EF,ypGreatWhiteShark
+objects.png,ypIbex,13,152,244,#0D98F4,ypIbex
+objects.png,ypIGCBird,38,142,110,#268E6E,ypIGCBird
+objects.png,ypLion,84,85,205,#5455CD,ypLion
+objects.png,ypLionTailedMacaque,4,228,106,#04E46A,ypLionTailedMacaque
+objects.png,ypMarcoPoloSheep,238,251,228,#EEFBE4,ypMarcoPoloSheep
+objects.png,ypMonitorLizard,162,171,244,#A2ABF4,ypMonitorLizard
+objects.png,ypMuskDeer,219,103,137,#DB6789,ypMuskDeer
+objects.png,ypNilgai,195,215,146,#C3D792,ypNilgai
+objects.png,YPNuggetBoat,139,155,190,#8B9BBE,YPNuggetBoat
+objects.png,YPNuggetEuropeanWreck,219,229,228,#DBE5E4,YPNuggetEuropeanWreck
+objects.png,YPNuggetKelp,188,74,246,#BC4AF6,YPNuggetKelp
+objects.png,YPNuggetSeaLionRock,86,59,70,#563B46,YPNuggetSeaLionRock
+objects.png,ypNuggetTradingPost,235,190,207,#EBBECF,ypNuggetTradingPost
+objects.png,YPNuggetTreasureShipWreck,20,211,160,#14D3A0,YPNuggetTreasureShipWreck
+objects.png,YPNuggetTurtleIsland,204,205,74,#CCCD4A,YPNuggetTurtleIsland
+objects.png,ypOrangutan,188,124,52,#BC7C34,ypOrangutan
+objects.png,ypOrca,153,67,56,#994338,ypOrca
+objects.png,ypPanda,196,79,202,#C44FCA,ypPanda
+objects.png,ypRhino,143,7,231,#8F07E7,ypRhino
+objects.png,ypSacredCow,135,119,230,#8777E6,ypSacredCow
+objects.png,ypSaiga,2,169,197,#02A9C5,ypSaiga
+objects.png,ypSerow,34,52,121,#223479,ypSerow
+objects.png,ypSMBhaktiGuy,23,174,23,#17AE17,ypSMBhaktiGuy
+objects.png,ypSMBhaktiLady,10,138,199,#0A8AC7,ypSMBhaktiLady
+objects.png,ypSMBhaktiMan,148,35,76,#94234C,ypSMBhaktiMan
+objects.png,ypSMBhaktiWoman,248,43,195,#F82BC3,ypSMBhaktiWoman
+objects.png,ypSMDeccanAccessory,105,161,229,#69A1E5,ypSMDeccanAccessory
+objects.png,ypSMJesuitAccessory,33,118,67,#217643,ypSMJesuitAccessory
+objects.png,ypSMJesuitGuy,217,169,161,#D9A9A1,ypSMJesuitGuy
+objects.png,ypSMJesuitLady,249,55,103,#F93767,ypSMJesuitLady
+objects.png,ypSMJesuitMan,133,254,253,#85FEFD,ypSMJesuitMan
+objects.png,ypSMJesuitPeasants,17,238,204,#11EECC,ypSMJesuitPeasants
+objects.png,ypSMJesuitWoman,245,1,25,#F50119,ypSMJesuitWoman
+objects.png,ypSMSaltpeterElephant,60,167,251,#3CA7FB,ypSMSaltpeterElephant
+objects.png,ypSMSaltpeterMan,80,14,231,#500EE7,ypSMSaltpeterMan
+objects.png,ypSMShaolinAccessory,96,174,105,#60AE69,ypSMShaolinAccessory
+objects.png,ypSMShaolinDisciples,194,250,219,#C2FADB,ypSMShaolinDisciples
+objects.png,ypSMShaolinGuy,31,196,216,#1FC4D8,ypSMShaolinGuy
+objects.png,ypSMShaolinLady,103,178,253,#67B2FD,ypSMShaolinLady
+objects.png,ypSMShaolinMan,78,202,118,#4ECA76,ypSMShaolinMan
+objects.png,ypSMShaolinWoman,65,204,191,#41CCBF,ypSMShaolinWoman
+objects.png,ypSMSufiAccessory,150,120,50,#967832,ypSMSufiAccessory
+objects.png,ypSMSufiGuy,250,93,211,#FA5DD3,ypSMSufiGuy
+objects.png,ypSMSufiLady,80,172,31,#50AC1F,ypSMSufiLady
+objects.png,ypSMSufiMan,131,234,234,#83EAEA,ypSMSufiMan
+objects.png,ypSMSufiWoman,184,28,73,#B81C49,ypSMSufiWoman
+objects.png,ypSMUdasiGuy,160,19,146,#A01392,ypSMUdasiGuy
+objects.png,ypSMUdasiLady,227,254,124,#E3FE7C,ypSMUdasiLady
+objects.png,ypSMUdasiMan,223,145,192,#DF91C0,ypSMUdasiMan
+objects.png,ypSMUdasiWoman,155,200,172,#9BC8AC,ypSMUdasiWoman
+objects.png,ypSMZenAccessory,134,138,245,#868AF5,ypSMZenAccessory
+objects.png,ypSMZenAccessorySnow,118,74,85,#764A55,ypSMZenAccessorySnow
+objects.png,ypSMZenGuy,95,184,127,#5FB87F,ypSMZenGuy
+objects.png,ypSMZenLady,57,225,253,#39E1FD,ypSMZenLady
+objects.png,ypSMZenMan,253,50,58,#FD323A,ypSMZenMan
+objects.png,ypSMZenWoman,215,71,5,#D74705,ypSMZenWoman
+objects.png,ypSnowLeopard,92,182,84,#5CB654,ypSnowLeopard
+objects.png,ypSnowMonkey,72,42,161,#482AA1,ypSnowMonkey
+objects.png,ypSPCRockCrate,47,228,84,#2FE454,ypSPCRockCrate
+objects.png,ypSPCSaltpeterAccessory,238,106,75,#EE6A4B,ypSPCSaltpeterAccessory
+objects.png,ypSquid,176,145,155,#B0919B,ypSquid
+objects.png,ypTibetanMacaque,36,18,123,#24127B,ypTibetanMacaque
+objects.png,ypTiger,70,127,43,#467F2B,ypTiger
+objects.png,ypTreeAshoka,31,130,12,#1F820C,ypTreeAshoka
+objects.png,ypTreeBamboo,255,139,39,#FF8B27,ypTreeBamboo
+objects.png,ypTreeBorneo,252,229,123,#FCE57B,ypTreeBorneo
+objects.png,ypTreeBorneoCanopy,142,46,8,#8E2E08,ypTreeBorneoCanopy
+objects.png,ypTreeBorneoPalm,119,81,125,#77517D,ypTreeBorneoPalm
+objects.png,ypTreeCeylon,97,124,58,#617C3A,ypTreeCeylon
+objects.png,ypTreeCoastalJapan,222,48,54,#DE3036,ypTreeCoastalJapan
+objects.png,ypTreeDeccan,102,135,162,#6687A2,ypTreeDeccan
+objects.png,ypTreeEucalyptus,213,22,4,#D51604,ypTreeEucalyptus
+objects.png,ypTreeGinkgo,161,177,191,#A1B1BF,ypTreeGinkgo
+objects.png,ypTreeHemlock,3,78,139,#034E8B,ypTreeHemlock
+objects.png,ypTreeHimalayas,235,203,58,#EBCB3A,ypTreeHimalayas
+objects.png,ypTreeJapaneseMaple,255,201,185,#FFC9B9,ypTreeJapaneseMaple
+objects.png,ypTreeJapaneseMapleWinter,184,213,92,#B8D55C,ypTreeJapaneseMapleWinter
+objects.png,ypTreeJapanesePine,44,103,169,#2C67A9,ypTreeJapanesePine
+objects.png,ypTreeJapanesePineWinter,182,0,15,#B6000F,ypTreeJapanesePineWinter
+objects.png,ypTreeMongolia,28,232,65,#1CE841,ypTreeMongolia
+objects.png,ypTreeMongolianFir,41,251,226,#29FBE2,ypTreeMongolianFir
+objects.png,ypTreeSaxaul,147,30,50,#931E32,ypTreeSaxaul
+objects.png,ypTreeSpruce,62,22,79,#3E164F,ypTreeSpruce
+objects.png,ypTreeYellowRiver,147,145,106,#93916A,ypTreeYellowRiver
+objects.png,ypWaterBuffalo,148,80,147,#945093,ypWaterBuffalo
+objects.png,ypWhiteTiger,11,209,4,#0BD104,ypWhiteTiger
+objects.png,ypWildElephant,187,240,95,#BBF05F,ypWildElephant
+objects.png,ypYak,210,93,90,#D25D5A,ypYak
