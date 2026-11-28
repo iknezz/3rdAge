@@ -79,6 +79,7 @@ const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "Abstra
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
 	"Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
 const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build"]
+const GATHER_FAMILIES := ["Tree", "AbstractFruit", "Huntable", "AbstractMine", "AbstractFish", "AbstractWhale"]
 const TRAINABLE := ["Settler", "Musketeer"]
 const BUILDABLE := ["Manor", "Barracks", "TownCenter"]
 const SQUARE_CORNER := 1.42
@@ -102,6 +103,8 @@ const CHARGE_RANGE := 40.0
 const PHYSICS_WORLD := 1
 const PHYSICS_UNITS := 2
 const RENDER_FIRST_PERSON_HIDDEN := 2
+const RENDER_GROUND := 3
+const FOG_EXPLORED_SHADE := 0.45
 
 const INPUT_KEYS := {
 	"move_forward": [KEY_W, KEY_UP],

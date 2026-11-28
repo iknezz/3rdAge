@@ -335,7 +335,7 @@ func _client_tick(delta: float) -> void:
 
 func _command_out(order: Command) -> Dictionary:
 	return {"k": order.kind, "p": order.position, "t": id_of(order.target) if is_instance_valid(order.target) else -1, "r": order.run,
-		"a": order.automatic, "o": order.offset, "u": order.use_offset, "f": order.facing, "rk": order.resource_kind}
+		"a": order.automatic, "o": order.offset, "u": order.use_offset, "f": order.facing, "rk": order.resource_kind, "rf": order.resource_family}
 
 
 func _command_in(data: Dictionary) -> Command:
@@ -349,6 +349,7 @@ func _command_in(data: Dictionary) -> Command:
 	order.use_offset = bool(data.get("u", false))
 	order.facing = data.get("f", Vector3.ZERO)
 	order.resource_kind = str(data.get("rk", ""))
+	order.resource_family = str(data.get("rf", ""))
 	return order
 
 

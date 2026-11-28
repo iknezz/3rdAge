@@ -131,6 +131,9 @@ func _hide_objects(me: int) -> void:
 		var building := node as Building
 		if building and not _friendly(me, building.player):
 			_show(building, not active or explored_cells[cell_of(building.global_position)] != 0)
+		if building and building.visual and building.visual.ground:
+			var seen := not active or visible_cells[cell_of(building.global_position)] != 0
+			building.visual.set_ground_shade(1.0 if seen else GameConfig.FOG_EXPLORED_SHADE)
 	for group: String in ["resources", "props"]:
 		for node in get_tree().get_nodes_in_group(group):
 			var item := node as Node3D

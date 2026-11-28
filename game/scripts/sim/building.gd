@@ -81,6 +81,8 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	progress = build_points if complete else 0.0
 	hp = max_hp if complete else max_hp * FOUNDATION_HP_FACTOR
 	visual.set_progress(percent())
+	if makes_field(unit_name):
+		visual.show_ground()
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	collision_mask = 0
 	var shape := BoxShape3D.new()
@@ -162,13 +164,15 @@ func add_build(points: float) -> void:
 		completed.emit(self)
 
 
-func _open_field() -> void:
-	if field_site:
-		return
-	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
+static func makes_field(name_in_cache: String) -> bool:
+	var proto: Dictionary = AssetCache.unit(name_in_cache).get("proto", {})
 	var unit_types: Variant = proto.get("unittype", [])
 	var listed: Array = unit_types if unit_types is Array else [unit_types]
-	if proto.get("initialresource") == null or not listed.has("Resource"):
+	return proto.get("initialresource") != null and listed.has("Resource")
+
+
+func _open_field() -> void:
+	if field_site or not makes_field(unit_name):
 		return
 	field_site = FieldSite.new()
 	field_site.name = "Field"

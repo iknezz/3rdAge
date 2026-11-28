@@ -14,6 +14,7 @@ var radius := 0.5
 var types: Array[String] = []
 var visual: ObjectVisual = null
 var display_name := ""
+var _family := ""
 
 
 func setup(name_in_cache: String) -> bool:
@@ -76,6 +77,16 @@ func take(want: float) -> float:
 
 func is_available() -> bool:
 	return amount > 0.0 and is_inside_tree() and not is_queued_for_deletion()
+
+
+func family() -> String:
+	if _family == "":
+		_family = kind
+		for entry: String in GameConfig.GATHER_FAMILIES:
+			if types.has(entry):
+				_family = entry
+				break
+	return _family
 
 
 func work_anim() -> String:

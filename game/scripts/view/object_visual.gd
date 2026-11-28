@@ -11,6 +11,10 @@ const IMPACT_WORD := "impact"
 const FLAME_WORD := "/fire_"
 const SMOKE_WORD := "smoke"
 const COLLAPSE := "collapse"
+const GROUND_YAW := PI
+const GROUND_DEPTH := 8.0
+const GROUND_FADE := 0.15
+const GROUND_UNBUILT := Color(0.8, 0.7, 0.55, 0.6)
 
 var manifest: Dictionary = {}
 var model: Node3D = null
@@ -24,6 +28,8 @@ var animate := false
 var animator: AnimationPlayer = null
 var health := 1.0
 var _fires: Array[Node] = []
+var ground: Decal = null
+var _ground_shade := 1.0
 static var _idle_cache: Dictionary = {}
 
 
@@ -61,6 +67,7 @@ func set_progress(progress: float) -> bool:
 	model.rotation.y = PI
 	add_child(model)
 	animator = null
+	_update_ground()
 	if _ghost:
 		_apply_ghost()
 	else:
@@ -171,11 +178,62 @@ func make_ghost() -> void:
 	_ghost.albedo_color = GHOST_VALID
 	_ghost.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_apply_ghost()
+	_update_ground()
 
 
 func set_ghost_valid(valid: bool) -> void:
 	if _ghost:
 		_ghost.albedo_color = GHOST_VALID if valid else GHOST_INVALID
+		_update_ground()
+
+
+func show_ground() -> bool:
+	if ground:
+		return true
+	var info: Variant = manifest.get("decal", {})
+	var path := str(manifest.get("ui", {}).get("shadow", ""))
+	if not info is Dictionary or not (info as Dictionary).get("texture") is String or path == "":
+		return false
+	var extent := Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE
+	var texture := AssetCache.texture(path)
+	if texture == null or extent.x <= 0.0 or extent.y <= 0.0:
+		return false
+	ground = Decal.new()
+	ground.name = "Ground"
+	ground.texture_albedo = texture
+	ground.size = Vector3(extent.x, GROUND_DEPTH, extent.y)
+	ground.rotation.y = GROUND_YAW
+	ground.cull_mask = GameConfig.layer_bit(GameConfig.RENDER_GROUND)
+	ground.upper_fade = GROUND_FADE
+	ground.lower_fade = GROUND_FADE
+	add_child(ground)
+	_update_ground()
+	return true
+
+
+func ground_size() -> Vector2:
+	return Vector2(ground.size.x, ground.size.z) if ground else Vector2.ZERO
+
+
+func ground_image() -> Image:
+	return ground.texture_albedo.get_image() if ground and ground.texture_albedo else null
+
+
+func set_ground_shade(shade: float) -> void:
+	if not is_equal_approx(shade, _ground_shade):
+		_ground_shade = shade
+		_update_ground()
+
+
+func _update_ground() -> void:
+	if ground == null:
+		return
+	var tint := Color.WHITE
+	if _ghost:
+		tint = Color(_ghost.albedo_color, 0.7)
+	elif float(selectors.get("BuildingCompletion", 100.0)) < 100.0:
+		tint = GROUND_UNBUILT
+	ground.modulate = Color(tint.r * _ground_shade, tint.g * _ground_shade, tint.b * _ground_shade, tint.a)
 
 
 func bounds() -> AABB:

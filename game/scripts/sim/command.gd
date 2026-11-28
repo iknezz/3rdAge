@@ -12,6 +12,8 @@ var offset := Vector3.ZERO
 var use_offset := false
 var facing := Vector3.ZERO
 var resource_kind := ""
+var resource_family := ""
+var skipped: Dictionary = {}
 
 
 static func move_to(point: Vector3, running := false) -> Command:
@@ -44,6 +46,7 @@ static func gather(site: Node3D) -> Command:
 	command.target = site
 	command.position = site.global_position
 	command.resource_kind = str(site.get("kind"))
+	command.resource_family = str(site.call("family")) if site.has_method("family") else ""
 	return command
 
 

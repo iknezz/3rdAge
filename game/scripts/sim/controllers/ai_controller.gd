@@ -16,6 +16,9 @@ const GIVE_UP_TIME := 3.0
 const PROGRESS_STEP := 0.05
 const MELEE_SWITCH_MARGIN := 0.4
 const RANGE_MARGIN := 0.9
+const GATHER_STUCK_TIME := 2.5
+const GATHER_SHORT_TIME := 0.25
+const GATHER_REACH_SLACK := 0.15
 
 var queue: Array[Command] = []
 var _tracked: Command = null
@@ -23,6 +26,12 @@ var _best_distance := INF
 var _stalled := 0.0
 var _think := 0.0
 var _spotted: Unit = null
+var _gather_site: ResourceSite = null
+var _gather_slot := -1
+var _gather_direct := false
+var _gather_best := INF
+var _gather_stalled := 0.0
+var _gather_short := 0.0
 
 
 func attach(owner_unit: Unit) -> void:
@@ -95,14 +104,21 @@ func intent(delta: float) -> UnitIntent:
 				result.face = order.facing
 		Command.Kind.GATHER:
 			var site := live as ResourceSite
-			if site == null or not site.is_available() or not _can_reach(site):
+			if site and (order.skipped.has(site.get_instance_id()) or not site.is_available() or not _can_reach(site)):
+				site = null
+			if site == null:
 				site = _next_site(order)
 				order.target = site
 			if site == null:
 				queue.pop_front()
 			else:
 				order.position = site.global_position
-				_work_intent(site, site.radius, site.work_anim(), result)
+				if unit.naval:
+					_work_intent(site, site.radius, site.work_anim(), result)
+				elif not _gather_intent(order, site, delta, result):
+					order.skipped[site.get_instance_id()] = true
+					order.target = null
+					result.move = Vector3.ZERO
 		Command.Kind.BUILD:
 			var building := live as Building
 			if building == null or building.is_complete() or not building.is_targetable():
@@ -150,22 +166,113 @@ func _work_intent(target: Node3D, radius: float, anim_name: String, result: Unit
 	result.work_anim = anim_name
 
 
+func _gather_intent(order: Command, site: ResourceSite, delta: float, result: UnitIntent) -> bool:
+	var field := site as FieldSite
+	var slot := -1
+	if field:
+		slot = field.claim(unit)
+		if slot < 0:
+			return false
+	if site != _gather_site or slot != _gather_slot:
+		_gather_site = site
+		_gather_slot = slot
+		_gather_direct = false
+		_gather_best = INF
+		_gather_stalled = 0.0
+		_gather_short = 0.0
+	var spot := field.slot_position(slot) if field else site.global_position
+	var edge := 0.0 if field else site.radius
+	var reach := FieldSite.SLOT_REACH if field else GameConfig.WORK_REACH
+	var offset := spot - unit.global_position
+	offset.y = 0.0
+	if offset.length() - edge <= reach:
+		order.skipped.clear()
+		_gather_best = INF
+		_gather_stalled = 0.0
+		_gather_short = 0.0
+		if field:
+			result.face = field.slot_facing(slot)
+		elif offset.length() > 0.01:
+			result.face = offset.normalized()
+		result.work_target = site
+		result.work_anim = site.work_anim()
+		return true
+	var side := -offset.normalized() if offset.length() > 0.01 else Vector3.FORWARD
+	var goal := spot if field or _gather_direct else spot + side * (edge + GameConfig.WORK_APPROACH)
+	result.move = unit.steer_towards(goal)
+	var left := _path_left(offset.length() - edge)
+	if left < _gather_best - PROGRESS_STEP:
+		_gather_best = left
+		_gather_stalled = 0.0
+	else:
+		_gather_stalled += delta
+	if _path_falls_short(spot, edge, reach):
+		_gather_short += delta
+		if _gather_short >= GATHER_SHORT_TIME:
+			if field:
+				field.block(slot)
+				_gather_slot = -1
+				return true
+			if _gather_direct:
+				return false
+			_gather_direct = true
+			_gather_short = 0.0
+			_gather_best = INF
+			_gather_stalled = 0.0
+	else:
+		_gather_short = 0.0
+	if _gather_stalled >= GATHER_STUCK_TIME and field:
+		field.block(slot)
+		_gather_slot = -1
+		return true
+	return _gather_stalled < GATHER_STUCK_TIME
+
+
+func _path_left(fallback: float) -> float:
+	var path := unit.agent.get_current_navigation_path()
+	var index := unit.agent.get_current_navigation_path_index()
+	if path.is_empty() or index < 0 or index >= path.size():
+		return fallback
+	var here := unit.global_position
+	var total := Vector2(path[index].x - here.x, path[index].z - here.z).length()
+	for step in range(index, path.size() - 1):
+		total += path[step].distance_to(path[step + 1])
+	return total
+
+
+func _path_falls_short(spot: Vector3, edge: float, reach: float) -> bool:
+	var path := unit.agent.get_current_navigation_path()
+	if path.is_empty():
+		return false
+	var end := path[path.size() - 1]
+	var gap := Vector2(end.x - spot.x, end.z - spot.z).length() - edge
+	return gap > reach + GATHER_REACH_SLACK
+
+
 func _next_site(order: Command) -> ResourceSite:
 	var best: ResourceSite = null
 	var best_distance := GameConfig.GATHER_SEARCH
 	for node in unit.get_tree().get_nodes_in_group("resources"):
 		var site := node as ResourceSite
-		if site == null or not site.is_available() or site.kind != order.resource_kind or not _can_reach(site):
+		if site == null or site.kind != order.resource_kind:
 			continue
 		var distance := site.global_position.distance_to(order.position)
-		if distance < best_distance:
-			best = site
-			best_distance = distance
+		if distance >= best_distance or order.skipped.has(site.get_instance_id()):
+			continue
+		if order.resource_family != "" and site.family() != order.resource_family:
+			continue
+		if not site.is_available() or not _can_reach(site):
+			continue
+		best = site
+		best_distance = distance
 	return best
 
 
 func _can_reach(site: ResourceSite) -> bool:
 	if unit.gather_rate_for(site) <= 0.0:
+		return false
+	var field := site as FieldSite
+	if field and field.building.player != unit.player:
 		return false
 	if unit.naval:
 		return WaterGrid.current != null and WaterGrid.current.connected(unit.global_position, site.global_position)

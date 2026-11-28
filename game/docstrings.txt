@@ -1227,3 +1227,112 @@ autotest music_check / fog_teams
     battle music. fog_teams: a neutral and an enemy Musketeer far away hide in the fog of war while yours
     stays visible, and the atmospheric fog is off in the RTS view and back on in the hero view.
 
+Villagers find the next resource on their own (sim/controllers/ai_controller.gd GATHER)
+    A gather order keeps a villager on the same resource family until there is none left within
+    GATHER_SEARCH (20 m) of the last one worked: trees go to trees, berry bushes to berry bushes, mines to
+    mines, fish to fish, and a Mill or Plantation to another field of yours. Before, a depleted berry bush
+    could send the villager to a Mill and anything of the same resource kind counted.
+    _gather_intent replaces _work_intent for land gatherers (ships keep _work_intent and the water grid):
+    - it walks to the side of the resource that faces the villager (as before), then reads the end of the
+      NavigationAgent's current path; when that end stays more than WORK_REACH + GATHER_REACH_SLACK
+      (1.15 m) from the resource's edge for GATHER_SHORT_TIME (0.25 s), it retries with the resource's
+      centre as the goal, which lets the path come from any side; when that is short too, the resource is
+      unreachable (a tree inside a forest, a bush behind a building);
+    - it tracks the remaining path length; when that has not dropped by PROGRESS_STEP for GATHER_STUCK_TIME
+      (2.5 s), the villager is stuck (crowded by other villagers, pushed around) and gives up on it.
+      Remaining path length, not straight-line distance, so walking around a forest is not mistaken for
+      being stuck.
+    An unreachable or stuck resource goes into the order's skipped list and the next nearest one of the same
+    family (nearest to the one it gave up on) is taken on the next frame. The list is cleared as soon as the
+    villager starts working, so trees deeper in a forest come back into play as the edge is cut away. The
+    order ends (the villager idles) only when no resource of the family is left within 20 m.
+    _next_site checks the distance before anything else (it scans every resource on the map).
+    _can_reach refuses fields (FieldSite) that belong to another player, so neither you nor the enemy AI
+    farm someone else's Mill.
+
+sim/resource_site.gd family(), sim/field_site.gd family()
+    The first of GameConfig.GATHER_FAMILIES (Tree, AbstractFruit, Huntable, AbstractMine, AbstractFish,
+    AbstractWhale) in the site's unit types, else its resource kind; cached after the first call. Every
+    FieldSite answers "Field" (a Plantation also has the AbstractMine type, so it must not count as a mine).
+
+sim/command.gd resource_family, skipped
+    Command.gather fills resource_family from the target. skipped maps instance ids of resources this order
+    gave up on to true. net/net.gd sends resource_family with client commands ("rf").
+
+Double-click selects every unit of that type nearby (view/rts_controls.gd)
+    A left-button press remembers InputEventMouseButton.double_click; when the click (not a drag) lands on
+    one of your units, same_type_near() selects every living unit of yours with the same unit_name (hero or
+    not alike) within DOUBLE_CLICK_RADIUS (40 m) of it that is on screen. Shift adds them to the selection.
+
+Town Center progress (view/console.gd)
+    The selection panel shows up to two progress rows under the HP line for your selected building: icon,
+    caption and a bar with the percentage. "Building <name>" for a foundation, "Training <unit> (+N queued)"
+    while a unit trains, and on a Town Center "Advancing to the <age>" while the age-up runs (both rows at
+    once when both happen). Below them the rest of the queue as icons, grouped by unit, with a count.
+    In the command grid each train button shows how many of that unit are queued (top-right) and a thin bar
+    along its bottom while that unit trains; the Advance button has the same bar while the age-up runs.
+    The bars are a Panel with a ColorRect fill (_progress_bar / _set_bar): Godot's ProgressBar keeps a
+    minimum height from its font and drew the 4 px bars about 25 px tall. The HP and pop-cap line is now one
+    line, and the details label is aligned to the top so the rows fit under it.
+
+autotest gather_ui
+    Rings the home forest tree nearest to a settler with eight more trees (so it cannot be reached) and
+    orders the settler to it: it must end up chopping a ring tree. A second settler is sent to a berry
+    bush with 2 food left, with one spare bush 6.7 m away and a Mill 5 m away: it must go to the bush.
+    _watch_gatherer logs every change of target, approach mode and working state. Then a single click
+    and a double-click on a Musketeer (one Musketeer is 20 m off near the Town Center and must stay out),
+    and the Town Center training three Settlers while advancing, with the panel rows, bars and button
+    counts printed and screenshots.
+
+Mill and Plantation fields (view/object_visual.gd ground, sim/field_site.gd work spots)
+    ObjectVisual.show_ground() draws the building's ground decal from the install (the manifest's "decal",
+    whose texture the importer saved as ui.shadow): the Mill's farmland (16 x 16 AoE3 units, 13.6 m) and
+    the Plantation's tilled rows (16.5, 14 m). It is a Godot Decal projected straight down through
+    GROUND_DEPTH (8 m) so it follows the terrain, turned by GROUND_YAW (PI, like the model) and limited by
+    cull_mask to GameConfig.RENDER_GROUND, the render layer only the terrain mesh is on (world/field.gd),
+    so units, buildings and trees standing in the field are not painted. A foundation shows it muted
+    (GROUND_UNBUILT; the install's tilled_earth texture is not in the cache), the placement ghost tinted
+    in the ghost's colour. Building.setup shows it for every building that makes a field
+    (Building.makes_field: an initialresource and the Resource unit type), BuildPlacer for the ghost.
+    Other buildings have ground decals in the install too (Town Center, houses, barracks, mines); they
+    are not drawn yet.
+    Decals are drawn after the terrain shader has darkened the fog of war, so world/fog_of_war.gd sets
+    each field's set_ground_shade(): full outside the fog, FOG_EXPLORED_SHADE (0.45, the shader's
+    explored darkness) where the ground is explored but not in sight.
+    A decal renders exactly like a surface of the same colour (checked with plain red, green, blue and
+    brown decals next to tiles). The dark stripes across a Plantation's rows are the shadows of the
+    model's vine planes (east_plantation_vine), which are single-sided and draw no cut-out, so from most
+    angles only their shadow shows; that is a material import question, not the decal.
+
+    FieldSite work spots: a grid every SLOT_SPACING (2 m) over the decal, SLOT_EDGE (0.8 m) in from its
+    border, keeping only points where the decal texture is opaque (alpha >= 0.5: soil or crops, not the
+    grass around them or the windmill's hole) and at least SLOT_CLEARANCE (1.2 m) outside the building's
+    box. Mill 26 spots, Plantation 15. Without a decal, 12 spots on a ring 2.5 m outside the building.
+    limit is the proto's GathererLimit (10 for both). claim(unit) gives a villager its spot (the free open
+    one nearest to it) and keeps it until the villager has no gather order on this field any more, is
+    dead or freed (_drop_stale, run when someone new asks); -1 when the field is full. A spot is open
+    when the navigation mesh reaches within SLOT_REACH (0.6 m) of it; a closed one (a tree or building on
+    the field) is remembered until the navigation map changes. block(index) closes a spot the villager
+    could not reach. slot_facing() turns the farmer toward the building. covers(point) is true inside
+    the decal's square. is_full() / workers() count the claimed spots.
+
+sim/controllers/ai_controller.gd _gather_intent (fields)
+    On a field the villager claims a spot, walks to it and works there (within SLOT_REACH), facing the
+    building. When the path to its spot falls short or it gets stuck, the spot is blocked and the next
+    frame claims another; when no spot is left (full, or all blocked) the field counts as unreachable and
+    the usual next-resource search runs (another field of yours within 20 m, of the same kind). Before,
+    every farmer stood at the building's wall.
+
+view/rts_controls.gd field_at()
+    A right click on the ground inside one of your fields with villagers selected is a gather order on
+    that field, like clicking the building.
+
+sim/enemy_ai.gd _nearest_site
+    Skips fields of other players and full fields, so the AI does not keep sending villagers to a Mill
+    with ten farmers already on it.
+
+autotest fields
+    Places a Mill and a Plantation by the Town Center, sends twelve settlers to the Mill (ten must farm
+    inside the field, two stay idle) and one settler to the Plantation by right-clicking its ground;
+    screenshots of both fields and of a Mill placement ghost with its field.
+

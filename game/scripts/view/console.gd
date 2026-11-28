@@ -22,6 +22,12 @@ const RESOURCE_ROW := 21.0
 const INFO_RECT := Rect2(830, 64, 186, 186)
 const BAR_RECT := Rect2(432, 7, 160, 18)
 const PORTRAIT := 64.0
+const WORK_ROW_TOPS := [90.0, 121.0]
+const WORK_ROW_HEIGHT := 28.0
+const QUEUE_TOP := 153.0
+const QUEUE_ICON := 28.0
+const BAR_FILL := Color(0.86, 0.68, 0.26)
+const BAR_BACK := Color(0.1, 0.05, 0.03)
 const RESOURCE_KINDS := ["Food", "Wood", "Gold"]
 const AGE_ICONS := ["art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_ii",
 	"art/ui/ingame/ingame/icon_age_overlay_iii", "art/ui/ingame/ingame/icon_age_overlay_iv"]
@@ -31,6 +37,10 @@ var minimap: Minimap = null
 var _art: TextureRect = null
 var _cells: Array[TextureButton] = []
 var _cell_labels: Array[Label] = []
+var _cell_counts: Array[Label] = []
+var _cell_bars: Array[Panel] = []
+var _work_rows: Array[Dictionary] = []
+var _queue_row: HBoxContainer = null
 var _resource_labels: Array[Label] = []
 var _population: Label = null
 var _idle: Label = null
@@ -154,8 +164,23 @@ func _build_grid() -> void:
 			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			cell.add_child(caption)
+			var count := Label.new()
+			count.position = Vector2(CELL_WIDTH - 20, -1)
+			count.size = Vector2(18, 14)
+			count.add_theme_font_size_override("font_size", 12)
+			count.add_theme_color_override("font_color", UiArt.GOLD)
+			count.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+			count.add_theme_constant_override("outline_size", 3)
+			count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			cell.add_child(count)
+			var bar := _progress_bar(Vector2(3, ROW_HEIGHT - 7), Vector2(CELL_WIDTH - 6, 6))
+			bar.visible = false
+			cell.add_child(bar)
 			_cells.append(cell)
 			_cell_labels.append(caption)
+			_cell_counts.append(count)
+			_cell_bars.append(bar)
 
 
 func _build_resources() -> void:
@@ -188,12 +213,85 @@ func _build_info() -> void:
 	add_child(_health)
 	_details = _label(INFO_RECT.position + Vector2(0, PORTRAIT + 6), Vector2(INFO_RECT.size.x, 60), 12, HORIZONTAL_ALIGNMENT_LEFT)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_details.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	for top: float in WORK_ROW_TOPS:
+		_work_rows.append(_work_row(INFO_RECT.position + Vector2(0, top)))
+	_queue_row = HBoxContainer.new()
+	_queue_row.position = INFO_RECT.position + Vector2(0, QUEUE_TOP)
+	_queue_row.size = Vector2(INFO_RECT.size.x, QUEUE_ICON)
+	_queue_row.add_theme_constant_override("separation", 3)
+	_queue_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_queue_row)
 	_group_row = HBoxContainer.new()
 	_group_row.position = INFO_RECT.position + Vector2(0, INFO_RECT.size.y - 40)
 	_group_row.size = Vector2(INFO_RECT.size.x, 38)
 	_group_row.add_theme_constant_override("separation", 3)
 	_group_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_group_row)
+
+
+func _progress_bar(at: Vector2, area: Vector2) -> Panel:
+	var bar := Panel.new()
+	bar.position = at
+	bar.size = area
+	var back := StyleBoxFlat.new()
+	back.bg_color = BAR_BACK
+	back.border_color = UiArt.PANEL_EDGE
+	back.set_border_width_all(1)
+	bar.add_theme_stylebox_override("panel", back)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fill := ColorRect.new()
+	fill.color = BAR_FILL
+	fill.position = Vector2.ONE
+	fill.size = Vector2(0.0, maxf(area.y - 2.0, 1.0))
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(fill)
+	bar.set_meta("value", 0.0)
+	return bar
+
+
+func _set_bar(bar: Panel, value: float) -> void:
+	var amount := clampf(value, 0.0, 1.0)
+	bar.set_meta("value", amount)
+	(bar.get_child(0) as ColorRect).size = Vector2((bar.size.x - 2.0) * amount, maxf(bar.size.y - 2.0, 1.0))
+
+
+func _work_row(at: Vector2) -> Dictionary:
+	var root := Control.new()
+	root.position = at
+	root.size = Vector2(INFO_RECT.size.x, WORK_ROW_HEIGHT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.visible = false
+	add_child(root)
+	var icon := TextureRect.new()
+	icon.size = Vector2(WORK_ROW_HEIGHT, WORK_ROW_HEIGHT)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(icon)
+	var caption := Label.new()
+	caption.position = Vector2(WORK_ROW_HEIGHT + 4, -2)
+	caption.size = Vector2(INFO_RECT.size.x - WORK_ROW_HEIGHT - 6, 14)
+	caption.add_theme_font_size_override("font_size", 11)
+	caption.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	caption.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	caption.add_theme_constant_override("outline_size", 3)
+	caption.clip_text = true
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(caption)
+	var bar := _progress_bar(Vector2(WORK_ROW_HEIGHT + 4, 13), Vector2(INFO_RECT.size.x - WORK_ROW_HEIGHT - 8, 14))
+	root.add_child(bar)
+	var percent := Label.new()
+	percent.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	percent.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	percent.add_theme_font_size_override("font_size", 10)
+	percent.add_theme_color_override("font_color", Color.WHITE)
+	percent.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	percent.add_theme_constant_override("outline_size", 3)
+	percent.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(percent)
+	return {"root": root, "icon": icon, "caption": caption, "bar": bar, "percent": percent}
 
 
 func _label(at: Vector2, area: Vector2, font_size: int, align: HorizontalAlignment) -> Label:
@@ -240,7 +338,7 @@ func _update_grid() -> void:
 	if building and building.player == player and building.is_complete():
 		for trained: String in building.trains:
 			var price := building.train_cost(trained)
-			entries.append({"unit": trained, "cost": price, "locked": Economy.age_problem(player, trained), "action": func() -> void:
+			entries.append({"unit": trained, "train": true, "cost": price, "locked": Economy.age_problem(player, trained), "action": func() -> void:
 				var problem := building.train(trained)
 				if problem != "":
 					session.notice.emit("Can't train %s: %s" % [_display(trained), problem])})
@@ -287,15 +385,27 @@ func _update_grid() -> void:
 					cell.tooltip_text += "\n" + str(entry["locked"]).capitalize()
 					_cell_labels[index].text = Economy.AGE_NUMERALS[Economy.required_age(unit_name)]
 			cell.pressed.connect(entry["action"])
+	var aging := Economy.age_progress(player)
 	for index in mini(entries.size(), _cells.size()):
 		var entry := entries[index]
+		var bar := _cell_bars[index]
+		bar.visible = false
+		_cell_counts[index].text = ""
 		if str(entry.get("locked", "")) != "":
 			_cells[index].modulate = Color(0.3, 0.28, 0.28)
-		elif entry.has("age") and Economy.age_progress(session.hero.player) >= 0.0:
+		elif entry.has("age") and aging >= 0.0:
 			_cells[index].modulate = Color(0.6, 0.6, 0.45)
-			_cell_labels[index].text = "%d %%" % floori(Economy.age_progress(session.hero.player) * 100.0)
+			_cell_labels[index].text = "%d %%" % floori(aging * 100.0)
+			bar.visible = true
+			_set_bar(bar, aging)
 		elif entry.has("cost"):
-			_cells[index].modulate = Color.WHITE if Economy.can_afford(session.hero.player, entry["cost"]) else Color(0.45, 0.4, 0.4)
+			_cells[index].modulate = Color.WHITE if Economy.can_afford(player, entry["cost"]) else Color(0.45, 0.4, 0.4)
+		if entry.get("train", false):
+			var count := building.queue.count(str(entry["unit"]))
+			_cell_counts[index].text = str(count) if count > 0 else ""
+			if count > 0 and building.queue[0] == str(entry["unit"]):
+				bar.visible = true
+				_set_bar(bar, building.train_fraction())
 
 
 func _update_info() -> void:
@@ -305,24 +415,25 @@ func _update_info() -> void:
 		units = [session.hero]
 		building = null
 	var show := building != null or not units.is_empty()
-	for node: Control in [_portrait, _title, _health, _details, _group_row]:
+	for node: Control in [_portrait, _title, _health, _details, _group_row, _queue_row]:
 		node.visible = show
 	if not show:
+		_set_work_rows([])
 		return
 	if building:
 		_portrait.texture = _picture(building.unit_name)
 		_title.text = building.display_name
 		_health.value = building.hp / maxf(building.max_hp, 1.0) * 100.0
 		var text := "HP %d / %d" % [ceili(building.hp), ceili(building.max_hp)]
-		if not building.is_complete():
-			text += "\nBuilding: %d %%" % floori(building.percent())
-		elif not building.queue.is_empty():
-			text += "\nTraining %s %d %% (%d queued)" % [_display(building.queue[0]), floori(building.train_fraction() * 100.0), building.queue.size()]
-		elif building.pop_cap > 0:
-			text += "\nHouses %d" % building.pop_cap
+		if building.pop_cap > 0 and building.is_complete():
+			text += "  -  houses %d" % building.pop_cap
 		_details.text = text
+		_set_work_rows(_building_work(building))
+		_set_queue(building.queue.slice(1) if building.player == session.hero.player and building.is_complete() else [])
 		_set_groups({})
 		return
+	_set_work_rows([])
+	_set_queue([])
 	var first: Unit = units[0]
 	_portrait.texture = first.visual.portrait() if first.visual else null
 	var groups := {}
@@ -339,6 +450,76 @@ func _update_info() -> void:
 	if units.size() == 1 and first.combat and first.combat.current():
 		_details.text += "\nAttack %d" % roundi(first.combat.current().damage)
 	_set_groups(groups if groups.size() > 1 else {})
+
+
+func _building_work(building: Building) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	var player := session.hero.player
+	if building.player != player:
+		return rows
+	if not building.is_complete():
+		rows.append({"icon": _icon(building.unit_name), "caption": "Building %s" % building.display_name, "value": building.percent() / 100.0})
+	elif not building.queue.is_empty():
+		var training: String = building.queue[0]
+		var more := building.queue.size() - 1
+		rows.append({"icon": _icon(training), "caption": "Training %s%s" % [_display(training), "  (+%d queued)" % more if more > 0 else ""],
+			"value": building.train_fraction()})
+	var aging := Economy.age_progress(player)
+	if building.unit_name == "TownCenter" and building.is_complete() and aging >= 0.0:
+		var next := mini(Economy.age(player) + 1, Economy.AGE_NAMES.size() - 1)
+		var age_art: String = AGE_ICONS[clampi(next, 0, AGE_ICONS.size() - 1)]
+		rows.append({"icon": UiArt.texture(age_art), "caption": "Advancing to the %s" % Economy.AGE_NAMES[next], "value": aging})
+	return rows
+
+
+func _set_work_rows(rows: Array[Dictionary]) -> void:
+	for index in _work_rows.size():
+		var row := _work_rows[index]
+		var root := row["root"] as Control
+		root.visible = index < rows.size()
+		if not root.visible:
+			continue
+		var data := rows[index]
+		var icon := row["icon"] as TextureRect
+		if icon.texture != data["icon"]:
+			icon.texture = data["icon"]
+		(row["caption"] as Label).text = str(data["caption"])
+		var value := clampf(float(data["value"]), 0.0, 1.0)
+		_set_bar(row["bar"] as Panel, value)
+		(row["percent"] as Label).text = "%d %%" % floori(value * 100.0)
+
+
+func _set_queue(waiting: Array) -> void:
+	var groups: Array = []
+	for entry: Variant in waiting:
+		if not groups.is_empty() and groups[-1][0] == str(entry):
+			groups[-1][1] += 1
+		else:
+			groups.append([str(entry), 1])
+	var key := str(groups)
+	if _queue_row.get_meta("key", "") == key:
+		return
+	_queue_row.set_meta("key", key)
+	for child in _queue_row.get_children():
+		child.queue_free()
+	for group: Array in groups:
+		var icon := TextureRect.new()
+		icon.texture = _icon(group[0])
+		icon.custom_minimum_size = Vector2(QUEUE_ICON, QUEUE_ICON)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.tooltip_text = "%s x%d queued" % [_display(group[0]), group[1]]
+		var count := Label.new()
+		count.text = str(group[1]) if group[1] > 1 else ""
+		count.add_theme_font_size_override("font_size", 12)
+		count.add_theme_color_override("font_color", UiArt.GOLD)
+		count.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+		count.add_theme_constant_override("outline_size", 4)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		count.position = Vector2(QUEUE_ICON - 20, -4)
+		count.size = Vector2(18, 14)
+		icon.add_child(count)
+		_queue_row.add_child(icon)
 
 
 func _set_groups(groups: Dictionary) -> void:

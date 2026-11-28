@@ -154,6 +154,7 @@ func _terrain_mesh(heights: PackedFloat32Array, towns: Array) -> MeshInstance3D:
 	var ground := MeshInstance3D.new()
 	ground.name = "Terrain"
 	ground.mesh = mesh
+	ground.layers = 1 | GameConfig.layer_bit(GameConfig.RENDER_GROUND)
 	ground.material_override = _map_material() if WorldMap.data else _handmade_material(towns)
 	_fog_materials.append(ground.material_override)
 	return ground

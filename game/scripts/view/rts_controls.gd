@@ -7,6 +7,7 @@ signal box_changed(rect: Rect2, visible: bool)
 const CLICK_PIXELS := 6.0
 const RAY_LENGTH := 2000.0
 const UNIT_SCREEN_HEIGHT := 0.9
+const DOUBLE_CLICK_RADIUS := 40.0
 
 var rig: CameraRig = null
 var placer: BuildPlacer = null
@@ -22,6 +23,7 @@ var active := false:
 var _dragging := false
 var _drag_start := Vector2.ZERO
 var _drag_now := Vector2.ZERO
+var _double_click := false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -35,6 +37,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if button.button_index == MOUSE_BUTTON_LEFT:
 			if button.pressed:
 				_dragging = true
+				_double_click = button.double_click
 				_drag_start = button.position
 				_drag_now = button.position
 			elif _dragging:
@@ -128,6 +131,24 @@ func units_in_rect(rect: Rect2) -> Array[Unit]:
 	return result
 
 
+func same_type_near(clicked: Unit) -> Array[Unit]:
+	var result: Array[Unit] = [clicked]
+	var view := get_viewport().get_visible_rect()
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or unit == clicked or unit.player != player or unit.life == Unit.Life.DEAD:
+			continue
+		if unit.unit_name != clicked.unit_name or unit.is_hero != clicked.is_hero:
+			continue
+		if unit.global_position.distance_to(clicked.global_position) > DOUBLE_CLICK_RADIUS:
+			continue
+		var point := unit.global_position + Vector3.UP * UNIT_SCREEN_HEIGHT
+		if rig.camera.is_position_behind(point) or not view.has_point(rig.camera.unproject_position(point)):
+			continue
+		result.append(unit)
+	return result
+
+
 func pick_object(screen: Vector2) -> Node3D:
 	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
 	var collider: Object = hit.get("collider") if not hit.is_empty() else null
@@ -173,8 +194,20 @@ func order_at_screen(screen: Vector2, queue := false) -> void:
 		return
 	var point: Variant = ground_point(screen)
 	if point is Vector3:
+		var field := field_at(point)
+		if field and selected.any(func(unit: Unit) -> bool: return unit.can_gather()):
+			order_gather(field, queue)
+			return
 		order_move(point, queue)
 		speak(selected, "Acknowledge")
+
+
+func field_at(point: Vector3) -> FieldSite:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and building.field_site and building.field_site.covers(point):
+			return building.field_site
+	return null
 
 
 func order_attack(victim: Unit, queue := false) -> void:
@@ -254,7 +287,7 @@ func _finish_selection(additive: bool) -> void:
 		var unit := pick_unit(_drag_now)
 		var object := pick_object(_drag_now) if unit == null else null
 		if unit and unit.player == player and unit.life != Unit.Life.DEAD:
-			select([unit], additive, true)
+			select(same_type_near(unit) if _double_click else [unit], additive, true)
 		elif object is Building and (object as Building).player == player and not additive:
 			select_building(object as Building)
 		elif not additive:

@@ -163,6 +163,9 @@ func _nearest_site(kind: String, to: Vector3) -> ResourceSite:
 		var site := node as ResourceSite
 		if site == null or site.kind != kind or not site.is_available():
 			continue
+		var field := site as FieldSite
+		if field and (field.building.player != player or field.is_full()):
+			continue
 		var distance := site.global_position.distance_to(to)
 		if distance < best_distance:
 			best = site

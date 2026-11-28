@@ -32,6 +32,8 @@ func begin(unit_name: String) -> void:
 	world.add_child(_ghost)
 	_ghost.build(unit_name, session.hero.player, 100.0)
 	_ghost.make_ghost()
+	if Building.makes_field(unit_name):
+		_ghost.show_ground()
 
 
 func cancel() -> void:

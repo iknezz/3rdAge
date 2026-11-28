@@ -660,6 +660,37 @@ const SCENARIOS := {
 		[0.0, "measure", 3.0],
 		[0.0, "quit", null],
 	],
+	"fields": [
+		[1.0, "tab", null],
+		[0.5, "fields_setup", null],
+		[0.0, "speed", 3.0],
+		[30.0, "speed", 1.0],
+		[0.0, "fields_report", "30 s"],
+		[0.0, "fields_shot", ["fields_01_mill", "Mill"]],
+		[0.0, "fields_shot", ["fields_02_plantation", "Plantation"]],
+		[0.0, "fields_close", "fields_03_mill_close"],
+		[0.0, "fields_ghost", "fields_04_mill_ghost"],
+		[0.0, "quit", null],
+	],
+	"gather_ui": [
+		[1.0, "tab", null],
+		[0.5, "gather_ui_setup", null],
+		[0.0, "speed", 3.0],
+		[12.0, "gather_ui_report", "12 s"],
+		[9.0, "gather_ui_report", "21 s"],
+		[0.0, "speed", 1.0],
+		[0.0, "gather_ui_blocked_shot", "gather_ui_01_blocked_tree"],
+		[0.0, "double_click_test", null],
+		[0.3, "shot", "gather_ui_02_double_click"],
+		[0.0, "tc_ui_setup", null],
+		[1.5, "tc_ui_report", "1.5 s"],
+		[0.0, "shot", "gather_ui_03_town_center"],
+		[0.0, "speed", 4.0],
+		[16.0, "speed", 1.0],
+		[0.0, "tc_ui_report", "17.5 s"],
+		[0.0, "shot", "gather_ui_04_town_center_later"],
+		[0.0, "quit", null],
+	],
 }
 
 const KNOCKOUT_SPOT := Vector3(20.0, 0.0, -40.0)
@@ -1554,11 +1585,301 @@ func _run() -> void:
 					main.rts.select_in_rect(get_viewport().get_visible_rect())
 					main.rts.order_attack(enemy)
 					print("AUTOTEST rts attack: %d selected, target %s" % [main.rts.selected.size(), enemy.name])
+			"fields_setup":
+				await _fields_setup()
+			"fields_report":
+				_fields_report(step[2])
+			"fields_shot":
+				var target: Building = _fields.get(step[2][1])
+				if target:
+					await _camera_shot(step[2][0], target.global_position + Vector3(-9, 14, 12), target.global_position, 60.0)
+			"fields_close":
+				var mill: Building = _fields.get("Mill")
+				if mill:
+					await _camera_shot(step[2], mill.global_position + Vector3(-8, 3.5, 7), mill.global_position + Vector3(0, 1, 0), 55.0)
+			"fields_ghost":
+				var mill: Building = _fields.get("Mill")
+				if mill:
+					var spot: Vector3 = mill.global_position + Vector3(0, 0, 26)
+					main.session.placer.begin("Mill")
+					main.session.placer.update(spot, main.rts.placement_yaw())
+					await get_tree().process_frame
+					print("AUTOTEST fields ghost ground shown: %s" % (main.session.placer._ghost.ground != null))
+					await _camera_shot(step[2], spot + Vector3(-9, 14, 12), spot, 60.0)
+					main.session.placer.cancel()
+			"gather_ui_setup":
+				await _gather_ui_setup()
+			"gather_ui_report":
+				_gather_ui_report(step[2])
+			"gather_ui_blocked_shot":
+				if _blocked_tree_at != Vector3.INF:
+					await _top_shot_at(step[2], _blocked_tree_at, 16.0)
+			"double_click_test":
+				await _double_click_test()
+			"tc_ui_setup":
+				main.rig.focus_on(main.town_center.global_position + Vector3(8, 0, 0))
+				main.rts.select_building(main.town_center)
+				Economy.set_stock(GameConfig.LOCAL_PLAYER, {"Food": 5000.0, "Wood": 5000.0, "Gold": 5000.0})
+				for index in 3:
+					print("AUTOTEST tc ui train settler: %s" % main.town_center.train("Settler"))
+				print("AUTOTEST tc ui advance: '%s'" % Economy.start_age_up(GameConfig.LOCAL_PLAYER))
+			"tc_ui_report":
+				_tc_ui_report(step[2])
 			"measure":
 				await _measure(step[2])
 			"quit":
 				print("AUTOTEST done")
 				get_tree().quit()
+
+
+var _blocked_tree_at := Vector3.INF
+var _blocked_tree: ResourceSite = null
+var _blocked_settler: Unit = null
+var _berry_settler: Unit = null
+var _berry_mill: Building = null
+
+
+func _site_reachable(from: Vector3, site: ResourceSite) -> bool:
+	var map: RID = main.get_world_3d().navigation_map
+	var path := NavigationServer3D.map_get_path(map, from, site.global_position, true)
+	if path.is_empty():
+		return true
+	var end := path[path.size() - 1]
+	print("AUTOTEST reach check %s: path end %s, %.2f m from the centre, map iteration %d" % [site.name, str(end.snapped(Vector3.ONE * 0.1)),
+		Vector2(end.x - site.global_position.x, end.z - site.global_position.z).length(), NavigationServer3D.map_get_iteration_id(map)])
+	return Vector2(end.x - site.global_position.x, end.z - site.global_position.z).length() - site.radius <= GameConfig.WORK_REACH + 0.15
+
+
+func _gather_ui_setup() -> void:
+	var settlers := _settlers()
+	_blocked_settler = settlers[0]
+	_berry_settler = settlers[1]
+	var home: Vector3 = main.town_center.global_position
+	var from: Vector3 = _blocked_settler.global_position
+	var trees: Array = get_tree().get_nodes_in_group("resources").filter(func(node: Node) -> bool:
+		return node is ResourceSite and (node as ResourceSite).family() == "Tree" and (node as Node3D).global_position.distance_to(home) < 60.0)
+	trees.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_to(from) < b.global_position.distance_to(from))
+	if not trees.is_empty():
+		_blocked_tree = trees[0]
+		_blocked_tree_at = _blocked_tree.global_position
+		var ring := 0
+		for index in 8:
+			var angle := TAU * index / 8.0
+			var at := _blocked_tree_at + Vector3(cos(angle), 0.0, sin(angle)) * 2.0
+			if main.place_resource(_blocked_tree.unit_name, at, angle):
+				ring += 1
+		var map: RID = main.get_world_3d().navigation_map
+		var before := NavigationServer3D.map_get_iteration_id(map)
+		main.field.bake_now()
+		for frame in 60:
+			await get_tree().physics_frame
+			if NavigationServer3D.map_get_iteration_id(map) != before:
+				break
+		print("AUTOTEST gather ui: ringed %s with %d trees, reachable from the settler: %s" % [_blocked_tree.name, ring, _site_reachable(from, _blocked_tree)])
+		(_blocked_settler.controller as AIController).command(Command.gather(_blocked_tree))
+		print("AUTOTEST gather ui: %s ordered to the ringed tree at %s (%.1f m away)" % [_blocked_settler.name,
+			str(_blocked_tree_at.snapped(Vector3.ONE * 0.1)), _blocked_tree_at.distance_to(from)])
+		_watch_gatherer(_blocked_settler, 20.0)
+	var bushes: Array = get_tree().get_nodes_in_group("resources").filter(func(node: Node) -> bool:
+		return node is ResourceSite and (node as ResourceSite).family() == "AbstractFruit" and (node as Node3D).global_position.distance_to(home) < 40.0)
+	if bushes.size() >= 2:
+		var first: ResourceSite = null
+		var spare: ResourceSite = null
+		for a: ResourceSite in bushes:
+			for b: ResourceSite in bushes:
+				if first == null or a.global_position.distance_to(b.global_position) > first.global_position.distance_to(spare.global_position):
+					first = a
+					spare = b
+		for bush: ResourceSite in bushes:
+			if bush != first and bush != spare:
+				bush.take(bush.amount)
+		first.amount = 2.0
+		var apart := spare.global_position - first.global_position
+		apart.y = 0.0
+		var side := apart.normalized().cross(Vector3.UP)
+		if side.dot(home - first.global_position) > 0.0:
+			side = -side
+		var mill_at := first.global_position + side * 5.0
+		_berry_mill = main.place_building("Mill", mill_at, GameConfig.LOCAL_PLAYER, true, 0.0)
+		main.field.bake_now()
+		(_berry_settler.controller as AIController).command(Command.gather(first))
+		_watch_gatherer(_berry_settler, 20.0)
+		print("AUTOTEST gather ui: %s ordered to %s (2 food left); spare %s %.1f m away, Mill %.1f m away" % [_berry_settler.name, first.name,
+			spare.name, spare.global_position.distance_to(first.global_position), mill_at.distance_to(first.global_position)])
+
+
+var _fields: Dictionary = {}
+var _field_planter: Unit = null
+
+
+func _fields_setup() -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var home: Vector3 = main.town_center.global_position
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	for name: String in ["Mill", "Plantation"]:
+		var spot: Variant = Placement.find_spot(main, name, home + Vector3(14, 0, 0) if name == "Mill" else home, 0.0, player, 18.0, 60.0, random)
+		if spot == null:
+			print("AUTOTEST fields: no spot for %s" % name)
+			continue
+		var building: Building = main.place_building(name, spot, player, true, 0.0)
+		_fields[name] = building
+	main.field.bake_now()
+	for frame in 30:
+		await get_tree().physics_frame
+	for name: String in _fields:
+		var building: Building = _fields[name]
+		var field := building.field_site
+		print("AUTOTEST fields: %s at %s, ground decal %s size %s, field %s, %d work spots, limit %d" % [name, str(building.global_position.snapped(Vector3.ONE * 0.1)),
+			building.visual.ground != null, str(building.visual.ground_size()), field != null, field.slots.size() if field else 0, field.limit if field else 0])
+	var settlers := _settlers()
+	for index in 8:
+		settlers.append(main.spawn_settler(main.town_center.spawn_point(index % 5) + Vector3(0, 0, 2.0 + index * 0.3)))
+	var mill: Building = _fields.get("Mill")
+	var plantation: Building = _fields.get("Plantation")
+	if mill:
+		for unit: Unit in settlers.slice(0, 12):
+			(unit.controller as AIController).command(Command.gather(mill.field_site))
+		print("AUTOTEST fields: 12 settlers ordered to the Mill")
+	if plantation and settlers.size() > 12:
+		_field_planter = settlers[12]
+		main.rig.focus_on(plantation.global_position)
+		await get_tree().create_timer(1.0).timeout
+		main.rts.select([_field_planter])
+		var ground: Vector3 = plantation.global_position + plantation.global_basis.x * (plantation.radius + 2.5)
+		ground.y = WorldMap.height(ground.x, ground.z)
+		var screen: Vector2 = main.rig.camera.unproject_position(ground)
+		main.rts.order_at_screen(screen)
+		var order: Command = (_field_planter.controller as AIController).current()
+		print("AUTOTEST fields: right-click on the Plantation's ground at %s gave %s on %s" % [str(ground.snapped(Vector3.ONE * 0.1)),
+			Command.Kind.keys()[order.kind] if order else "no order", order.target.name if order and is_instance_valid(order.target) else "-"])
+
+
+func _fields_report(label: String) -> void:
+	for name: String in _fields:
+		var building: Building = _fields[name]
+		var field := building.field_site
+		if field == null:
+			continue
+		var working := 0
+		var gathering := 0
+		var idle := 0
+		var off_field := 0
+		for node in get_tree().get_nodes_in_group("units"):
+			var unit := node as Unit
+			if unit == null or unit.player != GameConfig.LOCAL_PLAYER or not unit.can_gather():
+				continue
+			var order: Command = (unit.controller as AIController).current()
+			if order and order.kind == Command.Kind.GATHER and order.target == field:
+				gathering += 1
+				if unit.visual and unit.visual.is_working():
+					working += 1
+					if not field.covers(unit.global_position):
+						off_field += 1
+		print("AUTOTEST fields %s %s: %d work spots, %d claimed, %d gathering, %d working (%d of them outside the field)" % [label, name, field.slots.size(),
+			field.workers(), gathering, working, off_field])
+	var idle_names: Array[String] = []
+	for unit: Unit in _settlers():
+		if (unit.controller as AIController).current() == null:
+			idle_names.append(str(unit.name))
+	print("AUTOTEST fields %s: idle settlers %d (%s); food %.1f gold %.1f" % [label, idle_names.size(), ", ".join(idle_names),
+		Economy.amount(GameConfig.LOCAL_PLAYER, "Food"), Economy.amount(GameConfig.LOCAL_PLAYER, "Gold")])
+
+
+func _watch_gatherer(unit: Unit, seconds: float) -> void:
+	var ai := unit.controller as AIController
+	var started := Time.get_ticks_msec()
+	var last: Node3D = null
+	var last_direct := false
+	var last_working := false
+	while (Time.get_ticks_msec() - started) / 1000.0 * Engine.time_scale < seconds and is_instance_valid(unit):
+		await get_tree().physics_frame
+		var order := ai.current()
+		var target: Node3D = order.target if order and is_instance_valid(order.target) else null
+		var working: bool = unit.visual.is_working() if unit.visual else false
+		if target != last or ai._gather_direct != last_direct or working != last_working:
+			var path := unit.agent.get_current_navigation_path()
+			var end: Vector3 = path[path.size() - 1] if not path.is_empty() else Vector3.INF
+			print("AUTOTEST gather watch %.2f s: target %s direct %s short %.2f stalled %.2f working %s path end %s (%.1f m from the target)" % [
+				(Time.get_ticks_msec() - started) / 1000.0 * Engine.time_scale, target.name if target else "-", ai._gather_direct, ai._gather_short,
+				ai._gather_stalled, working, str(end.snapped(Vector3.ONE * 0.1)), end.distance_to(target.global_position) if target and end != Vector3.INF else -1.0])
+			last = target
+			last_direct = ai._gather_direct
+			last_working = working
+
+
+func _gather_ui_report(label: String) -> void:
+	for unit: Unit in [_blocked_settler, _berry_settler]:
+		if unit == null:
+			continue
+		var order: Command = (unit.controller as AIController).current()
+		var target: Node3D = order.target if order and is_instance_valid(order.target) else null
+		var site := target as ResourceSite
+		var detail := "-"
+		if site:
+			detail = "%s family %s at %s" % [site.name, site.family(), str(site.global_position.snapped(Vector3.ONE * 0.1))]
+			if site is FieldSite:
+				detail += " (field of %s)" % (site as FieldSite).building.name
+			if unit == _blocked_settler and _blocked_tree_at != Vector3.INF:
+				detail += ", %.1f m from the blocked tree, blocked tree is target: %s" % [site.global_position.distance_to(_blocked_tree_at), site == _blocked_tree]
+		print("AUTOTEST gather ui %s: %s order %s target %s working %s skipped %d" % [label, unit.name, Command.Kind.keys()[order.kind] if order else "none",
+			detail, unit.visual.is_working() if unit.visual else false, order.skipped.size() if order else 0])
+	print("AUTOTEST gather ui %s: food %.1f wood %.1f" % [label, Economy.amount(GameConfig.LOCAL_PLAYER, "Food"), Economy.amount(GameConfig.LOCAL_PLAYER, "Wood")])
+
+
+func _double_click_test() -> void:
+	var musketeers := _units_named("Musketeer", GameConfig.LOCAL_PLAYER).filter(func(unit: Unit) -> bool: return unit.is_alive())
+	if musketeers.is_empty():
+		print("AUTOTEST double click: no musketeers")
+		return
+	var far: Unit = musketeers[-1]
+	var aside: Vector3 = main.town_center.global_position + Vector3(0, 0, -20)
+	_place(far, Vector3(aside.x, WorldMap.height(aside.x, aside.z) + 0.2, aside.z))
+	var center := Vector3.ZERO
+	for unit: Unit in musketeers.slice(0, -1):
+		center += unit.global_position
+	center /= musketeers.size() - 1
+	main.rig.focus_on(center)
+	await get_tree().create_timer(1.0).timeout
+	var clicked: Unit = musketeers[0]
+	var screen: Vector2 = main.rig.camera.unproject_position(clicked.global_position + Vector3.UP * RtsControls.UNIT_SCREEN_HEIGHT)
+	GameConfig.ignore_player_input = false
+	_click(screen, false)
+	await get_tree().process_frame
+	print("AUTOTEST double click: single click selected %d (%s)" % [main.rts.selected.size(), ", ".join(main.rts.selected.map(func(u: Unit) -> String: return u.name))])
+	_click(screen, true)
+	await get_tree().process_frame
+	GameConfig.ignore_player_input = true
+	var names: Array = main.rts.selected.map(func(u: Unit) -> String: return u.name)
+	print("AUTOTEST double click: selected %d of %d musketeers (%s); far one %s selected: %s; hero selected: %s" % [main.rts.selected.size(), musketeers.size(),
+		", ".join(names), far.name, main.rts.selected.has(far), main.rts.selected.has(main.hero)])
+
+
+func _click(screen: Vector2, double: bool) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.double_click = double and pressed
+		event.position = screen
+		main.rts._unhandled_input(event)
+
+
+func _tc_ui_report(label: String) -> void:
+	var console: Console = main.hud._console
+	var rows: Array[String] = []
+	for row: Dictionary in console._work_rows:
+		if (row["root"] as Control).visible:
+			rows.append("'%s' %s bar %.2f icon %s" % [(row["caption"] as Label).text, (row["percent"] as Label).text, float((row["bar"] as Panel).get_meta("value", 0.0)),
+				(row["icon"] as TextureRect).texture != null])
+	var cells: Array[String] = []
+	for index in console._cells.size():
+		if console._cells[index].visible:
+			cells.append("[%s|%s|bar %s]" % [console._cell_labels[index].text, console._cell_counts[index].text,
+				"%.2f" % float(console._cell_bars[index].get_meta("value", 0.0)) if console._cell_bars[index].visible else "-"])
+	print("AUTOTEST tc ui %s: queue %s, train %.2f, age %.2f" % [label, str(main.town_center.queue), main.town_center.train_fraction(), Economy.age_progress(GameConfig.LOCAL_PLAYER)])
+	print("AUTOTEST tc ui %s rows: %s" % [label, "; ".join(rows)])
+	print("AUTOTEST tc ui %s queue icons: %d, cells: %s" % [label, console._queue_row.get_child_count(), " ".join(cells)])
 
 
 func _music_check() -> void:
