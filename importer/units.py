@@ -22,6 +22,7 @@ COMPONENT_KNOWN = {"assetreference", "logic", "attach", "decal", "submodelref"}
 DEFAULT_FILTERS = {"Culture": ["westerneurope"], "Tech": ["none"]}
 BUILDING_FILTERS = {"Culture": ["westerneurope", "easterneurope", "mediterranean"]}
 BUILDING_TYPE = "Building"
+MAX_SYNCED_DEPTH = 2
 CIV_SOURCES = ["data/civs.xml.xmb"]
 ANIM_KNOWN = {"assetreference", "logic", "attach", "component"}
 
@@ -352,16 +353,28 @@ def attachment_anim_jobs(planned):
     jobs = {}
     for name in planned.get("synced", []):
         attachment = planned["attachments"].get(name)
-        if not attachment:
-            continue
-        models = attachment_models(attachment)
-        for anim in (attachment.get("anims") or {}).values():
-            for variant in anim.get("variants", []):
-                if variant.get("type") != "GrannyAnim":
-                    continue
-                for layer in variant.get("layers", []):
-                    jobs.setdefault(layer, set()).update(models)
+        if attachment:
+            add_synced_anims(attachment, jobs)
     return jobs
+
+
+def add_synced_anims(attachment, jobs, depth=0):
+    models = attachment_models(attachment)
+    for anim in (attachment.get("anims") or {}).values():
+        for variant in anim.get("variants", []):
+            if variant.get("type") != "GrannyAnim":
+                continue
+            for layer in variant.get("layers", []):
+                jobs.setdefault(layer, set()).update(models)
+    if depth >= MAX_SYNCED_DEPTH:
+        return
+    nested = attachment.get("attachments") or {}
+    for component in (attachment.get("components") or {}).values():
+        for variant in component.get("variants", []):
+            for spec in variant.get("attach", []):
+                inner = nested.get(spec.get("attachment"))
+                if spec.get("sync_anims") and inner:
+                    add_synced_anims(inner, jobs, depth + 1)
 
 
 def scope_jobs(planned):

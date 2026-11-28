@@ -354,6 +354,15 @@ Builds what a unit looks like from its manifest:
   definition and switch with the rider's anims: _attach_for also attaches those to the rider's bones
   (keys tagged "0>" for the first synced model) so they show, hide and swap like the unit's own (the
   Dragoon's carbine for its sword in melee). muzzle_position finds the rider's gun through those keys.
+  Inner attachments (_attach_inner): an attachment's own model variant can attach further models to its
+  bones. The Fort, Outpost, Factory and Bank Wagons attach a yoke to the cart, and the yoke's variant
+  attaches the two horses (horse, horse2 on bone_attach_horse_a/b, synced). These are now placed on the
+  yoke's skeleton (by origin, see ROOT_GRIP_REACH) and synced like riders, so the wagons have their horses
+  and they trot with the cart's Walk (horse_trot) and stand with its Idle. Before, the wagons had none.
+  They are not registered as switchable attachments: they show whenever their parent shows.
+  Synced attachments' own particle attachments (Horse_Dust on the back hooves in the horses' Walk) are no
+  longer looped all the time by _attach_particles: they switch with the anim through _attach_for like
+  the riders' weapons. Looping them always left white dust trails on the ground behind every wagon.
   Dropped tracks (_fill_dropped_tracks, AssetCache.clip_rest): Godot's glTF loader drops animation tracks
   that equal the clip skeleton's rest. The Cuirassier's and both Outlaw Riders' rider models have their
   root bone 1.14 units up (a standing bind) while the idle clips were sampled on a rider whose root is at

@@ -889,8 +889,36 @@ func _attach(spec: Dictionary, target: Skeleton3D = null, definitions: Dictionar
 					_attach_models[key].append([node, node.transform, (node.transform.basis * _long_axis(node)).normalized()])
 					if target == null and bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty():
 						_add_synced(node, definition)
-	_attach_particles(holder, definition)
+					if target == null:
+						_attach_inner(node, chosen.get("attach", []), definition.get("attachments", {}))
+	_attach_particles(holder, definition, target == null and bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty())
 	return keys
+
+
+func _attach_inner(node: Node3D, specs: Array, definitions: Dictionary) -> void:
+	var inner := node.find_children("*", "Skeleton3D", true, false)
+	if specs.is_empty() or inner.is_empty():
+		return
+	var bones := inner[0] as Skeleton3D
+	for spec: Dictionary in specs:
+		var definition: Dictionary = definitions.get(str(spec.get("attachment", "")), {})
+		var to_bone := find_bone(bones, str(spec.get("to_bone", "")))
+		if definition.is_empty() or to_bone < 0:
+			continue
+		var holder := BoneAttachment3D.new()
+		holder.name = "Inner_%s_%d" % [str(spec.get("attachment", "")).validate_node_name(), to_bone]
+		bones.add_child(holder)
+		holder.bone_name = bones.get_bone_name(to_bone)
+		for component: Dictionary in definition.get("components", {}).values():
+			var chosen := pick_variant(component.get("variants", []))
+			for asset: Dictionary in chosen.get("assets", []):
+				if asset.get("type") != "GrannyModel":
+					continue
+				for file: String in asset.get("files", []):
+					var child := _add_attachment_model(holder, file, str(spec.get("from_bone", "")), false)
+					if child and bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty():
+						_add_synced(child, definition)
+		_attach_particles(holder, definition, bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty())
 
 
 func _add_synced(node: Node3D, definition: Dictionary) -> void:
@@ -900,9 +928,11 @@ func _add_synced(node: Node3D, definition: Dictionary) -> void:
 	_synced.append({"skeleton": inner[0], "definition": definition, "tag": "%d>" % _synced.size()})
 
 
-func _attach_particles(holder: Node3D, definition: Dictionary) -> void:
+func _attach_particles(holder: Node3D, definition: Dictionary, synced := false) -> void:
 	for file: String in _particle_files(definition):
 		AoeParticles.attach_file_loop(holder, file)
+	if synced:
+		return
 	var nested_bones := {}
 	for anim: Dictionary in definition.get("anims", {}).values():
 		for spec: Dictionary in anim.get("attach", []):

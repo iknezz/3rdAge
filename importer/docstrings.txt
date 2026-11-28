@@ -627,6 +627,9 @@ synced_names / attachment_anim_jobs (units.py), jobs["attachment_anims"] (main.p
     "synced"; attachment_anim_jobs lists each of their clip files with the attachment's models, and main
     samples those clips on the attachment models (users) and writes them into the unit's "clips" like the
     body's. 215 clips, mostly the riders' (sword_*, pistol_*, bow_*, rider_death_*).
+    add_synced_anims also follows synced attachments inside a synced attachment's model variants (up to
+    MAX_SYNCED_DEPTH 2): the supply wagons' yoke attaches its horses that way, so their horse clips
+    (horse_trot, horse_idle_*, horse_death_*) are listed for those wagons too.
 
 sounds.py HOOF_SETS
     HorseHoof1-4 are always converted; the manifest's sounds carry them as "hoofsteps" for the game's

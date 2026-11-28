@@ -819,6 +819,8 @@ const SCENARIOS := {
 		[0.0, "camera_shot", ["wagons_05_through_fort", Vector3(-19.5, 0.7, -20.5), Vector3(-12, 0.8, -22.5), 45.0]],
 		[0.0, "camera_shot", ["wagons_06_through_covered", Vector3(-25.5, 0.7, -20.5), Vector3(-18, 0.8, -22.5), 45.0]],
 		[0.0, "camera_shot", ["wagons_07_through_falconet", Vector3(10.5, 0.7, -20.0), Vector3(18, 0.6, -22.0), 45.0]],
+		[0.0, "cavalry_move", 30.0],
+		[2.0, "camera_shot", ["wagons_08_driving", Vector3(-32, 4, -36), Vector3(-10, 1.2, -36), 55.0]],
 		[0.0, "quit", null],
 	],
 	"building_ages": [
@@ -1174,6 +1176,7 @@ func _run() -> void:
 					(AssetCache.soundset(hoof).get("files", []) as Array).size(), foot])
 			"wagon_row":
 				var placed: Array[String] = []
+				_cavalry.clear()
 				var names: Array = step[2]
 				for index in names.size():
 					var name := str(names[index])
@@ -1183,6 +1186,7 @@ func _run() -> void:
 					var unit: Unit = main.spawn(name, at, {"Civ": "german" if name == "WarWagon" else "british"}, GameConfig.LOCAL_PLAYER)
 					unit.rotation.y = 0.0
 					placed.append(name)
+					_cavalry.append(unit)
 				print("AUTOTEST wagons lined up: %s" % ", ".join(placed))
 			"material_probe":
 				for node in get_tree().get_nodes_in_group("units"):
