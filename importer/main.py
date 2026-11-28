@@ -61,7 +61,8 @@ DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", 
                        "Nugget*", "Native*", "Socket*", "PropsNative*", "SM*"]
 EDITOR_ONLY_FLAG = "onlyineditor"
 DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
-              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt"]
+              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt",
+              "art/ui/home_city/*.ddt"]
 DEFAULT_FONTS = ["fonts/*.ttf"]
 EXECUTABLES = ["age3.exe", "age3x.exe", "age3y.exe"]
 MUSIC_FOLDERS = {

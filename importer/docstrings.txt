@@ -1481,3 +1481,15 @@ campaigns.py read(root, strings, texture, known_maps)
 main.py LooseEntry / campaign_texture
     The campaign paintings are loose files in the install's art/ui/singleplayer/ folder, not in a BAR;
     LooseEntry gives a loose file the key, path, read() and archive label Importer.texture expects.
+
+Home City card trees
+homecity.py read_homecity: buildings
+    Each <building> of the homecity file with obtainable techs (cards): name, title and rollover (string
+    ids), portrait, unlock level, every card's place in the building's card tree (<tech x= y=>: x 0-7.7
+    is the column, y 1-7 the row; rows 1-2 hold the level 0 cards, 3-4 level 10, 5-6 level 25, 7 level
+    40) and the starting cards (<activetechs>, 15 for most nations: the default deck). Buildings without
+    cards (Tower of London / Palace, Customization) are left out. HOMECITY_FORMAT 2.
+main.py DEFAULT_UI
+    art/ui/home_city/*.ddt: the deck builder's art (hc_deck_ui, hc_deckbldr_byage_bot, the building tabs
+    hc_ui_tabs / _native / _ind / _byage, card_check, infinity and 2x marks, lock, glow, the parchment
+    hc_card_accept) and the Asian cards' icons.

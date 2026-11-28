@@ -16,7 +16,7 @@ ROUTE_TYPES_SOURCE = "art/terrain/traderoutes.xml.xmb"
 ROUTE_LEVELS_SOURCE = "data/traderoutes.xml.xmb"
 TRADE_UNITS = ["TradingPost", "Travois", "Stagecoach", "TrainEngine", "TrainCoalcar", "TrainCar", "TrainCarWood", "TrainCarFood",
                "TrainCarCoin", "TrainCaboose"]
-HOMECITY_FORMAT = 1
+HOMECITY_FORMAT = 2
 SHIP_SUBTYPES = {"freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"}
 LAND_NUGGET_LIMIT = 99
 
@@ -70,6 +70,24 @@ def read_homecity(sources, relative, strings):
             "unit_count": int(number(card, "displayunitcount", 0)),
             "infinite_in_last_age": text(card, "infiniteinlastage") == "1",
         })
+    buildings = []
+    for building in techs.find_all(root, "building"):
+        obtainable = techs.find(building, "obtainabletechs")
+        placed = []
+        for tech in techs.find_all(obtainable, "tech") if obtainable is not None else []:
+            placed.append({"tech": units.text(tech), "x": techs.number(tech.get("x", "0"), 0.0), "y": techs.number(tech.get("y", "0"), 0.0)})
+        if not placed:
+            continue
+        active = techs.find(building, "activetechs")
+        buildings.append({
+            "name": text(building, "name"),
+            "title": strings.get(text(building, "displaynamestringid"), text(building, "name")),
+            "rollover": strings.get(text(building, "rolloverstringid"), ""),
+            "portrait": "art/" + text(building, "portrait").replace("\\", "/").lower(),
+            "unlock_level": int(number(building, "unlocklevel", 0)),
+            "cards": placed,
+            "starting": [units.text(tech) for tech in techs.find_all(active, "tech")] if active is not None else [],
+        })
     decks = []
     for deck in techs.find_all(techs.find(root, "decks"), "deck"):
         decks.append({
@@ -83,6 +101,7 @@ def read_homecity(sources, relative, strings):
         "hero_name": resolve(strings, text(root, "heroname")),
         "cards": cards,
         "decks": decks,
+        "buildings": buildings,
     }
 
 

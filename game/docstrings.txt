@@ -1676,13 +1676,25 @@ scripts/core/home_city.gd (autoload HomeCity, after Techs)
     Reads homecity.json (written by importer/homecity.py: every nation's cards, default decks, home city
     and explorer names, and AoE3's level table) and keeps two things:
     - The career, saved in user://career.json: chosen nation and colour, and per nation the city name,
-      explorer name, Home City XP and decks (several, one active). A new nation starts with the city and
-      explorer names from its homecity file (London / Francis Drake ...) and AoE3's default deck.
-      level_of() follows homecitylevels.xml (level 1 at 0 XP, level 2 at 5,000 ...), max_deck() the deck
-      size of that level (20 at first). A card is unlocked when the level reaches the card's level
-      (AoE3 2007 spent skill points per level on cards; here a level unlocks all its cards).
+      explorer name, Home City XP, the cards the Home City owns ("cards") and decks (several, one active).
+      A new nation starts with the city and explorer names from its homecity file (London / Francis
+      Drake ...), its starting cards and AoE3's default deck. level_of() follows homecitylevels.xml
+      (level 1 at 0 XP, level 2 at 5,000 ...), max_deck() the deck size of that level (20, 21 from level
+      10, 22 from level 20 ...).
     - The match: per player XP towards the next shipment, total XP, shipments earned, cards sent (with
       counts) and the shipment on its way.
+Cards of the Home City (buildings_of, starting_cards, owned, new_cards, unlock_problem, unlock)
+    As in the original game: every Home City starts with the cards its homecity file lists as active in
+    its buildings (activetechs, 15 for most nations; plus any default-deck card missing there, 3 for the
+    Aztecs), and each level after the first gives one new card (new_cards = level - 1 - cards added). A
+    card can be added when the Home City reaches the card's level (0, 10, 25 or 40) and owns the card
+    above it in its building's tree (the card's prereqtech, tree_parent(); names compared without case,
+    the data mixes HCShipWoodCrates2 and HCShipwoodCrates2). buildings_of() lists the card buildings
+    (New World Trading Company, Military Academy, Cathedral, Manufacturing Plant, Harbor; Chief, War
+    Leader, Shaman, Wise Woman, Messenger; Emperor's Treasury, Fortress ...) with each card's place in
+    the tree. style_of() picks the building tabs' art by culture (european, native, asian). Only owned
+    cards go into decks; active_deck() drops others and cuts the deck to max_deck(). Careers saved
+    before this kept the deck cards their level allowed.
 setup_match()
     Called by main.gd after Techs.setup_match(). Your deck is your career's active deck; bots use their
     nation's default deck; LAN clients send theirs to the host when they finish loading (Net._deck).
@@ -1698,8 +1710,9 @@ next_cost()
     could be read, so these numbers are an approximation of the original's rising costs.
 card_problem(player, card) / send(player, card)
     A card can be sent when it is in the deck, its age is reached, it has not been sent its max_count
-    times (unlimited for -1, and in the Imperial Age for infinite_in_last_age cards), its prerequisite
-    card was sent, a shipment is ready and none is already on its way. send() starts a 40 s trip
+    times (unlimited for -1, and in the Imperial Age for infinite_in_last_age cards), a shipment is ready
+    and none is already on its way. A card's prereqtech is only its place in the Home City tree, not an
+    in-game rule (3 Settlers, Age I, follows 4 Settlers, Age II, and is sent in Age I). send() starts a 40 s trip
     (SHIPMENT_SECONDS); on arrival the card's tech is activated (its stat effects apply through Techs,
     like "TEAM Fast-building Houses") and main.gd delivers its FreeHomeCityUnit units at your Town
     Center: villagers, soldiers, crates (placed as gatherable crates), wagons, and ships on the nearest
@@ -1724,16 +1737,44 @@ Console flag plate (view/console.gd _build_shipment_plate)
 
 scripts/ui/shipment_menu.gd (ShipmentMenu)
     The deck's cards grouped by age with AoE3's card icons and names; the tooltip has the description and
-    what the card ships. Cards that cannot be sent now are greyed (dim for a missing age, prerequisite or
-    used up; lighter when only waiting for XP). The footer shows the shipment on its way and the XP.
+    what the card ships. Cards that cannot be sent now are greyed (dim for a missing age or used up;
+    lighter when only waiting for XP). The footer shows the shipment on its way and the XP.
 
 scripts/ui/edit_empire.gd (EditEmpire, main menu "Edit Empire")
-    Nation (with its flag), colour, explorer name and city name, Home City level and XP, and the decks:
-    choose, rename, add or delete a deck, reset it to the default. Every card of the nation is listed by
-    age; locked cards show the level they need; clicking a card adds it to or removes it from the active
-    deck up to the level's deck size. Done saves the career and makes your nation and colour the lobby's
-    defaults (HomeCity.apply_to_lobby, also run by MatchSetup.reset()). The explorer's name is your hero's
-    name in matches. The main menu's frame has five plates, so Help and Credits now share one entry.
+    The original deck builder, drawn with its own art on a 1024 x 763 canvas scaled to the window (_fit):
+    the strip of hc_deck_ui (STRIP_REGION) holds nation, colour, flag (the culture's flag for natives and
+    Asians: flag_sioux, flag_indian), explorer name and city name; the top of hc_deck_ui (TOP_REGION) is
+    Available Decks (Create, Copy, Delete; the active deck carries the flag) and Current Deck with its
+    name, "Cards in Deck n/max" and the rows I-IV (DECK_ROWS, cards by age; clicking one takes it out);
+    hc_deckbldr_byage_bot (BOTTOM_REGION) is View Card Inventory (By Building / By Age), the building
+    tabs, the Home City level with its XP bar and New Cards Available, help text, Reset (the default deck)
+    and Close, and the four inventory panes.
+    By Building: the building's whole tree at the data's x/y places: rows 1-2 in the first pane (cards of
+    level 0), 3-4 (level 10), 5-6 (level 25), 7 (level 40), so the panes are the level tiers ("Start",
+    "Lv 10" ... in their left ornament); the green lines join each card to the card above it (bright when
+    both are owned). Owned cards are bright (a green check when in the deck), cards you can add now glow,
+    cards your level does not reach carry the lock, others are dim. Tabs: the selected building is the
+    full tab with its picture (row TAB_ROWS of hc_ui_tabs, _native or _ind by HomeCity.style_of: the
+    order Market, Academy, Cathedral, Plant, Dock uses rows 2, 1, 0, 3, 4), the others the plain angled
+    tab (PLAIN_TAB); the tooltip is the building's rollover ("Harbor: Naval units ...").
+    By Age: the owned cards by age, one pane each (I-IV), in building and tree order, smaller when many.
+    Clicking an owned card puts it in or out of the deck (up to max_deck); clicking a glowing card opens
+    the parchment (hc_card_accept) asking to add it permanently, which spends one new card; other cards
+    say why they are locked. Close saves the career and makes your nation and colour the lobby's defaults
+    (HomeCity.apply_to_lobby, also run by MatchSetup.reset()). The explorer's name is your hero's name in
+    matches. The main menu's frame has five plates, so Help and Credits now share one entry.
+scripts/ui/card_tile.gd (CardTile)
+    One card as the deck builder draws it: the card's icon in a frame coloured as the game marks it
+    (purple with the infinity mark for cards without limit, red with x2 for cards sent twice, green for
+    TEAM cards), its unit or resource count bottom left (displayunitcount), the green check (card_check)
+    when in the deck, the hc_ui_glow ring when it can be added, the lock (lock_icon_64) when the level is
+    too low, dim when locked otherwise. Emits clicked(tech).
+scripts/dev/deck_shots.gd (--deck-shots=<dir>)
+    For British, Sioux, Japanese, Indians and Aztecs at 150,000 XP (level 10): opens Edit Empire, adds the
+    first card it can through the parchment's Accept, puts it in the deck, shows the second building and
+    the By Age view, takes a screenshot at each step and prints the buildings, starting cards, new cards
+    and the first locked card's reason; then checks 3 Settlers can be sent in Age I. The career is put
+    back afterwards and not saved.
 
 main.gd (home city)
     HomeCity.setup_match(), notices when a shipment is ready, sent and arrived, delivery of the units,

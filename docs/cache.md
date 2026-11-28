@@ -126,6 +126,17 @@ Maps made with the World Generator use the same two files, in
 `textures/` next to them and an extra `starts` list. They are outside `aoe3_cache`, so rebuilding the
 cache keeps them.
 
+## Home City (`homecity.json`)
+
+Written by `importer/homecity.py`; the manifest's `homecity` field holds the file name.
+`{"format": 2, "levels": {"max_level", "xp_bonus", "levels": [{"xp", "max_deck"}]}, "civs": {...}}`.
+Each nation (`british`, `xpsioux`, `japanese` ...) has `city_name`, `hero_name`, `cards` (`tech`,
+`max_count` with -1 for no limit, `level` 0/10/25/40, `prereq` the card above it in the tree, `age`,
+`unit_count` the number printed on the card, `infinite_in_last_age`), `decks` (`name`, `default`,
+`cards`) and, since format 2, `buildings`: the Home City buildings that hold cards, in the file's
+order, each with `name`, `title`, `rollover`, `portrait`, `unlock_level`, `cards` (`tech`, `x` the
+column 0-7.7, `y` the row 1-7) and `starting` (the cards a new Home City owns there).
+
 ## Campaigns (`campaigns.json`)
 
 Written by `importer/campaigns.py`; the manifest's `campaigns` field holds the file name.

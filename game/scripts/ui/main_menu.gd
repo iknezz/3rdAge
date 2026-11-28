@@ -43,6 +43,11 @@ func _ready() -> void:
 				if other.begins_with("--out="):
 					net_test.out_dir = other.substr("--out=".length())
 			add_child(net_test)
+		if argument.begins_with("--deck-shots="):
+			var decks := DeckShots.new()
+			decks.out_dir = argument.substr("--deck-shots=".length())
+			decks.menu = self
+			add_child(decks)
 		if argument.begins_with("--menu-shots="):
 			var shots := MenuShots.new()
 			shots.out_dir = argument.substr("--menu-shots=".length())

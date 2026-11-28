@@ -14,6 +14,8 @@ const SHIPMENT_SECONDS := 40.0
 const SHIPMENT_FACTORS := {"spanish": 0.73, "germans": 1.1}
 const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
 const LAST_AGE := 4
+const NATIVE_CULTURES := ["iroquois", "sioux", "aztec"]
+const ASIAN_CULTURES := ["japanese", "chinese", "indian"]
 
 var _closed: Dictionary = {}
 var data: Dictionary = {}
@@ -87,6 +89,86 @@ func default_deck(civ: String) -> Array:
 	return decks[0].get("cards", []).duplicate() if not decks.is_empty() else []
 
 
+func buildings_of(civ: String) -> Array:
+	return civ_data(civ).get("buildings", [])
+
+
+func building_of(civ: String, tech: String) -> Dictionary:
+	for building: Dictionary in buildings_of(civ):
+		for placed: Dictionary in building.get("cards", []):
+			if str(placed.get("tech", "")).to_lower() == tech.to_lower():
+				return building
+	return {}
+
+
+func style_of(civ: String) -> String:
+	var culture := AssetCache.culture_of(civ)
+	if NATIVE_CULTURES.has(culture):
+		return "native"
+	if ASIAN_CULTURES.has(culture):
+		return "asian"
+	return "european"
+
+
+func starting_cards(civ: String) -> Array:
+	var result: Array = []
+	for building: Dictionary in buildings_of(civ):
+		for tech: Variant in building.get("starting", []):
+			if not result.has(str(tech)):
+				result.append(str(tech))
+	for tech: Variant in default_deck(civ):
+		if not result.has(str(tech)) and not card_entry(civ, str(tech)).is_empty():
+			result.append(str(tech))
+	return result
+
+
+func owned(civ: String) -> Array:
+	return city(civ)["cards"]
+
+
+func owns(civ: String, tech: String) -> bool:
+	return owned(civ).has(tech)
+
+
+func bought_count(civ: String) -> int:
+	var start := starting_cards(civ)
+	return owned(civ).filter(func(tech: Variant) -> bool: return not start.has(str(tech))).size()
+
+
+func new_cards(civ: String) -> int:
+	return maxi(0, level_of(civ) - 1 - bought_count(civ))
+
+
+func unlock_problem(civ: String, tech: String) -> String:
+	var info := card_entry(civ, tech)
+	if info.is_empty():
+		return "not a card of this Home City"
+	if owns(civ, tech):
+		return "already in your Home City"
+	var needed := int(info.get("level", 0))
+	if needed > level_of(civ):
+		return "needs Home City level %d" % needed
+	var prereq := tree_parent(civ, tech)
+	if prereq != "" and not owns(civ, prereq):
+		return "needs %s first" % Techs.display(prereq)
+	if new_cards(civ) <= 0:
+		return "no new cards available: you get one for each Home City level"
+	return ""
+
+
+func tree_parent(civ: String, tech: String) -> String:
+	var prereq := str(card_entry(civ, tech).get("prereq", ""))
+	return str(card_entry(civ, prereq).get("tech", "")) if prereq != "" else ""
+
+
+func unlock(civ: String, tech: String) -> bool:
+	if unlock_problem(civ, tech) != "":
+		return false
+	owned(civ).append(tech)
+	save_career()
+	return true
+
+
 func load_career() -> void:
 	career = {}
 	if FileAccess.file_exists(CAREER_FILE):
@@ -115,7 +197,18 @@ func city(civ: String) -> Dictionary:
 		var source := civ_data(key)
 		cities[key] = {"city_name": str(source.get("city_name", civ)), "explorer_name": str(source.get("hero_name", "Explorer")), "xp": 0.0,
 			"decks": [{"name": "Default", "cards": default_deck(key)}], "active_deck": 0}
-	return cities[key]
+	var entry: Dictionary = cities[key]
+	if not entry.get("cards") is Array:
+		entry["cards"] = []
+		var cards: Array = entry["cards"]
+		for tech: Variant in starting_cards(key):
+			cards.append(str(tech))
+		var level := level_of(key)
+		for deck: Dictionary in entry.get("decks", []):
+			for tech: Variant in deck.get("cards", []):
+				if not cards.has(str(tech)) and int(card_entry(key, str(tech)).get("level", 99)) <= level:
+					cards.append(str(tech))
+	return entry
 
 
 func level_of(civ: String) -> int:
@@ -144,7 +237,7 @@ func max_deck(civ: String) -> int:
 
 
 func card_unlocked(civ: String, tech: String) -> bool:
-	return int(card_entry(civ, tech).get("level", 0)) <= level_of(civ)
+	return owns(civ, tech)
 
 
 func active_deck(civ: String) -> Array:
@@ -153,7 +246,8 @@ func active_deck(civ: String) -> Array:
 	if decks.is_empty():
 		return default_deck(civ)
 	var index := clampi(int(entry.get("active_deck", 0)), 0, decks.size() - 1)
-	return decks[index].get("cards", [])
+	var cards: Array = decks[index].get("cards", [])
+	return cards.filter(func(tech: Variant) -> bool: return owns(civ, str(tech))).slice(0, max_deck(civ))
 
 
 func explorer_name(civ: String) -> String:
@@ -270,9 +364,6 @@ func card_problem(player: int, card: String) -> String:
 		limit = -1
 	if limit >= 0 and used(player, card) >= limit:
 		return "already sent"
-	var prereq := str(info.get("prereq", ""))
-	if prereq != "" and used(player, prereq) == 0:
-		return "send %s first" % Techs.display(prereq)
 	if not card_usable(card):
 		return "not available in 3rdAge yet"
 	if not in_transit(player).is_empty():
