@@ -26,6 +26,12 @@ const MILL_FOOD_THRESHOLD := 1200.0
 const MILL_WOOD := 450.0
 const STABLE_WOOD := 400.0
 const SAVING_FOOD_SHARE := 0.8
+const MARKET_SETTLERS := 10
+const MARKET_WOOD := 350.0
+const RESEARCH_RESERVE := 150.0
+const RICH := 1500.0
+const RESEARCH_INTERVAL := 5.0
+const MAX_POSTS := 2
 
 var player := GameConfig.ENEMY_PLAYER
 var world: Node3D = null
@@ -40,6 +46,7 @@ var _wave_timer := 0.0
 var _random := RandomNumberGenerator.new()
 var _mix := 0
 var navy := NavalAI.new()
+var _research_timer := 0.0
 
 
 func setup(owner_world: Node3D, owner_player: int) -> void:
@@ -65,6 +72,9 @@ func _physics_process(delta: float) -> void:
 	_assign_gatherers(settlers, home)
 	_construct(settlers, home)
 	_train(settlers, home)
+	_research(settlers, army)
+	_ship()
+	_use_wagons(home)
 	navy.tick(home, THINK_INTERVAL)
 	_command_army(army, home)
 
@@ -207,8 +217,9 @@ func _construct(workers: Array, home: Building) -> void:
 	var wanted := ""
 	var population := Economy.population(player)
 	var cap := Economy.population_cap(player)
-	var barracks := buildings("Barracks").size()
-	var barracks_allowed := Economy.age_problem(player, "Barracks") == ""
+	var infantry := infantry_building()
+	var barracks := buildings(infantry).size()
+	var barracks_allowed := Economy.age_problem(player, infantry) == "" and Economy.limit_problem(player, infantry) == ""
 	if cap - population <= HOUSE_MARGIN and cap < Economy.POPULATION_LIMIT:
 		wanted = Economy.house_for(player)
 	elif buildings("Mill").is_empty() and (Economy.amount(player, "Wood") >= MILL_WOOD or _food_running_low(home)):
@@ -216,9 +227,14 @@ func _construct(workers: Array, home: Building) -> void:
 	elif navy.wants_dock(workers.size()) and navy.place_dock(home):
 		return
 	elif barracks_allowed and barracks == 0 and workers.size() >= BARRACKS_SETTLERS:
-		wanted = "Barracks"
+		wanted = infantry
+	elif buildings("Market").is_empty() and Economy.buildings_for(player).has("Market") and workers.size() >= MARKET_SETTLERS \
+			and Economy.amount(player, "Wood") >= MARKET_WOOD:
+		wanted = "Market"
 	elif barracks_allowed and barracks == 1 and workers.size() >= SECOND_BARRACKS_SETTLERS and Economy.amount(player, "Wood") >= SECOND_BARRACKS_WOOD:
-		wanted = "Barracks"
+		wanted = infantry
+	elif _place_trading_post(home, workers):
+		return
 	elif barracks >= 1 and buildings("Stable").is_empty() and Economy.age_problem(player, "Stable") == "" and Economy.buildings_for(player).has("Stable") \
 			and Economy.amount(player, "Wood") >= STABLE_WOOD:
 		wanted = "Stable"
@@ -227,7 +243,9 @@ func _construct(workers: Array, home: Building) -> void:
 		wanted = "ArtilleryDepot"
 	if wanted == "":
 		return
-	var price := Economy.cost_of(AssetCache.unit(wanted).get("proto", {}))
+	if Economy.limit_problem(player, wanted) != "":
+		return
+	var price := Economy.price(player, wanted)
 	if not Economy.can_afford(player, price):
 		return
 	var yaw := home.rotation.y
@@ -242,6 +260,140 @@ func _construct(workers: Array, home: Building) -> void:
 		note("build %s at %s" % [wanted, str((spot as Vector3).snapped(Vector3.ONE))])
 	else:
 		Economy.refund(player, price)
+
+
+func _place_trading_post(home: Building, workers: Array) -> bool:
+	if TradeRoutes.current == null or workers.size() < MARKET_SETTLERS or not Economy.buildings_for(player).has(TradeRoutes.POST):
+		return false
+	if buildings(TradeRoutes.POST).size() >= MAX_POSTS:
+		return false
+	var price := Economy.price(player, TradeRoutes.POST)
+	if not _affordable_with_reserve(price):
+		return false
+	var best: Dictionary = {}
+	var best_distance := RESOURCE_RANGE * 1.5
+	for socket: Dictionary in TradeRoutes.current.sockets:
+		if is_instance_valid(socket["post"]):
+			continue
+		var distance := (socket["at"] as Vector3).distance_to(home.global_position)
+		if distance < best_distance:
+			best = socket
+			best_distance = distance
+	if best.is_empty() or not Economy.spend(player, price):
+		return false
+	var post: Building = world.place_building(TradeRoutes.POST, best["at"], player, false, float(best["yaw"]))
+	if post == null:
+		Economy.refund(player, price)
+		return false
+	note("build TradingPost on %s" % best["proto"])
+	return true
+
+
+func _ship() -> void:
+	if HomeCity.ready_count(player) <= 0:
+		return
+	var card := HomeCity.best_card(player)
+	if card != "" and HomeCity.send(player, card) == "":
+		note("ship %s" % card)
+
+
+func _use_wagons(home: Building) -> void:
+	for unit: Unit in _own_units():
+		if not unit.is_wagon() or unit.special_buildings().is_empty():
+			continue
+		var ai := unit.controller as AIController
+		if ai == null or ai.current() != null:
+			continue
+		for name: String in unit.special_buildings():
+			if Economy.limit_problem(player, name) != "":
+				continue
+			var spot: Variant = Placement.find_spot(world, name, home.global_position, home.rotation.y, player,
+				home.radius + Placement.footprint(name) + BUILD_MIN_GAP, BUILD_MAX_DISTANCE * 1.5, _random)
+			if spot == null:
+				continue
+			var building: Building = world.place_building(name, spot, player, false, home.rotation.y)
+			if building:
+				ai.command(Command.build(building))
+				note("wagon builds %s" % name)
+			break
+
+
+func infantry_building() -> String:
+	var available := Economy.buildings_for(player)
+	if available.has("Barracks"):
+		return "Barracks"
+	for name: String in available:
+		if Techs.types_of(name).has("abstractbarracks2"):
+			return name
+	return "Barracks"
+
+
+func _research(workers: Array, soldiers: Array) -> void:
+	_research_timer -= THINK_INTERVAL
+	if _research_timer > 0.0 or workers.size() < MUSKETEER_SETTLERS or _saving_for_age(workers):
+		return
+	_research_timer = RESEARCH_INTERVAL
+	var fielded := {}
+	for unit: Unit in soldiers:
+		fielded[unit.unit_name.to_lower()] = true
+	var best_score := 0.0
+	var best_tech := ""
+	var best_building: Building = null
+	for building: Building in buildings():
+		if not building.is_complete() or building.queue.size() >= QUEUE_DEPTH or building.queue.any(func(entry: String) -> bool: return Building.is_tech_entry(entry)):
+			continue
+		for tech: String in building.techs_offered():
+			if Techs.problem(player, tech) != "":
+				continue
+			var price := Techs.cost(player, tech)
+			if not _affordable_with_reserve(price):
+				continue
+			var score := _tech_score(tech, fielded)
+			if score <= 0.0 and not _rich():
+				continue
+			score += 0.1
+			var total := 0.0
+			for kind: String in price:
+				total += float(price[kind])
+			score -= total * 0.0001
+			if score > best_score:
+				best_score = score
+				best_tech = tech
+				best_building = building
+	if best_building and best_building.research(best_tech) == "":
+		note("research %s at %s" % [best_tech, best_building.unit_name])
+
+
+func _affordable_with_reserve(price: Dictionary) -> bool:
+	for kind: String in price:
+		if Economy.amount(player, kind) - float(price[kind]) < RESEARCH_RESERVE:
+			return false
+	return true
+
+
+func _rich() -> bool:
+	for kind: String in Economy.KINDS:
+		if Economy.amount(player, kind) < RICH:
+			return false
+	return true
+
+
+func _tech_score(tech: String, fielded: Dictionary) -> float:
+	var score := 0.0
+	for effect: Dictionary in Techs.entry(tech).get("effects", []):
+		var subtype := str(effect.get("subtype", "")).to_lower()
+		var target := str(effect.get("target", "")).to_lower()
+		if subtype == "workrate" or subtype == "workratespecific":
+			score = maxf(score, 3.0 if target == "abstractvillager" else 1.5)
+		elif subtype in ["hitpoints", "damage", "damagebonus", "maximumrange"]:
+			if fielded.has(target):
+				score = maxf(score, 2.0)
+			else:
+				for name: String in fielded:
+					if Techs.types_of(name).has(target):
+						score = maxf(score, 1.5)
+						break
+	return score
 
 
 func _train(workers: Array, home: Building) -> void:

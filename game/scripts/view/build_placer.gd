@@ -13,6 +13,7 @@ var point := Vector3.ZERO
 var yaw := 0.0
 var valid := false
 var reason := ""
+var wagon: Unit = null
 var _ghost: ObjectVisual = null
 
 
@@ -20,8 +21,9 @@ func active() -> bool:
 	return building_name != ""
 
 
-func begin(unit_name: String) -> void:
+func begin(unit_name: String, with_wagon: Unit = null) -> void:
 	cancel()
+	wagon = with_wagon
 	var manifest := AssetCache.unit(unit_name)
 	if manifest.is_empty():
 		notice.emit("%s is not in the asset cache" % unit_name)
@@ -38,6 +40,7 @@ func begin(unit_name: String) -> void:
 
 func cancel() -> void:
 	building_name = ""
+	wagon = null
 	valid = false
 	if _ghost:
 		_ghost.queue_free()
@@ -45,7 +48,9 @@ func cancel() -> void:
 
 
 func cost() -> Dictionary:
-	return Economy.cost_of(AssetCache.unit(building_name).get("proto", {})) if active() else {}
+	if not active() or (is_instance_valid(wagon) and wagon.is_wagon() and wagon.special_buildings().has(building_name)):
+		return {}
+	return Economy.price(session.hero.player, building_name)
 
 
 func update(at: Vector3, facing_yaw: float) -> void:
@@ -54,6 +59,11 @@ func update(at: Vector3, facing_yaw: float) -> void:
 	point = Vector3(snappedf(at.x, GameConfig.BUILD_SNAP), 0.0, snappedf(at.z, GameConfig.BUILD_SNAP))
 	point.y = WorldMap.height(point.x, point.z)
 	yaw = facing_yaw
+	if building_name == TradeRoutes.POST and TradeRoutes.current:
+		var socket := TradeRoutes.current.nearest_socket(at, TradeRoutes.SOCKET_SNAP)
+		if not socket.is_empty():
+			point = socket["at"]
+			yaw = float(socket["yaw"])
 	_ghost.global_position = point
 	_ghost.rotation.y = yaw
 	reason = _problem()
@@ -67,8 +77,13 @@ func confirm(builders: Array, keep_placing := false) -> Building:
 	if not valid:
 		notice.emit("Can't build here: %s" % reason)
 		return null
+	var by_wagon := is_instance_valid(wagon) and wagon.special_buildings().has(building_name)
+	if by_wagon:
+		builders = [wagon]
 	if Net.is_client():
 		var helpers := builders.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and (unit as Unit).can_build())
+		if by_wagon:
+			helpers = [wagon]
 		if helpers.is_empty():
 			helpers = nearby_builders(point)
 		Net.request_place(building_name, point, yaw, helpers, Input.is_key_pressed(KEY_SHIFT))
@@ -76,6 +91,11 @@ func confirm(builders: Array, keep_placing := false) -> Building:
 			RtsControls.speak(helpers, "Build" if (helpers[0] as Unit).visual and (helpers[0] as Unit).visual.sounds.set_for("Build") != "" else "Acknowledge")
 		if not keep_placing:
 			cancel()
+		return null
+	var limited := Economy.limit_problem(session.hero.player, building_name)
+	if limited != "":
+		notice.emit("Can't build %s: %s" % [Techs.unit_display(session.hero.player, building_name), limited])
+		cancel()
 		return null
 	var price := cost()
 	if not Economy.spend(session.hero.player, price):
@@ -86,6 +106,8 @@ func confirm(builders: Array, keep_placing := false) -> Building:
 		Economy.refund(session.hero.player, price)
 		return null
 	var workers := builders.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and (unit as Unit).can_build() and (unit as Unit).is_alive())
+	if by_wagon:
+		workers = [wagon]
 	if workers.is_empty():
 		workers = nearby_builders(point)
 	for unit: Unit in workers:
@@ -120,4 +142,5 @@ func nearby_builders(at: Vector3) -> Array:
 
 
 func _problem() -> String:
-	return Placement.problem(world as Node3D, building_name, point, yaw, session.hero.player)
+	var free := is_instance_valid(wagon) and wagon.is_wagon() and wagon.special_buildings().has(building_name)
+	return Placement.problem(world as Node3D, building_name, point, yaw, session.hero.player, not free)

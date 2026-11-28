@@ -459,6 +459,18 @@ const SCENARIOS := {
 		[0.0, "art_shot", "artillery_03_moving"],
 		[0.0, "quit", null],
 	],
+	"building_fire": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 3],
+		[1.0, "collapse_setup", null],
+		[0.5, "collapse_damage", 0.2],
+		[3.0, "collapse_shot", "building_fire_01_fog"],
+		[0.0, "sky_weather", 2],
+		[1.0, "collapse_shot", "building_fire_02_rain"],
+		[0.0, "sky_weather", 0],
+		[1.0, "collapse_shot", "building_fire_03_clear"],
+		[0.0, "quit", null],
+	],
 	"collapse": [
 		[1.0, "collapse_setup", null],
 		[0.5, "collapse_damage", 0.8],
@@ -672,6 +684,173 @@ const SCENARIOS := {
 		[0.0, "fields_ghost", "fields_04_mill_ghost"],
 		[0.0, "quit", null],
 	],
+	"techs": [
+		[1.0, "tech_audit", null],
+		[0.0, "tab", null],
+		[0.5, "tech_setup", null],
+		[0.0, "tech_research", "Market"],
+		[0.0, "speed", 10.0],
+		[32.0, "speed", 1.0],
+		[0.5, "tech_report", "after the Market tech"],
+		[0.0, "tech_shot", ["techs_01_market", "Market"]],
+		[0.0, "tech_age", 4],
+		[0.0, "tech_research", "military"],
+		[0.0, "speed", 10.0],
+		[42.0, "speed", 1.0],
+		[0.5, "tech_report", "after the military upgrade"],
+		[0.0, "tech_shot", ["techs_02_military", "military"]],
+		[0.0, "tech_civ", null],
+		[0.0, "speed", 10.0],
+		[60.0, "speed", 1.0],
+		[0.5, "tech_civ_report", null],
+		[0.0, "tech_shot", ["techs_03_town_center", "TownCenter"]],
+		[0.0, "quit", null],
+	],
+	"ai_techs": [
+		[0.5, "ai_report", "start"],
+		[0.0, "speed", 8.0],
+		[180.0, "ai_report", "3 min"],
+		[180.0, "ai_report", "6 min"],
+		[180.0, "ai_report", "9 min"],
+		[180.0, "ai_report", "12 min"],
+		[0.0, "ai_tech_report", null],
+		[0.0, "speed", 1.0],
+		[0.0, "enemy_town_shot", "ai_techs_01_town"],
+		[0.0, "quit", null],
+	],
+	"harvest": [
+		[1.0, "tab", null],
+		[0.5, "harvest_setup", null],
+		[0.0, "speed", 10.0],
+		[40.0, "speed", 1.0],
+		[0.0, "harvest_report", null],
+		[0.0, "harvest_shot", "harvest_01_animals"],
+		[0.0, "quit", null],
+	],
+	"tc_shot": [
+		[1.0, "tab", null],
+		[0.2, "tc_shot_setup", null],
+		[0.0, "tc_shot_wait", "tc_shot_01_tower"],
+		[0.6, "shot", "tc_shot_02_console"],
+		[0.0, "quit", null],
+	],
+	"shipments": [
+		[1.0, "tab", null],
+		[0.3, "ship_report", "start"],
+		[0.0, "ship_bounty", null],
+		[0.0, "ship_xp", 400.0],
+		[0.3, "ship_report", "after XP"],
+		[0.0, "ship_menu", "ship_01_menu"],
+		[0.0, "ship_send", "first"],
+		[0.5, "ship_report", "sent"],
+		[0.0, "select_town_center", null],
+		[0.6, "shot", "ship_02_town_center"],
+		[0.0, "speed", 10.0],
+		[42.0, "speed", 1.0],
+		[0.5, "ship_report", "arrived"],
+		[0.0, "ship_wagon", null],
+		[0.0, "speed", 10.0],
+		[42.0, "speed", 1.0],
+		[0.5, "ship_wagon_build", null],
+		[0.0, "speed", 10.0],
+		[100.0, "speed", 1.0],
+		[0.5, "ship_report", "wagon"],
+		[0.0, "quit", null],
+	],
+	"frontier": [
+		[1.5, "tab", null],
+		[0.5, "frontier_report", null],
+		[0.0, "traveler_probe", null],
+		[0.0, "frontier_route_shot", "frontier_01_route"],
+		[0.0, "frontier_treasure_shot", "frontier_02_treasure"],
+		[0.0, "frontier_village_shot", "frontier_03_village"],
+		[0.0, "frontier_collect", null],
+		[1.5, "frontier_collected", null],
+		[0.0, "frontier_post", "route"],
+		[0.0, "speed", 10.0],
+		[40.0, "speed", 1.0],
+		[0.3, "frontier_post_report", "after 40 s"],
+		[0.0, "frontier_upgrade", 1],
+		[0.0, "speed", 10.0],
+		[70.0, "speed", 1.0],
+		[0.5, "frontier_post_report", "stagecoach"],
+		[0.0, "frontier_route_shot", "frontier_04_stagecoach"],
+		[0.0, "frontier_upgrade", 2],
+		[0.0, "speed", 10.0],
+		[70.0, "speed", 1.0],
+		[0.5, "frontier_post_report", "train"],
+		[0.0, "frontier_route_shot", "frontier_05_train"],
+		[0.0, "frontier_post", "native"],
+		[1.0, "frontier_native_report", null],
+		[0.0, "quit", null],
+	],
+	"trainline": [
+		[1.5, "tab", null],
+		[0.0, "train_setup", null],
+		[0.5, "train_report", "start"],
+		[0.0, "train_shot", ["train_01_engine", "engine"]],
+		[0.0, "train_shot", ["train_02_side", "side"]],
+		[0.0, "train_shot", ["train_03_curve", "curve"]],
+		[0.0, "train_shot", ["train_04_overview", "overview"]],
+		[0.0, "speed", 10.0],
+		[6.0, "speed", 1.0],
+		[0.3, "train_report", "later"],
+		[0.0, "train_shot", ["train_05_later", "engine"]],
+		[0.0, "train_shot", ["train_06_rear", "rear"]],
+		[0.0, "train_shot", ["train_07_bogie", "bogie"]],
+		[0.0, "train_shot", ["train_08_coal", "coal"]],
+		[0.0, "quit", null],
+	],
+	"coachline": [
+		[1.5, "tab", null],
+		[0.0, "train_setup", 1],
+		[0.5, "train_report", "coach"],
+		[0.0, "coach_probe", null],
+		[0.0, "train_shot", ["coach_01", "engine"]],
+		[0.0, "train_shot", ["coach_02", "side"]],
+		[0.0, "quit", null],
+	],
+	"wagons": [
+		[1.0, "wagon_row", ["CoveredWagon", "FortWagon", "OutpostWagon", "FactoryWagon", "WarWagon", "SettlerWagon", "Falconet"]],
+		[2.0, "camera_shot", ["wagons_01_side", Vector3(-14, 5, -12), Vector3(0, 1, -22), 60.0]],
+		[0.0, "camera_shot", ["wagons_02_front", Vector3(0, 5, -8), Vector3(0, 1, -22), 60.0]],
+		[0.0, "camera_shot", ["wagons_03_left", Vector3(-17, 2.5, -19), Vector3(-15, 1, -22), 55.0]],
+		[0.0, "camera_shot", ["wagons_04_right", Vector3(13, 2.5, -18.5), Vector3(15, 1, -22), 55.0]],
+		[0.0, "camera_shot", ["wagons_05_through_fort", Vector3(-19.5, 0.7, -20.5), Vector3(-12, 0.8, -22.5), 45.0]],
+		[0.0, "camera_shot", ["wagons_06_through_covered", Vector3(-25.5, 0.7, -20.5), Vector3(-18, 0.8, -22.5), 45.0]],
+		[0.0, "camera_shot", ["wagons_07_through_falconet", Vector3(10.5, 0.7, -20.0), Vector3(18, 0.6, -22.0), 45.0]],
+		[0.0, "quit", null],
+	],
+	"building_ages": [
+		[1.0, "age_buildings", null],
+		[2.0, "age_buildings_report", "discovery"],
+		[0.0, "age_buildings_shot", "ages_1_discovery"],
+		[0.0, "tech_age", 1],
+		[1.0, "age_buildings_report", "colonial"],
+		[0.0, "age_buildings_shot", "ages_2_colonial"],
+		[0.0, "tech_age", 2],
+		[1.0, "age_buildings_report", "fortress"],
+		[0.0, "tech_age", 3],
+		[1.0, "age_buildings_report", "industrial"],
+		[0.0, "age_buildings_shot", "ages_3_industrial"],
+		[0.0, "quit", null],
+	],
+	"cavalry": [
+		[1.0, "cavalry_row", null],
+		[2.5, "cavalry_report", "idle"],
+		[0.0, "rider_probe", ["Cuirassier", "Hussar", "OutlawRider"]],
+		[0.0, "camera_shot", ["cavalry_01_front", Vector3(0, 7, -6), Vector3(0, 1.5, -28), 65.0]],
+		[0.0, "camera_shot", ["cavalry_02_close", Vector3(-9, 3.2, -15), Vector3(-6, 2.0, -22), 55.0]],
+		[0.0, "camera_shot", ["cavalry_03_close", Vector3(9, 3.2, -15), Vector3(6, 2.0, -22), 55.0]],
+		[0.0, "cavalry_move", 40.0],
+		[1.6, "cavalry_report", "moving"],
+		[0.0, "camera_shot", ["cavalry_04_moving", Vector3(-30, 6, -40), Vector3(0, 1.5, -40), 60.0]],
+		[0.0, "cavalry_voices", null],
+		[0.0, "duel", ["Hussar", 3, "Musketeer", 3]],
+		[2.5, "camera_shot", ["cavalry_05_melee", Vector3(30, 5, -4), Vector3(28, 1.5, -14), 55.0]],
+		[2.0, "duel_report", null],
+		[0.0, "quit", null],
+	],
 	"gather_ui": [
 		[1.0, "tab", null],
 		[0.5, "gather_ui_setup", null],
@@ -702,7 +881,7 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy", "music_watch"]:
+	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -841,6 +1020,183 @@ func _run() -> void:
 					unit.set_controller(ai)
 					ai.command(Command.hold(Vector3(0, 0, 1)))
 				print("AUTOTEST units lined up: %s" % ", ".join(names))
+			"age_buildings":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var names: Array[String] = ["TownCenter"]
+				for entry: Dictionary in Economy.civ_entry(me).get("buildings", []):
+					var name := str(entry.get("name", ""))
+					if name == "" or names.has(name) or AssetCache.unit(name).is_empty() or name == "Dock" or name.begins_with("Wall"):
+						continue
+					var techs := {}
+					for variant: Dictionary in AssetCache.unit(name).get("body", []):
+						techs[str(variant.get("when", {}).get("Tech", "none"))] = true
+					if techs.size() > 1:
+						names.append(name)
+				_age_buildings.clear()
+				_age_center = _dry_grid_center(names.size())
+				var rows := ceili(float(names.size()) / AGE_GRID_COLUMNS)
+				var half_width := (AGE_GRID_COLUMNS * 0.5 + 0.5) * AGE_GRID_STEP
+				var cleared := 0
+				for group: String in ["resources", "props"]:
+					for node in get_tree().get_nodes_in_group(group):
+						var spot := (node as Node3D).global_position if node is Node3D else Vector3.INF
+						if absf(spot.x - _age_center.x) < half_width and spot.z < _age_center.z + AGE_GRID_STEP * 2.5 and spot.z > _age_center.z - (rows + 0.5) * AGE_GRID_STEP:
+							node.queue_free()
+							cleared += 1
+				print("AUTOTEST age buildings: grid at %s, %d trees and props cleared" % [str(_age_center), cleared])
+				for index in names.size():
+					var at := _age_center + Vector3((index % AGE_GRID_COLUMNS - (AGE_GRID_COLUMNS - 1) * 0.5) * AGE_GRID_STEP, 0.0, -float(index / AGE_GRID_COLUMNS) * AGE_GRID_STEP)
+					var building: Building = main.place_building(names[index], at, me, true, PI)
+					if building:
+						_age_buildings.append(building)
+				print("AUTOTEST age buildings for %s: %s" % [Techs.civ_of(me), ", ".join(names)])
+			"age_buildings_report":
+				var lines: Array[String] = []
+				for building: Building in _age_buildings:
+					if is_instance_valid(building):
+						lines.append("%s=%s" % [building.unit_name, building.visual.model_file.get_file().get_basename()])
+				print("AUTOTEST age buildings %s (%s, tech %s): %s" % [step[2], Techs.civ_of(GameConfig.LOCAL_PLAYER),
+					Techs.visual_tech(GameConfig.LOCAL_PLAYER, "TownCenter"), ", ".join(lines)])
+			"age_buildings_shot":
+				var rows := ceili(float(_age_buildings.size()) / AGE_GRID_COLUMNS)
+				var middle := _age_center - Vector3(0.0, 0.0, (rows - 1) * AGE_GRID_STEP * 0.5)
+				middle.y = WorldMap.height(middle.x, middle.z)
+				var label := "%s_%s" % [step[2], Techs.civ_of(GameConfig.LOCAL_PLAYER)]
+				await _camera_shot(label, middle + Vector3(0.0, rows * AGE_GRID_STEP * 0.55 + 12.0, rows * AGE_GRID_STEP * 0.5 + 26.0), middle, 60.0)
+				if not _age_buildings.is_empty():
+					var town: Building = _age_buildings[0]
+					await _camera_shot(label + "_tc", town.global_position + Vector3(9.0, 9.0, 16.0), town.global_position + Vector3.UP * 3.0, 55.0)
+			"cavalry_row":
+				var names: Array[String] = []
+				for unit_name: String in AssetCache.manifest.get("units", {}):
+					var types: Variant = AssetCache.unit(unit_name).get("proto", {}).get("unittype", [])
+					var list: Array = types if types is Array else [types]
+					if (list.has("AbstractCavalry") or list.has("AbstractHeavyCavalry") or list.has("AbstractLightCavalry")) and unit_name != "WarWagon":
+						names.append(unit_name)
+				names.sort()
+				_cavalry.clear()
+				var per_row := 13
+				for index in names.size():
+					var at := Vector3((index % per_row - (per_row - 1) * 0.5) * 4.0, 0, -22.0 - float(index / per_row) * 7.0)
+					var table: Dictionary = AssetCache.unit(names[index]).get("sounds", {}).get("Select", {})
+					var civ := "british"
+					for candidate: String in ["british", "french", "spanish", "dutch", "portuguese", "germans", "russians", "ottomans"]:
+						if table.has(candidate):
+							civ = candidate
+							break
+					var unit: Unit = main.spawn(names[index], at, {"Civ": civ}, GameConfig.LOCAL_PLAYER)
+					if unit:
+						unit.rotation.y = 0.0
+						var ai := AIController.new()
+						unit.set_controller(ai)
+						ai.command(Command.hold(Vector3(0, 0, 1)))
+						_cavalry.append(unit)
+				print("AUTOTEST cavalry lined up %d: %s" % [_cavalry.size(), ", ".join(names)])
+			"cavalry_report":
+				var standing: Array[String] = []
+				for unit: Unit in _cavalry:
+					if not is_instance_valid(unit):
+						continue
+					var riders: Array = unit.visual._synced
+					var head := -1.0
+					for entry: Dictionary in riders:
+						var rider_skeleton: Skeleton3D = entry["skeleton"]
+						var bone := UnitVisual.find_bone(rider_skeleton, "Bip01 Head")
+						if bone >= 0:
+							head = (rider_skeleton.global_transform * rider_skeleton.get_bone_global_pose(bone)).origin.y - unit.global_position.y
+					var shown := unit.visual.visible_attachments().map(func(key: String) -> String: return key.get_slice("|", 0))
+					if head > 3.1:
+						standing.append(unit.unit_name)
+					print("AUTOTEST cavalry %s %s: riders %d, rider head %.2f m, loco %s, attachments %s" % [step[2], unit.unit_name, riders.size(), head,
+						unit.visual.loco_state(), str(shown)])
+				print("AUTOTEST cavalry %s: riders standing (head above 3.1 m): %s" % [step[2], str(standing)])
+			"rider_probe":
+				for unit: Unit in _cavalry:
+					if not is_instance_valid(unit) or not (step[2] as Array).has(unit.unit_name):
+						continue
+					var v := unit.visual
+					var rider: Skeleton3D = v._synced[0]["skeleton"] if not v._synced.is_empty() else null
+					var rider_path := String(v.model.get_path_to(rider)) if rider else ""
+					var lines: Array[String] = []
+					for anim_key: String in v._library.get_animation_list():
+						var animation := v._library.get_animation(anim_key)
+						var on_rider := 0
+						for track in animation.get_track_count():
+							if String(animation.track_get_path(track)).begins_with(rider_path):
+								on_rider += 1
+						lines.append("%s %d/%d" % [anim_key, on_rider, animation.get_track_count()])
+					var root := UnitVisual.find_bone(rider, "Bip01 Root") if rider else -1
+					if rider:
+						for clip_path: String in ["anims/animation_library/cavalry/sword_idle_a.gltf", "anims/animation_library/cavalry/sword_gallop.gltf"]:
+							var source := AssetCache.animation(clip_path)
+							var roots: Array[String] = []
+							for track in source.get_track_count():
+								var text := String(source.track_get_path(track))
+								if text.contains("Root") or text.contains("Pelvis") or not text.contains(":"):
+									roots.append("%s(%d)" % [text, source.track_get_type(track)])
+							print("AUTOTEST clip tracks %s: %d tracks, root-ish %s" % [clip_path.get_file(), source.get_track_count(), str(roots.slice(0, 8))])
+						var idle := v._library.get_animation("idle")
+						var found: Array[String] = []
+						for track in idle.get_track_count():
+							var path := String(idle.track_get_path(track))
+							if path.ends_with(":Bip01 Root") or path.ends_with(":Bip01 R Thigh"):
+								found.append("%s type %d keys %d first %s" % [path.get_slice(":", 1), idle.track_get_type(track), idle.track_get_key_count(track), str(idle.track_get_key_value(track, 0))])
+						var thigh := UnitVisual.find_bone(rider, "Bip01 R Thigh")
+						print("AUTOTEST rider idle tracks %s: %s; thigh pose %s rest %s; tree anim %s blend %s" % [unit.unit_name, str(found),
+							str(rider.get_bone_pose_rotation(thigh)), str(rider.get_bone_rest(thigh).basis.get_rotation_quaternion()),
+							str(v.tree.get("parameters/loco/blend_position")), str(v._loco_state)])
+					print("AUTOTEST rider probe %s: rider path %s, root pose %s rest %s, tree active %s, aim %.2f, life %s, anims %s" % [unit.unit_name, rider_path,
+						str(rider.get_bone_pose_position(root).snapped(Vector3.ONE * 0.01)) if root >= 0 else "-", str(rider.get_bone_rest(root).origin.snapped(Vector3.ONE * 0.01)) if root >= 0 else "-",
+						v.tree.active if v.tree else false, v.aim_amount(), v._life, ", ".join(lines.slice(0, 14))])
+			"cavalry_move":
+				for unit: Unit in _cavalry:
+					if is_instance_valid(unit):
+						var ai := unit.controller as AIController
+						if ai:
+							ai.command(Command.move_to(unit.global_position + Vector3(0, 0, -float(step[2])), true))
+			"cavalry_voices":
+				var silent: Array[String] = []
+				for unit: Unit in _cavalry:
+					if not is_instance_valid(unit):
+						continue
+					var sets: Array[String] = []
+					for kind: String in ["Select", "Acknowledge", "Attack", "Grunt", "Death"]:
+						var set_name := unit.visual.sounds.set_for(kind)
+						var files: Array = AssetCache.soundset(set_name).get("files", [])
+						var stream := AssetCache.sound(str(files[0].get("path", ""))) if not files.is_empty() else null
+						if stream == null:
+							silent.append("%s %s (%s)" % [unit.unit_name, kind, set_name])
+						sets.append("%s=%s" % [kind, set_name])
+					print("AUTOTEST cavalry voices %s (%s): %s" % [unit.unit_name, unit.visual.sounds.civ, ", ".join(sets)])
+				var hoof := _cavalry[0].visual.sounds._step_set("Horse") if not _cavalry.is_empty() else ""
+				var foot := _cavalry[0].visual.sounds._step_set("") if not _cavalry.is_empty() else ""
+				print("AUTOTEST cavalry voices missing: %s; hoof step set %s (files %d), foot step set %s" % [str(silent), hoof,
+					(AssetCache.soundset(hoof).get("files", []) as Array).size(), foot])
+			"wagon_row":
+				var placed: Array[String] = []
+				var names: Array = step[2]
+				for index in names.size():
+					var name := str(names[index])
+					if AssetCache.unit(name).is_empty():
+						continue
+					var at := Vector3((index - (names.size() - 1) * 0.5) * 6.0, 0, -22)
+					var unit: Unit = main.spawn(name, at, {"Civ": "german" if name == "WarWagon" else "british"}, GameConfig.LOCAL_PLAYER)
+					unit.rotation.y = 0.0
+					placed.append(name)
+				print("AUTOTEST wagons lined up: %s" % ", ".join(placed))
+			"material_probe":
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit == null or not (step[2] as Array).has(unit.unit_name):
+						continue
+					for mesh: MeshInstance3D in unit.find_children("*", "MeshInstance3D", true, false):
+						for surface in mesh.mesh.get_surface_count():
+							var base := mesh.mesh.surface_get_material(surface)
+							var override := mesh.get_surface_override_material(surface)
+							var extras: Variant = base.get_meta("extras", {}) if base else {}
+							print("AUTOTEST material %s %s/%d: material %s, override %s, extras %s" % [unit.unit_name, mesh.name, surface,
+								base.resource_name if base else "none", (override as ShaderMaterial).shader.resource_path if override is ShaderMaterial else str(override),
+								str(extras)])
 			"duel":
 				_duel_hits.clear()
 				for index in int(step[2][1]):
@@ -1627,9 +1983,661 @@ func _run() -> void:
 				_tc_ui_report(step[2])
 			"measure":
 				await _measure(step[2])
+			"ai_tech_report":
+				var bot: EnemyAI = main.enemy_ai
+				var researched: Array = Techs.active_list(bot.player).filter(func(name: String) -> bool: return not Techs.entry(name).get("flags", []).has("Shadow") and Techs.entry(name).get("cost", {}).size() > 0)
+				print("AUTOTEST ai techs %s: researched %s" % [Techs.civ_of(bot.player), ", ".join(researched)])
+				print("AUTOTEST ai techs: research decisions %s" % ", ".join(bot.log_lines.filter(func(line: String) -> bool: return line.begins_with("research"))))
+			"tc_shot_setup":
+				var tc: Building = main.town_center
+				var toward := Vector3(1, 0, 0.4).normalized()
+				var spot: Vector3 = tc.global_position + toward * (tc.radius + 8.0)
+				var enemy: Unit = main.spawn("Musketeer", spot, {}, GameConfig.ENEMY_PLAYER)
+				enemy.aggressive = false
+				enemy.max_hp = 100000.0
+				enemy.hp = 100000.0
+				_tc_enemy = enemy
+				print("AUTOTEST tc shot: TC at %s height %.1f, launch point toward the enemy %s" % [str(tc.global_position.snapped(Vector3.ONE * 0.1)), tc.height, str(tc.launch_point(enemy.chest_position()).snapped(Vector3.ONE * 0.1))])
+			"tc_shot_wait":
+				var tc: Building = main.town_center
+				var waited := 0.0
+				while tc._fire_cooldown <= 0.0 and waited < 10.0:
+					await get_tree().physics_frame
+					waited += get_physics_process_delta_time()
+				var launch := tc.launch_point(_tc_enemy.chest_position())
+				print("AUTOTEST tc shot: fired after %.2f s from %s (%.1f m above the ground)" % [waited, str(launch.snapped(Vector3.ONE * 0.1)), launch.y - tc.global_position.y])
+				var toward := (_tc_enemy.chest_position() - launch)
+				toward.y = 0.0
+				toward = toward.normalized()
+				print("AUTOTEST tc shot: musketshot set present %s" % AoeParticles.has_set(UnitVisual.MUSKET_SET))
+				await get_tree().create_timer(0.08).timeout
+				await _camera_shot(step[2], launch + toward * 7.0 + toward.cross(Vector3.UP) * 2.5 + Vector3(0, 0.8, 0), launch, 50.0)
+				await get_tree().create_timer(0.5).timeout
+				await _camera_shot(step[2] + "_later", launch + toward * 7.0 + toward.cross(Vector3.UP) * 2.5 + Vector3(0, 0.8, 0), launch, 50.0)
+			"ship_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var transit := HomeCity.in_transit(me)
+				var finished_centers := get_tree().get_nodes_in_group("buildings").filter(func(node: Node) -> bool: return node is Building and (node as Building).player == me and (node as Building).unit_name == "TownCenter" and (node as Building).is_complete()).size()
+				print("AUTOTEST ship %s: xp %.0f / %.0f, ready %d, total %.0f, sent %s, transit %s, settlers %d, wagons %d, town centers %d (%d finished)" % [step[2], HomeCity.xp(me), HomeCity.next_cost(me),
+					HomeCity.ready_count(me), HomeCity.total_xp(me), str(HomeCity.state(me).get("sent", [])), str(transit.get("card", "-")),
+					Economy.count_of(me, Economy.villager_for(me)), Economy.count_of(me, "CoveredWagon"), Economy.count_of(me, "TownCenter"), finished_centers])
+			"ship_bounty":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var before := HomeCity.total_xp(me)
+				var foe: Unit = main.spawn("Musketeer", main.hero.global_position + Vector3(4, 0, 0), {}, GameConfig.ENEMY_PLAYER)
+				foe.take_damage(10000.0, "Ranged", main.hero)
+				var after_kill := HomeCity.total_xp(me)
+				var manor: Building = main.place_building(Economy.house_for(me), main.town_center.global_position + Vector3(-14, 0, 12), me, false, 0.0)
+				if manor:
+					manor.add_build(manor.build_points + 1.0)
+				print("AUTOTEST ship bounty: kill +%.0f XP (Musketeer bounty %s), house built +%.0f XP (build bounty %s)" % [after_kill - before,
+					str(Techs.proto(GameConfig.ENEMY_PLAYER, "Musketeer").get("bounty")), HomeCity.total_xp(me) - after_kill,
+					str(Techs.proto(me, Economy.house_for(me)).get("buildbounty"))])
+			"ship_xp":
+				HomeCity.add_xp(GameConfig.LOCAL_PLAYER, float(step[2]))
+			"ship_menu":
+				main.hud.toggle_shipment_menu()
+				await get_tree().create_timer(0.4).timeout
+				await _shot(step[2])
+				main.hud.toggle_shipment_menu()
+			"ship_send":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var card := HomeCity.best_card(me)
+				print("AUTOTEST ship send %s (%s): '%s'; deck %s" % [card, HomeCity.card_text(card), HomeCity.send(me, card), str(HomeCity.deck(me))])
+			"ship_wagon":
+				var me: int = GameConfig.LOCAL_PLAYER
+				HomeCity.add_xp(me, 2000.0)
+				var deck: Array = HomeCity.state(me)["deck"]
+				if not deck.has("HCShipCoveredWagons"):
+					deck.append("HCShipCoveredWagons")
+				Economy.ages[me] = 2
+				Economy.age_reached.emit(me, 2)
+				print("AUTOTEST ship wagon card: '%s'" % HomeCity.send(me, "HCShipCoveredWagons"))
+			"ship_wagon_build":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var wagon: Unit = null
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.is_wagon():
+						wagon = unit
+				if wagon == null:
+					print("AUTOTEST ship wagon: no wagon arrived")
+				else:
+					var random := RandomNumberGenerator.new()
+					random.seed = 4
+					var spot: Variant = Placement.find_spot(main, "TownCenter", main.town_center.global_position, 0.0, me, 40.0, 90.0, random)
+					main.rts.select([wagon])
+					main.session.placer.begin("TownCenter", wagon)
+					main.session.placer.update(spot, 0.0)
+					var reason: String = main.session.placer.reason
+					var free_cost: Dictionary = main.session.placer.cost()
+					var placed: Building = main.session.placer.confirm([wagon])
+					print("AUTOTEST ship wagon builds %s: wagon can build %s, placed %s ('%s'), placer cost %s, limit '%s', wood %d" % [str(spot), str(wagon.special_buildings()),
+						placed != null, reason, str(free_cost), Economy.limit_problem(me, "TownCenter"), Economy.amount(me, "Wood")])
+			"frontier_report":
+				var routes: TradeRoutes = main.trade_routes
+				var kinds := {}
+				for socket: Dictionary in routes.sockets:
+					kinds[socket["proto"]] = int(kinds.get(socket["proto"], 0)) + 1
+				print("AUTOTEST frontier %s: map types %s, %d trade routes (%s), sockets %s" % [MatchSetup.map_id, str(WorldMap.data.map_types), routes.routes.size(),
+					", ".join(routes.routes.map(func(route: Dictionary) -> String: return "%s %.0f m, %d travelers" % [routes.route_type(route), route["length"], (route["travelers"] as Array).size()])),
+					str(kinds)])
+				var lines: Array[String] = []
+				for treasure: Dictionary in main.treasures.treasures:
+					lines.append("%s (%s %s %d, %d guards)" % [treasure["nugget"]["name"], treasure["nugget"]["type"], treasure["nugget"].get("resource", ""),
+						int(treasure["nugget"].get("amount", 0)), (treasure["guards"] as Array).size()])
+				print("AUTOTEST frontier treasures %d: %s" % [lines.size(), "; ".join(lines.slice(0, 12))])
+				print("AUTOTEST frontier TradingPost buildable: %s; explorer builds %s" % [Economy.buildings_for(GameConfig.LOCAL_PLAYER).has("TradingPost"), str(main.hero.special_buildings())])
+				var saloon_units := Economy.trainable_for(GameConfig.LOCAL_PLAYER).filter(func(name: String) -> bool: return name.begins_with("Saloon") or name.begins_with("Merc"))
+				print("AUTOTEST frontier Saloon can train: %s; map mercs %s" % [str(saloon_units), str(WorldMap.data.mercs)])
+			"traveler_probe":
+				var route: Dictionary = main.trade_routes.routes[0]
+				var holder: Node3D = route["travelers"][0]
+				for mesh: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+					var box := mesh.global_transform * mesh.get_aabb()
+					print("AUTOTEST traveler %s mesh %s skin %s aabb size %s at %s, skeleton %s" % [holder.name, mesh.name, mesh.skin != null, str(box.size.snapped(Vector3.ONE * 0.1)),
+						str(box.position.snapped(Vector3.ONE * 0.1)), str(mesh.skeleton)])
+				var skeletons := holder.find_children("*", "Skeleton3D", true, false)
+				if not skeletons.is_empty():
+					var skeleton := skeletons[0] as Skeleton3D
+					var far: Array[String] = []
+					for bone in skeleton.get_bone_count():
+						var pose := skeleton.get_bone_global_pose(bone)
+						if pose.origin.length() > 6.0:
+							far.append("%s %s rest %s parent %s" % [skeleton.get_bone_name(bone), str(pose.origin.snapped(Vector3.ONE * 0.1)),
+								str(skeleton.get_bone_global_rest(bone).origin.snapped(Vector3.ONE * 0.1)), skeleton.get_bone_name(skeleton.get_bone_parent(bone))])
+					print("AUTOTEST traveler bones %d, far bones: %s" % [skeleton.get_bone_count(), ", ".join(far.slice(0, 10))])
+			"frontier_route_shot":
+				var routes: TradeRoutes = main.trade_routes
+				if not routes.routes.is_empty():
+					var route: Dictionary = routes.routes[0]
+					var travelers: Array = route["travelers"]
+					var target: Vector3 = (travelers[0] as Node3D).global_position if not travelers.is_empty() else routes.point_at(route, float(route["length"]) * 0.5)
+					await _camera_shot(step[2], target + Vector3(-10, 9, 11), target, 55.0)
+			"train_setup":
+				var routes: TradeRoutes = main.trade_routes
+				for index in routes.routes.size():
+					routes._set_level(index, 2 if step[2] == null else int(step[2]))
+					var route: Dictionary = routes.routes[index]
+					route["s"] = float(route["length"]) * 0.5 + float(route["train_length"]) * 0.5
+					route["dir"] = 1.0
+				print("AUTOTEST train setup: %d routes, kinds %s" % [routes.routes.size(), str(routes.routes.map(func(route: Dictionary) -> String: return routes.route_type(route)))])
+			"train_report":
+				var routes: TradeRoutes = main.trade_routes
+				for route: Dictionary in routes.routes:
+					var track: MeshInstance3D = route["track"]
+					var track_vertices := 0
+					if track and track.mesh:
+						track_vertices = (track.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+					print("AUTOTEST train %s: %s length %.0f m, train %.1f m, rail top %.2f, track vertices %d, s %.1f dir %+d" % [step[2], routes.route_type(route), route["length"],
+						route["train_length"], route["rail_top"], track_vertices, route["s"], int(route["dir"])])
+					var previous: Node3D = null
+					for node: Node3D in route["travelers"]:
+						var projected := routes._project(route, node.global_position)
+						var along := projected.x
+						var path_point := routes.point_at(route, along)
+						var gap := node.global_position.distance_to(previous.global_position) if previous else 0.0
+						print("AUTOTEST train car %s: offset %.1f, visible %s, along %.1f, off path %.2f m, above path %.2f m, floor %.2f, gap %.2f m, pitch %.1f" % [node.name,
+							float(node.get_meta("offset", 0.0)), node.visible, along, projected.y, node.global_position.y - path_point.y, float(node.get_meta("floor", 0.0)), gap,
+							rad_to_deg(node.global_basis.get_euler().x)])
+						previous = node
+			"coach_probe":
+				var routes: TradeRoutes = main.trade_routes
+				for route: Dictionary in routes.routes:
+					for node: Node3D in route["travelers"]:
+						var box := TradeRoutes.bounds(node.get_child(0) as Node3D, node)
+						print("AUTOTEST coach %s: holder %s, mesh box %s size %s" % [node.name, str(node.global_position.snapped(Vector3.ONE * 0.1)),
+							str(box.get_center().snapped(Vector3.ONE * 0.1)), str(box.size.snapped(Vector3.ONE * 0.1))])
+						for skeleton: Skeleton3D in node.find_children("*", "Skeleton3D", true, false):
+							var lines: Array[String] = []
+							for bone in mini(skeleton.get_bone_count(), 40):
+								var pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+								lines.append("%s %s (rest %s)" % [skeleton.get_bone_name(bone), str((pose.origin - node.global_position).snapped(Vector3.ONE * 0.1)),
+									str(skeleton.get_bone_global_rest(bone).origin.snapped(Vector3.ONE * 0.1))])
+							print("AUTOTEST coach bones: %s" % "; ".join(lines))
+						for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+							print("AUTOTEST coach mesh %s: surfaces %d, triangles %d" % [mesh.name, mesh.mesh.get_surface_count(),
+								(mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3])
+			"train_shot":
+				var routes: TradeRoutes = main.trade_routes
+				var route: Dictionary = routes.routes[0]
+				var travelers: Array = route["travelers"]
+				var engine: Node3D = travelers[0]
+				var forward := -engine.global_basis.z
+				var side := forward.cross(Vector3.UP).normalized()
+				match str(step[2][1]):
+					"engine":
+						var target := engine.global_position + Vector3.UP * 1.5
+						await _camera_shot(step[2][0], target + side * 8.0 + forward * 6.0 + Vector3.UP * 3.0, target, 55.0)
+					"side":
+						var middle: Node3D = travelers[travelers.size() / 2]
+						await _camera_shot(step[2][0], middle.global_position + side * 30.0 + Vector3.UP * 12.0, middle.global_position, 55.0)
+					"rear":
+						var last: Node3D = travelers[travelers.size() - 1]
+						var target := last.global_position + Vector3.UP * 1.0
+						await _camera_shot(step[2][0], target - side * 7.0 - forward * 7.0 + Vector3.UP * 3.5, target, 55.0)
+					"bogie":
+						var last: Node3D = travelers[travelers.size() - 1]
+						var low := last.global_position + Vector3.UP * 0.6
+						await _camera_shot(step[2][0], low + side * 4.0 - forward * 1.5, low, 50.0)
+					"coal":
+						var coal: Node3D = travelers[1]
+						var low := coal.global_position + Vector3.UP * 0.7
+						await _camera_shot(step[2][0], low + side * 3.0 + forward * 0.5, low, 50.0)
+					"curve":
+						var best_along := float(route["length"]) * 0.5
+						var best_turn := 0.0
+						var along := 12.0
+						while along < float(route["length"]) - 12.0:
+							var a := routes.point_at(route, along - 10.0)
+							var b := routes.point_at(route, along)
+							var c := routes.point_at(route, along + 10.0)
+							var turn := absf(Vector2(b.x - a.x, b.z - a.z).angle_to(Vector2(c.x - b.x, c.z - b.z)))
+							if turn > best_turn:
+								best_turn = turn
+								best_along = along
+							along += 2.0
+						var at := routes.point_at(route, best_along)
+						print("AUTOTEST train sharpest curve %.0f deg over 20 m at %.0f m" % [rad_to_deg(best_turn), best_along])
+						await _camera_shot(step[2][0], at + Vector3(-9, 11, 9), at, 55.0)
+					"overview":
+						var at := routes.point_at(route, float(route["length"]) * 0.5)
+						await _top_shot_at(step[2][0], at, 90.0)
+			"frontier_treasure_shot":
+				for treasure: Dictionary in main.treasures.treasures:
+					if not (treasure["guards"] as Array).is_empty():
+						var at: Vector3 = treasure["at"]
+						await _camera_shot(step[2], at + Vector3(-6, 5, 7), at, 55.0)
+						break
+			"frontier_village_shot":
+				for socket: Dictionary in main.trade_routes.sockets:
+					if str(socket["subciv"]) != "":
+						var at: Vector3 = socket["at"]
+						await _camera_shot(step[2], at + Vector3(-16, 14, 18), at, 55.0)
+						break
+			"frontier_collect":
+				var me: int = GameConfig.LOCAL_PLAYER
+				_frontier_before = {"Food": Economy.amount(me, "Food"), "Wood": Economy.amount(me, "Wood"), "Gold": Economy.amount(me, "Gold"), "XP": HomeCity.total_xp(me),
+					"units": get_tree().get_nodes_in_group("units").size()}
+				for index in main.treasures.treasures.size():
+					var treasure: Dictionary = main.treasures.treasures[index]
+					if treasure["done"]:
+						continue
+					for guard: Unit in treasure["guards"]:
+						if is_instance_valid(guard):
+							guard.take_damage(100000.0, "Ranged", main.hero)
+					_frontier_index = index
+					main.hero.global_position = (treasure["at"] as Vector3) + Vector3(1.0, 0.2, 0.0)
+					print("AUTOTEST frontier collecting %s (%s)" % [treasure["nugget"]["name"], treasure["nugget"]["type"]])
+					break
+			"frontier_collected":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var treasure: Dictionary = main.treasures.treasures[_frontier_index] if _frontier_index >= 0 else {}
+				print("AUTOTEST frontier collected %s: food %+d wood %+d gold %+d XP %+d units %+d, explorer hp %d" % [treasure.get("done", false),
+					Economy.amount(me, "Food") - float(_frontier_before["Food"]), Economy.amount(me, "Wood") - float(_frontier_before["Wood"]),
+					Economy.amount(me, "Gold") - float(_frontier_before["Gold"]), HomeCity.total_xp(me) - float(_frontier_before["XP"]),
+					get_tree().get_nodes_in_group("units").size() - int(_frontier_before["units"]), main.hero.max_hp])
+			"frontier_post":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var wanted_native: bool = step[2] == "native"
+				var target: Dictionary = {}
+				for socket: Dictionary in main.trade_routes.sockets:
+					if (str(socket["subciv"]) != "") == wanted_native and not is_instance_valid(socket["post"]):
+						target = socket
+						break
+				if target.is_empty():
+					print("AUTOTEST frontier: no %s socket" % step[2])
+				else:
+					Economy.add(me, "Wood", 5000.0)
+					Economy.add(me, "Food", 5000.0)
+					Economy.add(me, "Gold", 5000.0)
+					var problem := Placement.problem(main, "TradingPost", target["at"], float(target["yaw"]), me)
+					var post: Building = main.place_building("TradingPost", target["at"], me, false, float(target["yaw"]))
+					post.add_build(post.build_points + 1.0)
+					_frontier_post = post
+					_frontier_xp = HomeCity.total_xp(me)
+					await get_tree().physics_frame
+					print("AUTOTEST frontier post on %s: placement '%s', complete %s, socket route %d, trains %s, techs %s" % [target["proto"], problem, post.is_complete(),
+						int(post.get_meta("socket_route", -1)), str(post.trains), str(post.techs_offered())])
+			"frontier_post_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var routes: TradeRoutes = main.trade_routes
+				print("AUTOTEST frontier %s: XP from the route %+d, route level %s, travelers %s" % [step[2], HomeCity.total_xp(me) - _frontier_xp, str(routes.levels()),
+					str(routes.routes.map(func(route: Dictionary) -> Array: return (route["travelers"] as Array).map(func(node: Node) -> String: return node.name)))])
+				_frontier_xp = HomeCity.total_xp(me)
+			"frontier_upgrade":
+				var me: int = GameConfig.LOCAL_PLAYER
+				Economy.ages[me] = 3
+				Economy.age_reached.emit(me, 3)
+				await get_tree().physics_frame
+				var tech := "TradeRouteUpgrade%d" % int(step[2])
+				print("AUTOTEST frontier research %s: '%s' (offered %s)" % [tech, _frontier_post.research(tech) if _frontier_post else "no post", str(_frontier_post.techs_offered() if _frontier_post else [])])
+			"frontier_native_report":
+				var me: int = GameConfig.LOCAL_PLAYER
+				var post: Building = _frontier_post
+				var natives := Techs.active_list(me).filter(func(name: String) -> bool: return name.begins_with("Native"))
+				print("AUTOTEST frontier native post: %s; active %s; trains %s; techs %s" % [post.get_meta("socket_subciv", "") if post else "-", str(natives),
+					str(post.trains if post else []), str(post.techs_offered() if post else [])])
+			"harvest_setup":
+				await _harvest_setup()
+			"harvest_report":
+				_harvest_report()
+			"harvest_shot":
+				var animal: ResourceSite = null
+				for entry: Dictionary in _harvest:
+					var candidate_ref: Variant = entry["site"]
+					var candidate: ResourceSite = candidate_ref if is_instance_valid(candidate_ref) else null
+					if candidate and candidate.huntable:
+						animal = candidate
+						break
+				if animal:
+					await _camera_shot(step[2], animal.global_position + Vector3(-6, 6, 7), animal.global_position, 55.0)
+			"tech_audit":
+				_tech_audit()
+			"tech_setup":
+				await _tech_setup()
+			"tech_research":
+				_tech_research(step[2])
+			"tech_report":
+				_tech_report(step[2])
+			"tech_age":
+				var player: int = GameConfig.LOCAL_PLAYER
+				Economy.ages[player] = int(step[2])
+				Economy.age_reached.emit(player, int(step[2]))
+				Economy.add(player, "Food", 20000.0)
+				Economy.add(player, "Wood", 20000.0)
+				Economy.add(player, "Gold", 20000.0)
+				await get_tree().create_timer(0.2).timeout
+				print("AUTOTEST techs age now %s, active age techs: %s" % [Economy.age_name(player), ", ".join(Techs.active_list(player).filter(func(name: String) -> bool: return name.ends_with("ize") or name.begins_with("Colonialize") or name.begins_with("Fortressize") or name.begins_with("Industrialize") or name.begins_with("Imperialize")))])
+			"tech_shot":
+				var target: Building = _tech_buildings.get(step[2][1])
+				if target:
+					main.rts.select_building(target)
+					main.rig.focus_on(target.global_position)
+					await get_tree().create_timer(0.6).timeout
+					await _shot(step[2][0])
+			"tech_civ":
+				await _tech_civ()
+			"tech_civ_report":
+				_tech_civ_report()
 			"quit":
 				print("AUTOTEST done")
 				get_tree().quit()
+
+
+var _harvest: Array[Dictionary] = []
+const AGE_GRID_CENTER := Vector3(0.0, 0.0, -45.0)
+const AGE_GRID_COLUMNS := 5
+const AGE_GRID_STEP := 17.0
+var _age_buildings: Array[Building] = []
+var _cavalry: Array[Unit] = []
+var _age_center := AGE_GRID_CENTER
+var _frontier_before: Dictionary = {}
+var _frontier_index := -1
+var _frontier_post: Building = null
+var _frontier_xp := 0.0
+var _tc_enemy: Unit = null
+
+
+func _harvest_setup() -> void:
+	var names: Array[String] = []
+	for name: String in AssetCache.manifest.get("units", {}):
+		var proto: Dictionary = AssetCache.unit(name).get("proto", {})
+		var types := Techs.types_of(name)
+		if proto.get("initialresource") == null or types.has("building") or types.has("abstractfish") or types.has("abstractwhale"):
+			continue
+		names.append(name)
+	names.sort()
+	var spots: Array[Vector3] = []
+	var extent := WorldMap.half_extents() - Vector2(12.0, 12.0)
+	var x := -extent.x
+	while spots.size() < names.size() and x < extent.x:
+		var z := -extent.y
+		while spots.size() < names.size() and z < extent.y:
+			var at := Vector3(x, 0.0, z)
+			var clear: bool = main.starts.values().all(func(start: Vector3) -> bool: return Vector2(start.x - at.x, start.z - at.z).length() > 30.0)
+			if clear and at.length() > 25.0 and not WorldMap.is_water(at.x, at.z) and not WorldMap.near_water(at.x, at.z, 1.5) and Placement.slope(at, 2.0) < 1.0:
+				spots.append(at)
+			z += 6.0
+		x += 6.0
+	for index in mini(names.size(), spots.size()):
+		var site: ResourceSite = main.place_resource(names[index], spots[index])
+		if site == null:
+			print("AUTOTEST harvest: %s could not be placed" % names[index])
+			continue
+		var settler: Unit = main.spawn_settler(spots[index] + Vector3(2.5, 0.0, 0.0))
+		_harvest.append({"name": names[index], "site": site, "settler": settler, "amount": site.amount, "family": site.family(), "anim": site.work_anim(),
+			"rate": settler.gather_rate_for(site)})
+	main.field.bake_now()
+	await get_tree().physics_frame
+	for entry: Dictionary in _harvest:
+		(entry["settler"] as Unit).controller.command(Command.gather(entry["site"]))
+	print("AUTOTEST harvest: %d resource types placed (%d spots), food %d wood %d gold %d" % [_harvest.size(), spots.size(),
+		Economy.amount(GameConfig.LOCAL_PLAYER, "Food"), Economy.amount(GameConfig.LOCAL_PLAYER, "Wood"), Economy.amount(GameConfig.LOCAL_PLAYER, "Gold")])
+
+
+func _harvest_report() -> void:
+	var failed: Array[String] = []
+	var by_family := {}
+	for entry: Dictionary in _harvest:
+		var site_ref: Variant = entry["site"]
+		var site: ResourceSite = site_ref if is_instance_valid(site_ref) else null
+		var settler: Unit = entry["settler"]
+		var left := site.amount if is_instance_valid(site) else 0.0
+		var taken := float(entry["amount"]) - left
+		var order: Command = (settler.controller as AIController).current() if is_instance_valid(settler) else null
+		var line := "%s (%s, %s, rate %.2f): took %.1f of %d, %s, anim %s" % [entry["name"], entry["family"], site.kind if is_instance_valid(site) else "-", float(entry["rate"]),
+			taken, int(entry["amount"]), "dead" if is_instance_valid(site) and site.huntable and not site.alive else ("alive" if is_instance_valid(site) and site.huntable else "-"), entry["anim"]]
+		by_family[entry["family"]] = int(by_family.get(entry["family"], 0)) + 1
+		if taken <= 0.0:
+			failed.append(line + ", order %s" % (Command.Kind.keys()[order.kind] if order else "none"))
+		else:
+			print("AUTOTEST harvest ok %s" % line)
+	print("AUTOTEST harvest: %d of %d resource types harvested; families %s" % [_harvest.size() - failed.size(), _harvest.size(), str(by_family)])
+	for line in failed:
+		print("AUTOTEST harvest FAILED %s" % line)
+
+
+var _tech_buildings: Dictionary = {}
+var _tech_watch: Dictionary = {}
+
+
+func _tech_audit() -> void:
+	print("AUTOTEST techaudit: %d techs in the cache, %d nations" % [Techs.techs.size(), Techs.civs.size()])
+	var index := 0
+	for civ: String in MatchSetup.CIVS:
+		index += 1
+		var player := 100 + index
+		Techs.setup_player(player, civ.to_lower())
+		Economy.reset(player, {})
+		var base_hp := {}
+		var base_damage := {}
+		var units := Economy.trainable_for(player)
+		for unit_name: String in units:
+			base_hp[unit_name] = float(Techs.proto(player, unit_name).get("maxhitpoints", 0.0))
+			base_damage[unit_name] = _best_damage(Techs.proto(player, unit_name))
+		var villager := Economy.villager_for(player)
+		var base_rates := _gather_rates(Techs.proto(player, villager))
+		var researched := {}
+		var problems: Array[String] = []
+		for age in range(0, 5):
+			Economy.ages[player] = age
+			Techs._on_age_reached(player, age)
+			var progress := true
+			while progress:
+				progress = false
+				for building: String in Economy.buildings_for(player):
+					for tech: String in Techs.offered_at(player, building):
+						if Techs.required_age(tech) > age:
+							continue
+						var reason := Techs.problem(player, tech)
+						if reason != "":
+							problems.append("%s at %s: %s" % [tech, building, reason])
+							continue
+						Techs.activate(player, tech, false)
+						researched[building] = researched.get(building, []) + [tech]
+						progress = true
+		var lines: Array[String] = []
+		for building: String in Economy.buildings_for(player):
+			var proto := Techs.proto(player, building)
+			var trains: Array[String] = []
+			for entry: Variant in Building._list(proto.get("train", [])):
+				var trained := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
+				if units.has(trained) and not Economy.NOT_TRAINED.has(trained) and not trains.has(trained):
+					trains.append(trained + ("x%d" % Techs.batch_size(player, building, trained) if Techs.batch_size(player, building, trained) > 1 else ""))
+			var functions: Array[String] = []
+			if float(proto.get("populationcapaddition", 0)) > 0.0:
+				functions.append("houses %d" % int(float(proto.get("populationcapaddition", 0))))
+			if Building.makes_field(building):
+				functions.append("field")
+			for action: Dictionary in Techs.tactic_actions(building, "Spawn") + Techs.tactic_actions(building, "Maintain"):
+				var action_name := Techs._text(action.get("name"))
+				var rate: Variant = action.get("rate")
+				if Techs.action_override(player, building, action_name) == 1:
+					functions.append("%s %s" % [action_name, str(rate.get("@type", "")) if rate is Dictionary else ""])
+			for action: Variant in Building._list(proto.get("protoaction", [])):
+				if action is Dictionary and str(action.get("name", "")).to_lower().begins_with("autogather"):
+					for rate: Variant in Building._list(action.get("rate", [])):
+						if rate is Dictionary and Economy.KINDS.has(str(rate.get("@type", ""))) and float(rate.get("#text", 0.0)) > 0.0:
+							functions.append("+%s %s/s" % [str(rate["#text"]).pad_decimals(2), rate["@type"]])
+				if action is Dictionary and str(action.get("name", "")) == "RangedAttack":
+					functions.append("shoots %d" % int(float(action.get("damage", 0.0))))
+			var limit := Techs.build_limit(player, building)
+			var techs: Array = researched.get(building, [])
+			if trains.is_empty() and techs.is_empty() and functions.is_empty():
+				problems.append("%s has no function" % building)
+			lines.append("  %s (age %d%s): trains [%s]; functions [%s]; %d techs [%s]" % [Techs.unit_display(player, building), Economy.required_age(building, player),
+				", limit %d" % limit if limit >= 0 else "", ", ".join(trains), ", ".join(functions), techs.size(), ", ".join(techs)])
+		print("AUTOTEST techaudit %s: %d buildings, %d techs researched, villager %s" % [civ, Economy.buildings_for(player).size(), researched.values().reduce(func(total: int, list: Array) -> int: return total + list.size(), 0), villager])
+		for line in lines:
+			print("AUTOTEST techaudit %s" % line)
+		var changes: Array[String] = []
+		for unit_name: String in units:
+			var hp := float(Techs.proto(player, unit_name).get("maxhitpoints", 0.0))
+			var damage := _best_damage(Techs.proto(player, unit_name))
+			if not is_equal_approx(hp, base_hp[unit_name]) or not is_equal_approx(damage, base_damage[unit_name]):
+				changes.append("%s hp %d->%d dmg %.1f->%.1f" % [Techs.unit_display(player, unit_name), base_hp[unit_name], hp, base_damage[unit_name], damage])
+		print("AUTOTEST techaudit %s units after all techs: %s" % [civ, "; ".join(changes)])
+		var rates := _gather_rates(Techs.proto(player, villager))
+		var rate_lines: Array[String] = []
+		for kind: String in base_rates:
+			if not is_equal_approx(float(base_rates[kind]), float(rates.get(kind, 0.0))):
+				rate_lines.append("%s %.2f->%.2f" % [kind, base_rates[kind], rates.get(kind, 0.0)])
+		print("AUTOTEST techaudit %s villager gather rates: %s; pop bonus %d; trickle %s" % [civ, ", ".join(rate_lines), Techs.pop_bonus(player), str(Techs.trickle(player))])
+		for problem in problems:
+			print("AUTOTEST techaudit %s PROBLEM %s" % [civ, problem])
+		Techs._state.erase(player)
+		Economy.ages.erase(player)
+
+
+func _best_damage(proto: Dictionary) -> float:
+	var best := 0.0
+	for action: Variant in Building._list(proto.get("protoaction", [])):
+		if action is Dictionary and action.has("damage") and not str(action.get("name", "")).to_lower().contains("building"):
+			best = maxf(best, float(action["damage"]))
+	return best
+
+
+func _gather_rates(proto: Dictionary) -> Dictionary:
+	var result := {}
+	for action: Variant in Building._list(proto.get("protoaction", [])):
+		if action is Dictionary and str(action.get("name", "")) == "Gather":
+			for rate: Variant in Building._list(action.get("rate", [])):
+				if rate is Dictionary and rate.has("@type") and not rate.has("@resource"):
+					result[str(rate["@type"])] = float(rate.get("#text", 0.0))
+	return result
+
+
+func _tech_setup() -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	Economy.add(player, "Food", 20000.0)
+	Economy.add(player, "Wood", 20000.0)
+	Economy.add(player, "Gold", 20000.0)
+	var home: Vector3 = main.town_center.global_position
+	_tech_buildings["TownCenter"] = main.town_center
+	var random := RandomNumberGenerator.new()
+	random.seed = 11
+	var military := "Blockhouse" if Economy.buildings_for(player).has("Blockhouse") and not Economy.buildings_for(player).has("Barracks") else "Barracks"
+	for name: String in ["Market", military]:
+		var spot: Variant = Placement.find_spot(main, name, home, 0.0, player, 16.0, 60.0, random)
+		if spot == null:
+			print("AUTOTEST techs: no spot for %s" % name)
+			continue
+		var building: Building = main.place_building(name, spot, player, true, 0.0)
+		_tech_buildings["military" if name == military else name] = building
+	main.field.bake_now()
+	await get_tree().physics_frame
+	var market: Building = _tech_buildings.get("Market")
+	print("AUTOTEST techs %s: Market offers %s" % [MatchSetup.civ_selector(player), ", ".join(market.techs_offered()) if market else "-"])
+	var barracks: Building = _tech_buildings.get("military")
+	print("AUTOTEST techs: %s offers %s (age %s)" % [barracks.display_name if barracks else "-", ", ".join(barracks.techs_offered()) if barracks else "-", Economy.age_name(player)])
+	var villager := Economy.villager_for(player)
+	_tech_watch["villager_rate"] = _gather_rates(Techs.proto(player, villager))
+
+
+func _tech_research(which: String) -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var building: Building = _tech_buildings.get(which)
+	if building == null:
+		print("AUTOTEST techs: no %s building" % which)
+		return
+	var offered := building.techs_offered()
+	var choice := ""
+	for tech: String in offered:
+		if Techs.problem(player, tech) == "":
+			choice = tech
+			break
+	if which == "military":
+		for tech: String in offered:
+			if Techs.problem(player, tech) == "" and (tech.begins_with("Veteran") or tech.begins_with("Guard")):
+				choice = tech
+				break
+		var target_unit := ""
+		for effect: Dictionary in Techs.entry(choice).get("effects", []):
+			if str(effect.get("subtype", "")) == "Hitpoints":
+				target_unit = str(effect.get("target", ""))
+				break
+		if target_unit != "" and not AssetCache.unit(target_unit).is_empty():
+			var soldier: Unit = main.spawn(target_unit, building.spawn_point(2), main._civ(player), player)
+			soldier.set_controller(AIController.new())
+			_tech_watch["soldier"] = soldier
+			_tech_watch["soldier_before"] = [soldier.max_hp, soldier.hp, soldier.combat.current().damage if soldier.combat.current() else 0.0, str(soldier.selectors.get("Tech", "none")), soldier.display_name()]
+	if choice == "":
+		print("AUTOTEST techs: nothing researchable at %s (%s)" % [building.display_name, ", ".join(offered.map(func(tech: String) -> String: return "%s: %s" % [tech, Techs.problem(player, tech)]))])
+		return
+	var before := Economy.amount(player, "Food") + Economy.amount(player, "Wood") + Economy.amount(player, "Gold")
+	var problem := building.research(choice)
+	var spent := before - (Economy.amount(player, "Food") + Economy.amount(player, "Wood") + Economy.amount(player, "Gold"))
+	_tech_watch["last"] = choice
+	print("AUTOTEST techs: research %s at %s -> '%s' (spent %d, %d s, queue %s)" % [choice, building.display_name, problem, spent, roundi(Techs.points(player, choice)), str(building.queue)])
+	print("AUTOTEST techs: second research of %s -> '%s'" % [choice, building.research(choice)])
+
+
+func _tech_report(label: String) -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var tech := str(_tech_watch.get("last", ""))
+	print("AUTOTEST techs %s: %s active %s; offered again %s" % [label, tech, Techs.is_active(player, tech), _tech_buildings.values().any(func(b: Building) -> bool: return is_instance_valid(b) and b.techs_offered().has(tech))])
+	var villager := Economy.villager_for(player)
+	var rates := _gather_rates(Techs.proto(player, villager))
+	var before: Dictionary = _tech_watch.get("villager_rate", {})
+	var changed: Array[String] = []
+	for kind: String in rates:
+		if not is_equal_approx(float(rates[kind]), float(before.get(kind, 0.0))):
+			changed.append("%s %.3f->%.3f" % [kind, before.get(kind, 0.0), rates[kind]])
+	var live: Array[String] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.can_gather():
+			for kind: String in unit.gather_rates:
+				live.append("%s %.3f" % [kind, unit.gather_rates[kind]])
+			break
+	print("AUTOTEST techs %s: villager proto rates changed: %s; a live villager now: %s" % [label, ", ".join(changed), ", ".join(live)])
+	var soldier: Unit = _tech_watch.get("soldier")
+	if soldier and is_instance_valid(soldier):
+		var was: Array = _tech_watch.get("soldier_before", [])
+		print("AUTOTEST techs %s: %s -> %s, max hp %d -> %d, hp %d -> %d, damage %.1f -> %.1f, model %s -> %s" % [label, was[4], soldier.display_name(), was[0], soldier.max_hp,
+			was[1], soldier.hp, was[2], soldier.combat.current().damage if soldier.combat.current() else 0.0, was[3], str(soldier.selectors.get("Tech", "none"))])
+		var fresh: Unit = main.spawn(soldier.unit_name, soldier.global_position + Vector3(2, 0, 0), main._civ(player), player)
+		print("AUTOTEST techs %s: a newly trained %s has max hp %d, damage %.1f, model %s" % [label, fresh.display_name(), fresh.max_hp,
+			fresh.combat.current().damage if fresh.combat.current() else 0.0, str(fresh.selectors.get("Tech", "none"))])
+
+
+func _tech_civ() -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var civ := MatchSetup.civ_selector(player)
+	var home: Building = main.town_center
+	var random := RandomNumberGenerator.new()
+	random.seed = 5
+	_tech_watch["villagers_before"] = Economy.count_of(player, Economy.villager_for(player))
+	_tech_watch["gold_before"] = Economy.amount(player, "Gold")
+	var house := Economy.house_for(player)
+	var spot: Variant = Placement.find_spot(main, house, home.global_position, 0.0, player, 14.0, 60.0, random)
+	if spot != null:
+		var foundation: Building = main.place_building(house, spot, player, false, 0.0)
+		foundation.add_build(foundation.build_points + 1.0)
+		await get_tree().physics_frame
+		print("AUTOTEST techs %s: built a %s; villagers %d -> %d" % [civ, foundation.display_name, int(_tech_watch["villagers_before"]), Economy.count_of(player, Economy.villager_for(player))])
+	if Economy.buildings_for(player).has("Bank"):
+		var bank_spot: Variant = Placement.find_spot(main, "Bank", home.global_position, 0.0, player, 16.0, 60.0, random)
+		if bank_spot != null:
+			_tech_buildings["Bank"] = main.place_building("Bank", bank_spot, player, true, 0.0)
+			_tech_watch["gold_before"] = Economy.amount(player, "Gold")
+	var batch := Techs.batch_size(player, "TownCenter", Economy.villager_for(player))
+	var problem := home.train(Economy.villager_for(player)) if home.trains.has(Economy.villager_for(player)) else "not trainable here"
+	print("AUTOTEST techs %s: Town Center trains %s; batch %d; train -> '%s'; queue %s; maintains '%s'; settler limit %d" % [civ, ", ".join(home.trains), batch, problem,
+		str(home.queue), home.maintained_unit(), Techs.build_limit(player, Economy.villager_for(player))])
+	_tech_watch["villagers_mid"] = Economy.count_of(player, Economy.villager_for(player))
+
+
+func _tech_civ_report() -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var civ := MatchSetup.civ_selector(player)
+	var villager := Economy.villager_for(player)
+	print("AUTOTEST techs %s: villagers %d after the house, %d now (queue %s, maintain %.2f)" % [civ, int(_tech_watch.get("villagers_mid", 0)), Economy.count_of(player, villager),
+		str(main.town_center.queue), main.town_center.maintain_fraction()])
+	if _tech_buildings.has("Bank"):
+		print("AUTOTEST techs %s: Bank coin per second %s, gold %d -> %d" % [civ, str(_tech_buildings["Bank"].autogather), int(_tech_watch.get("gold_before", 0)), int(Economy.amount(player, "Gold"))])
+	print("AUTOTEST techs %s: settler price %s, population %d/%d" % [civ, Economy.cost_text(Economy.price(player, villager)), Economy.population(player), Economy.population_cap(player)])
 
 
 var _blocked_tree_at := Vector3.INF
@@ -2135,6 +3143,31 @@ func _pose_of(target: Node3D) -> Array:
 			result.append(skeleton.get_bone_pose(bone).origin.snapped(Vector3.ONE * 0.001))
 			result.append(skeleton.get_bone_pose_rotation(bone).get_euler().snapped(Vector3.ONE * 0.001))
 	return result
+
+
+func _dry_grid_center(count: int) -> Vector3:
+	var rows := ceili(float(count) / AGE_GRID_COLUMNS)
+	var best := AGE_GRID_CENTER
+	var best_score := INF
+	for gx in range(-8, 9):
+		for gz in range(-8, 9):
+			var center := Vector3(gx * 15.0, 0.0, gz * 15.0)
+			var heights: Array[float] = []
+			var wet := false
+			for row in rows + 1:
+				for column in AGE_GRID_COLUMNS + 1:
+					var x := center.x + (column - AGE_GRID_COLUMNS * 0.5) * AGE_GRID_STEP
+					var z := center.z - (row - 0.5) * AGE_GRID_STEP
+					if WorldMap.is_water(x, z):
+						wet = true
+					heights.append(WorldMap.height(x, z))
+			if wet:
+				continue
+			var score: float = heights.max() - heights.min() + center.length() * 0.01
+			if score < best_score:
+				best_score = score
+				best = center
+	return best
 
 
 func _camera_shot(label: String, from: Vector3, target: Vector3, fov: float) -> void:

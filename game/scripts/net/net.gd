@@ -12,7 +12,7 @@ const SLOW_EVERY := 4
 const INPUT_INTERVAL := 1.0 / 30.0
 const READY_TIMEOUT := 120.0
 const UNIT_FIELDS := 14
-const WORK_ANIMS := ["", "GatherChop", "GatherBush", "GatherMine", "GatherFarm", "Build"]
+const WORK_ANIMS := ["", "GatherChop", "GatherBush", "GatherMine", "GatherFarm", "Build", "GatherHunt", "GatherCrate", "GatherFish"]
 const MENU_SCENE := "res://scenes/menu.tscn"
 
 var role := Role.OFFLINE
@@ -172,6 +172,7 @@ func host_waiting() -> void:
 
 func client_loaded() -> void:
 	_client_ready.rpc_id(1)
+	_deck.rpc_id(1, HomeCity.active_deck(MatchSetup.civ_selector(GameConfig.local_player)))
 
 
 func send_hero_mode(rts: bool) -> void:
@@ -197,6 +198,14 @@ func request_age_up() -> void:
 
 func request_train(building: Building, unit_name: String) -> void:
 	_train.rpc_id(1, id_of(building), unit_name)
+
+
+func request_research(building: Building, tech: String) -> void:
+	_research.rpc_id(1, id_of(building), tech)
+
+
+func request_card(card: String) -> void:
+	_card.rpc_id(1, card)
 
 
 func request_cancel(building: Building) -> void:
@@ -264,7 +273,7 @@ func _slow_state() -> Dictionary:
 	for id: int in entities:
 		var building := entities[id] as Building
 		if building and is_instance_valid(building):
-			buildings[id] = [building.hp, building.progress, building.train_elapsed, Array(building.queue)]
+			buildings[id] = [building.hp, building.progress, building.train_elapsed, Array(building.queue), building.maintain_elapsed]
 	var stock := {}
 	for player in MatchSetup.players():
 		var amounts := {}
@@ -278,7 +287,8 @@ func _slow_state() -> Dictionary:
 	if world and world.get("sky"):
 		var cycle: SkyCycle = world.get("sky")
 		sky_state = [cycle.hour, int(cycle.weather)]
-	return {"buildings": buildings, "stock": stock, "ages": age_state, "sky": sky_state}
+	return {"buildings": buildings, "stock": stock, "ages": age_state, "sky": sky_state, "homecity": HomeCity.snapshot(),
+		"routes": TradeRoutes.current.levels() if TradeRoutes.current else []}
 
 
 func _record(node: Node3D) -> Array:
@@ -454,6 +464,8 @@ func _events_batch(events: Array) -> void:
 			(node as Unit).apply_event(kind, args)
 		elif node is Building:
 			(node as Building).apply_event(kind, args)
+		elif node is ResourceSite:
+			(node as ResourceSite).apply_event(kind, args)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
@@ -476,10 +488,13 @@ func _snapshot(units: PackedFloat32Array, slow: Dictionary) -> void:
 		var building := node_of(id) as Building
 		if building:
 			var values: Array = buildings[id]
-			building.apply_state(values[0], values[1], values[2], values[3])
+			building.apply_state(values[0], values[1], values[2], values[3], values[4] if values.size() > 4 else 0.0)
 	var stock: Dictionary = slow.get("stock", {})
 	for player: int in stock:
 		Economy.set_stock(player, stock[player])
+	HomeCity.apply_snapshot(slow.get("homecity", {}))
+	if TradeRoutes.current:
+		TradeRoutes.current.apply_levels(slow.get("routes", []))
 	var sky_state: Array = slow.get("sky", [])
 	if sky_state.size() == 2 and world and world.get("sky"):
 		var cycle: SkyCycle = world.get("sky")
@@ -558,13 +573,22 @@ func _place(building_name: String, point: Vector3, yaw: float, builder_ids: Arra
 	if not is_host() or world == null:
 		return
 	var player := player_of_peer(multiplayer.get_remote_sender_id())
-	if player <= 0 or not GameConfig.BUILDABLE.has(building_name):
+	if player <= 0 or not Economy.buildings_for(player).has(building_name):
 		return
-	var problem := Placement.problem(world, building_name, point, yaw, player)
+	var problem := Economy.age_problem(player, building_name)
+	if problem == "":
+		problem = Economy.limit_problem(player, building_name)
+	if problem == "":
+		problem = Placement.problem(world, building_name, point, yaw, player)
 	if problem != "":
 		notify(player, "Can't build here: %s" % problem)
 		return
-	var price := Economy.cost_of(AssetCache.unit(building_name).get("proto", {}))
+	var wagon := false
+	for id: int in builder_ids:
+		var helper := node_of(id) as Unit
+		if helper and helper.player == player and helper.is_wagon() and helper.special_buildings().has(building_name):
+			wagon = true
+	var price := {} if wagon else Economy.price(player, building_name)
 	if not Economy.spend(player, price):
 		notify(player, "Need %s" % Economy.missing(player, price))
 		return
@@ -574,7 +598,7 @@ func _place(building_name: String, point: Vector3, yaw: float, builder_ids: Arra
 		return
 	for id: int in builder_ids:
 		var unit := node_of(id) as Unit
-		if unit and unit.player == player and unit.can_build() and unit.controller is AIController:
+		if unit and unit.player == player and (unit.can_build() or unit.build_rate_for(building) > 0.0) and unit.controller is AIController:
 			(unit.controller as AIController).command(Command.build(building), append)
 
 
@@ -586,6 +610,33 @@ func _train(id: int, unit_name: String) -> void:
 	var problem := building.train(unit_name)
 	if problem != "":
 		notify(building.player, "Can't train %s: %s" % [str(AssetCache.unit(unit_name).get("display_name", unit_name)), problem])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _deck(cards: Array) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if is_host() and player > 0:
+		HomeCity.set_deck(player, cards)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _card(card: String) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if not is_host() or player <= 0:
+		return
+	var problem := HomeCity.send(player, card)
+	if problem != "":
+		notify(player, "Can't send %s: %s" % [Techs.display(card), problem])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _research(id: int, tech: String) -> void:
+	var building := node_of(id) as Building
+	if not is_host() or not _owned_by_sender(building):
+		return
+	var problem := building.research(tech)
+	if problem != "":
+		notify(building.player, "Can't research %s: %s" % [Techs.display(tech), problem])
 
 
 @rpc("any_peer", "call_remote", "reliable")

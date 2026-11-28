@@ -5,6 +5,7 @@ const SOUND_TAG := "SpecificSoundSet"
 const FOOTSTEP_TAGS := ["FootstepLeft", "FootstepRight"]
 const ANY_CIV := "*"
 const CHEST_HEIGHT := 1.2
+const HORSE_FOOTPRINT := "horse"
 
 var visual: UnitVisual = null
 var civ := "british"
@@ -152,10 +153,19 @@ func _footsteps(delta: float) -> void:
 		return
 	var before := _step_phase
 	_step_phase = fmod(_step_phase + delta / length, 1.0)
-	for time: float in times:
+	for step: Array in times:
+		var time: float = step[0]
 		var crossed := (before < time and time <= _step_phase) if _step_phase >= before else (time > before or time <= _step_phase)
 		if crossed:
-			Sfx.play_at(AssetCache.generic_set("footsteps"), visual.global_position, GameConfig.FOOTSTEP_GAIN)
+			Sfx.play_at(_step_set(str(step[1])), visual.global_position, GameConfig.FOOTSTEP_GAIN)
+
+
+func _step_set(footprint: String) -> String:
+	if footprint.to_lower() == HORSE_FOOTPRINT:
+		var hooves: Array = AssetCache.manifest.get("sounds", {}).get("hoofsteps", [])
+		if not hooves.is_empty():
+			return str(hooves[_random.randi() % hooves.size()])
+	return AssetCache.generic_set("footsteps")
 
 
 func _times_for(anim_name: String) -> Array:
@@ -166,6 +176,6 @@ func _times_for(anim_name: String) -> Array:
 	if not variants.is_empty():
 		for tag: Dictionary in variants[0].get("tags", []):
 			if FOOTSTEP_TAGS.has(tag.get("type")):
-				times.append(clampf(float(tag.get("time", 0.0)), 0.0, 0.999))
+				times.append([clampf(float(tag.get("time", 0.0)), 0.0, 0.999), str(tag.get("footprinttype", ""))])
 	_footstep_times[anim_name] = times
 	return times

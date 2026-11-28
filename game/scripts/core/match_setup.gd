@@ -41,6 +41,9 @@ func reset() -> void:
 	map_id = HANDMADE_MAP
 	fog_of_war = true
 	cheats = true
+	var home := get_node_or_null("/root/HomeCity")
+	if home:
+		home.apply_to_lobby()
 	changed.emit()
 
 

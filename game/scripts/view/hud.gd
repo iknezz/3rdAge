@@ -5,6 +5,10 @@ const FRAME_ART := "art/ui/ingame/ingame/mission_objectives"
 const CARD_PORTRAIT := 56.0
 const RESOURCE_ICONS := {"Food": "art/ui/ingame/ingame/resource_food", "Wood": "art/ui/ingame/ingame/resource_wood", "Gold": "art/ui/ingame/ingame/resource_gold"}
 const POPULATION_ICON := "art/ui/ingame/ingame/resource_population"
+const IDLE_ICON := "art/ui/banners/idle_villager"
+const IDLE_REGION := Rect2(0, 0, 32, 78)
+const IDLE_SIZE := Vector2(40, 97.5)
+const IDLE_GAP := 6.0
 const MENU_ART := "art/ui/ingame/ingame_menu_normal"
 const MENU_HOVER_ART := "art/ui/ingame/ingame_menu_active"
 const MENU_PRESSED_ART := "art/ui/ingame/ingame_menu_depressed"
@@ -27,9 +31,12 @@ var _resources: HBoxContainer
 var _resource_values: Dictionary = {}
 var _placing: Label
 var _console: Console = null
+var _idle_button: TextureButton = null
+var _idle_count: Label = null
 var _menu: GameMenu = null
 var menu_button: TextureButton = null
 var _build_menu: BuildMenu = null
+var _shipment_menu: ShipmentMenu = null
 var _age_label: Label = null
 var _notice: Label
 var _notice_tween: Tween = null
@@ -50,6 +57,7 @@ func _ready() -> void:
 	_bars = HudBars.new()
 	add_child(_bars)
 	_info = _framed(13, Control.PRESET_TOP_LEFT, Vector2(8, 8))
+	_build_idle_button()
 	_build_hero_card()
 	_radial = RadialMenu.new()
 	_radial.visible = false
@@ -91,6 +99,7 @@ func track(player_session: PlayerSession) -> void:
 	_bars.session = session
 	session.rts.box_changed.connect(_on_box_changed)
 	session.build_menu_requested.connect(toggle_build_menu)
+	session.home_city_requested.connect(toggle_shipment_menu)
 	chat = ChatBox.new()
 	chat.name = "Chat"
 	chat.session = session
@@ -147,6 +156,29 @@ func toggle_build_menu() -> void:
 	add_child(_build_menu)
 
 
+func toggle_shipment_menu() -> void:
+	if _shipment_menu:
+		_shipment_menu.close()
+		return
+	if not HomeCity.has_player(session.hero.player):
+		return
+	_shipment_menu = ShipmentMenu.new()
+	_shipment_menu.session = session
+	var hero_view := not session.in_rts()
+	var mouse_before := Input.mouse_mode
+	if hero_view:
+		session.direct.input_locked = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_shipment_menu.closed.connect(func() -> void:
+		_shipment_menu = null
+		if is_instance_valid(session.direct):
+			session.direct.input_locked = false
+			session.direct.hold_fire_until_release = true
+		if hero_view and not session.in_rts() and not GameConfig.ignore_player_input:
+			Input.mouse_mode = mouse_before if mouse_before != Input.MOUSE_MODE_VISIBLE else Input.MOUSE_MODE_CAPTURED)
+	add_child(_shipment_menu)
+
+
 func build_menu_open() -> bool:
 	return _build_menu != null
 
@@ -167,6 +199,54 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("game_menu"):
 		get_viewport().set_input_as_handled()
 		open_menu()
+
+
+func _build_idle_button() -> void:
+	_idle_button = TextureButton.new()
+	_idle_button.name = "IdleVillagers"
+	var banner := UiArt.texture(IDLE_ICON)
+	if banner:
+		var cropped := AtlasTexture.new()
+		cropped.atlas = banner
+		cropped.region = IDLE_REGION
+		_idle_button.texture_normal = cropped
+	_idle_button.ignore_texture_size = true
+	_idle_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_idle_button.custom_minimum_size = IDLE_SIZE
+	_idle_button.size = IDLE_SIZE
+	_idle_button.focus_mode = Control.FOCUS_NONE
+	_idle_button.tooltip_text = "Select an idle villager (click again for the next)"
+	_idle_button.mouse_entered.connect(func() -> void: _idle_button.self_modulate = Color(1.25, 1.2, 1.0))
+	_idle_button.mouse_exited.connect(func() -> void: _idle_button.self_modulate = Color.WHITE)
+	_idle_button.pressed.connect(func() -> void:
+		if _console:
+			_console.select_idle())
+	add_child(_idle_button)
+	_idle_count = Label.new()
+	_idle_count.position = Vector2(0, IDLE_SIZE.y - 30)
+	_idle_count.size = Vector2(IDLE_SIZE.x, 20)
+	_idle_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_idle_count.add_theme_font_size_override("font_size", 15)
+	_idle_count.add_theme_color_override("font_color", UiArt.GOLD)
+	_idle_count.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	_idle_count.add_theme_constant_override("outline_size", 4)
+	_idle_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_idle_button.add_child(_idle_count)
+
+
+func _update_idle_button(rts: bool) -> void:
+	if _idle_button == null:
+		return
+	var idle: Array = _console.idle_settlers() if _console and rts else []
+	_idle_button.visible = rts and not idle.is_empty()
+	if not _idle_button.visible:
+		return
+	_idle_count.text = str(idle.size())
+	var frame := _info.get_parent() as Control
+	var top := 8.0
+	if frame.visible:
+		top = frame.position.y + frame.size.y + IDLE_GAP
+	_idle_button.position = Vector2(8, top)
 
 
 func _build_resource_bar() -> void:
@@ -268,6 +348,7 @@ func _update_resource_bar() -> void:
 
 func _update_economy_panels(rts: bool) -> void:
 	_update_resource_bar()
+	_update_idle_button(rts)
 	(_resources.get_parent() as Control).visible = not rts
 	if _console:
 		_console.visible = rts

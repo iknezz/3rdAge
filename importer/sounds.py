@@ -15,6 +15,7 @@ IMPACT_EFFECTS = {
 }
 IMPACT_MATERIALS = ["flesh", "terraingrass"]
 GENERIC_SETS = ["GenericFootsteps", "BulletZing"]
+HOOF_SETS = ["HorseHoof1", "HorseHoof2", "HorseHoof3", "HorseHoof4"]
 ANY = "*"
 TARGET_TYPES = {"default": None, "enemy": "Attack"}
 
@@ -123,7 +124,7 @@ def anim_sets(manifest):
 
 
 def wanted_sets(manifests, impacts):
-    names = set(GENERIC_SETS)
+    names = set(GENERIC_SETS) | set(HOOF_SETS)
     for manifest in manifests:
         names |= anim_sets(manifest)
         for choices in manifest.get("sounds", {}).values():

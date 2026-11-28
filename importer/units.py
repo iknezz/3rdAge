@@ -20,6 +20,8 @@ LOWPOLY_BRANCH = "lowpoly"
 ANIMFILE_KNOWN = {"definebone", "attachment", "component", "anim", "submodel"}
 COMPONENT_KNOWN = {"assetreference", "logic", "attach", "decal", "submodelref"}
 DEFAULT_FILTERS = {"Culture": ["westerneurope"], "Tech": ["none"]}
+BUILDING_FILTERS = {"Culture": ["westerneurope", "easterneurope", "mediterranean"]}
+BUILDING_TYPE = "Building"
 CIV_SOURCES = ["data/civs.xml.xmb"]
 ANIM_KNOWN = {"assetreference", "logic", "attach", "component"}
 
@@ -321,7 +323,7 @@ def plan_scope(scope, lod):
     attachments = {key: att for key, att in scope["attachments"].items() if key in used}
     return {"body_component": component_name, "body": body, "decal": component.get("decal"),
             "attachments": attachments, "anims": scope["anims"], "anim_models": death_models(scope, component_name, lod),
-            "warnings": scope["warnings"]}
+            "synced": sorted(synced_names(scope, body) & set(attachments)), "warnings": scope["warnings"]}
 
 
 def death_models(scope, component_name, lod):
@@ -338,6 +340,30 @@ def death_models(scope, component_name, lod):
     return result
 
 
+def synced_names(scope, body):
+    names = {a["attachment"] for v in body for a in v["attach"] if a.get("sync_anims")}
+    for anim in scope["anims"].values():
+        names |= {a["attachment"] for a in anim["attach"] if a.get("sync_anims")}
+        names |= {a["attachment"] for v in anim["variants"] for a in v["attach"] if a.get("sync_anims")}
+    return names
+
+
+def attachment_anim_jobs(planned):
+    jobs = {}
+    for name in planned.get("synced", []):
+        attachment = planned["attachments"].get(name)
+        if not attachment:
+            continue
+        models = attachment_models(attachment)
+        for anim in (attachment.get("anims") or {}).values():
+            for variant in anim.get("variants", []):
+                if variant.get("type") != "GrannyAnim":
+                    continue
+                for layer in variant.get("layers", []):
+                    jobs.setdefault(layer, set()).update(models)
+    return jobs
+
+
 def scope_jobs(planned):
     return ({f for v in planned["body"] for f in v["models"]}
             | {f for variants in planned.get("anim_models", {}).values() for v in variants for f in v["models"]},
@@ -345,9 +371,14 @@ def scope_jobs(planned):
             set(anim_files(planned["anims"])))
 
 
+def is_building(unit):
+    return any(text(child) == BUILDING_TYPE for child in unit.findall("unittype"))
+
+
 def plan_unit(catalog, name, lod="normal", filters=None):
-    filters = DEFAULT_FILTERS if filters is None else filters
     unit = catalog.unit(name)
+    if filters is None:
+        filters = BUILDING_FILTERS if is_building(unit) else DEFAULT_FILTERS
     anim_file = text(unit.find("animfile"))
     if not anim_file:
         raise UnitError(f"unit {name!r} has no AnimFile in proto")
@@ -384,12 +415,15 @@ def plan_unit(catalog, name, lod="normal", filters=None):
         if not body:
             raise UnitError(f"{document['source']}: no models in component {component_name!r}")
     body_files, attachment_set, anim_set = scope_jobs(top_planned)
+    attached_anims = attachment_anim_jobs(top_planned)
     for planned in submodels.values():
         if planned:
             files, attached, clips = scope_jobs(planned)
             body_files |= files
             attachment_set |= attached
             anim_set |= clips
+            for layer, models in attachment_anim_jobs(planned).items():
+                attached_anims.setdefault(layer, set()).update(models)
     attachment_files = sorted(attachment_set)
     tactics_name = text(unit.find("tactics"))
     tactics = None
@@ -420,7 +454,8 @@ def plan_unit(catalog, name, lod="normal", filters=None):
         "tactics": tactics,
         "warnings": document["warnings"],
     }
-    jobs = {"body_models": sorted(body_files), "attachment_models": attachment_files, "anims": sorted(anim_set)}
+    jobs = {"body_models": sorted(body_files), "attachment_models": attachment_files, "anims": sorted(anim_set),
+            "attachment_anims": {layer: sorted(models) for layer, models in sorted(attached_anims.items()) if layer not in anim_set}}
     return manifest, jobs
 
 

@@ -21,6 +21,18 @@ const RESOURCE_Y := 147.0
 const RESOURCE_ROW := 21.0
 const INFO_RECT := Rect2(830, 64, 186, 186)
 const BAR_RECT := Rect2(432, 7, 160, 18)
+const TOP_HEIGHT := 48.0
+const BODY_SLICES := [[0.0, 110.0, false], [110.0, 240.0, true], [240.0, 870.0, false], [870.0, 960.0, true], [960.0, 1024.0, false]]
+const TOP_LEFT_END := 110.0
+const ORNAMENT_LEFT := Vector2(322.0, 440.0)
+const PLATE := Vector2(440.0, 585.0)
+const ORNAMENT_RIGHT := Vector2(585.0, 650.0)
+const BRACKET := Vector2(810.0, 860.0)
+const TOP_RIGHT_START := 960.0
+const BAR_FONT := 12
+const BAR_MIN_FONT := 10
+const BAR_PADDING := 14.0
+const MIN_ROPE := 24.0
 const PORTRAIT := 64.0
 const WORK_ROW_TOPS := [90.0, 121.0]
 const WORK_ROW_HEIGHT := 28.0
@@ -29,12 +41,22 @@ const QUEUE_ICON := 28.0
 const BAR_FILL := Color(0.86, 0.68, 0.26)
 const BAR_BACK := Color(0.1, 0.05, 0.03)
 const RESOURCE_KINDS := ["Food", "Wood", "Gold"]
+const FLAG_ART := "art/ui/ingame/flag_%s_large_%s"
+const FLAG_SIZE := 38.0
+const XP_EMPTY_ART := "art/ui/core_ui/xp-bar_empty"
+const XP_FULL_ART := "art/ui/core_ui/xp-bar_full"
 const AGE_ICONS := ["art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_ii",
 	"art/ui/ingame/ingame/icon_age_overlay_iii", "art/ui/ingame/ingame/icon_age_overlay_iv"]
 
 var session: PlayerSession = null
 var minimap: Minimap = null
-var _art: TextureRect = null
+var _art: Control = null
+var _sheet: Image = null
+var _slice_textures: Dictionary = {}
+var _base_rects: Dictionary = {}
+var _extra_left := 0.0
+var _extra_right := 0.0
+var _plate_extra := 0.0
 var _cells: Array[TextureButton] = []
 var _cell_labels: Array[Label] = []
 var _cell_counts: Array[Label] = []
@@ -43,7 +65,6 @@ var _work_rows: Array[Dictionary] = []
 var _queue_row: HBoxContainer = null
 var _resource_labels: Array[Label] = []
 var _population: Label = null
-var _idle: Label = null
 var _clock: Label = null
 var _bar: Label = null
 var _portrait: TextureRect = null
@@ -53,6 +74,12 @@ var _details: Label = null
 var _group_row: HBoxContainer = null
 var _grid_key := ""
 var _started := 0.0
+var _page := 0
+var _page_owner := 0
+var _flag: TextureButton = null
+var _ready_label: Label = null
+var _xp_bar: TextureProgressBar = null
+var _xp_label: Label = null
 
 
 func setup(player_session: PlayerSession) -> void:
@@ -60,11 +87,14 @@ func setup(player_session: PlayerSession) -> void:
 	_started = Time.get_ticks_msec() / 1000.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	size = BASE_SIZE
-	_art = TextureRect.new()
-	_art.texture = UiArt.texture(ART)
-	_art.size = BASE_SIZE
+	_art = Control.new()
+	_art.name = "Art"
 	_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _art.texture == null:
+	var sheet := UiArt.texture(ART)
+	_sheet = sheet.get_image() if sheet else null
+	if _sheet and _sheet.is_compressed():
+		_sheet.decompress()
+	if _sheet == null:
 		var fallback := Panel.new()
 		fallback.position = Vector2(0, BODY_TOP)
 		fallback.size = Vector2(BASE_SIZE.x, BASE_SIZE.y - BODY_TOP)
@@ -82,7 +112,11 @@ func setup(player_session: PlayerSession) -> void:
 	_build_grid()
 	_build_resources()
 	_build_info()
-	_bar = _label(Vector2(BAR_RECT.position.x, BAR_RECT.position.y), BAR_RECT.size, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	_bar = _label(Vector2(BAR_RECT.position.x, BAR_RECT.position.y), BAR_RECT.size, BAR_FONT, HORIZONTAL_ALIGNMENT_CENTER)
+	for child in get_children():
+		var control := child as Control
+		if control and control != _art and control != _bar:
+			_base_rects[control] = Rect2(control.position, control.size)
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 
@@ -91,15 +125,128 @@ func _fit() -> void:
 	var view := get_viewport_rect().size
 	var factor := clampf(view.y * HEIGHT_SHARE / BASE_SIZE.y, MIN_SCALE, MAX_SCALE)
 	factor = minf(factor, view.x / BASE_SIZE.x)
+	var extra := roundf(maxf(view.x / factor - BASE_SIZE.x, 0.0))
+	_extra_left = floorf(extra * 0.5)
+	_extra_right = extra - _extra_left
 	scale = Vector2.ONE * factor
-	position = Vector2((view.x - BASE_SIZE.x * factor) * 0.5, view.y - BASE_SIZE.y * factor)
+	size = Vector2(BASE_SIZE.x + extra, BASE_SIZE.y)
+	position = Vector2((view.x - size.x * factor) * 0.5, view.y - BASE_SIZE.y * factor)
+	for control: Control in _base_rects:
+		var base: Rect2 = _base_rects[control]
+		var left := map_x(base.position.x)
+		control.position = Vector2(left, base.position.y)
+		control.size = Vector2(map_x(base.end.x) - left, base.size.y)
+	_fit_minimap()
+	_build_art()
+
+
+func map_x(x: float) -> float:
+	var shift := 0.0
+	for slice: Array in BODY_SLICES:
+		var start: float = slice[0]
+		var finish: float = slice[1]
+		var grows: bool = slice[2]
+		var width := finish - start
+		var extra := (_extra_left if start < BASE_SIZE.x * 0.5 else _extra_right) if grows else 0.0
+		if x <= finish:
+			return start + shift + (x - start) * (width + extra) / width
+		shift += extra
+	return x + shift
+
+
+func _slice(region: Rect2) -> Texture2D:
+	var key := str(region)
+	if not _slice_textures.has(key):
+		_slice_textures[key] = ImageTexture.create_from_image(_sheet.get_region(Rect2i(region)))
+	return _slice_textures[key]
+
+
+func _art_piece(region: Rect2, at: float, width: float, tiled: bool) -> void:
+	if width <= 0.5 or region.size.x <= 0.0:
+		return
+	var piece := TextureRect.new()
+	piece.texture = _slice(region)
+	piece.position = Vector2(at, region.position.y)
+	piece.size = Vector2(width, region.size.y)
+	piece.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	piece.stretch_mode = TextureRect.STRETCH_TILE if tiled else TextureRect.STRETCH_SCALE
+	piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_art.add_child(piece)
+
+
+func _build_art() -> void:
+	if _sheet == null:
+		return
+	for child in _art.get_children():
+		child.queue_free()
+	var body_height := BASE_SIZE.y - TOP_HEIGHT
+	for slice: Array in BODY_SLICES:
+		var start: float = slice[0]
+		var finish: float = slice[1]
+		var left := map_x(start)
+		_art_piece(Rect2(start, TOP_HEIGHT, finish - start, body_height), left, map_x(finish) - left, slice[2])
+	_build_top()
+
+
+func _build_top() -> void:
+	var limit := minf(2.0 * (ORNAMENT_LEFT.x - TOP_LEFT_END + _extra_left - MIN_ROPE), 2.0 * (BRACKET.x - ORNAMENT_RIGHT.y - MIN_ROPE))
+	_plate_extra = clampf(_plate_extra, 0.0, maxf(limit, 0.0))
+	var shift := _extra_left - _plate_extra * 0.5
+	var ornament_at := ORNAMENT_LEFT.x + shift
+	var plate_at := PLATE.x + shift
+	var plate_width := PLATE.y - PLATE.x + _plate_extra
+	var right_at := plate_at + plate_width
+	var bracket_at := BRACKET.x + _extra_left
+	var end_at := TOP_RIGHT_START + _extra_left + _extra_right
+	_art_piece(Rect2(0, 0, TOP_LEFT_END, TOP_HEIGHT), 0.0, TOP_LEFT_END, false)
+	_art_piece(Rect2(TOP_LEFT_END, 0, ORNAMENT_LEFT.x - TOP_LEFT_END, TOP_HEIGHT), TOP_LEFT_END, ornament_at - TOP_LEFT_END, true)
+	_art_piece(Rect2(ORNAMENT_LEFT.x, 0, ORNAMENT_LEFT.y - ORNAMENT_LEFT.x, TOP_HEIGHT), ornament_at, ORNAMENT_LEFT.y - ORNAMENT_LEFT.x, false)
+	_art_piece(Rect2(PLATE.x, 0, PLATE.y - PLATE.x, TOP_HEIGHT), plate_at, plate_width, true)
+	_art_piece(Rect2(ORNAMENT_RIGHT.x, 0, ORNAMENT_RIGHT.y - ORNAMENT_RIGHT.x, TOP_HEIGHT), right_at, ORNAMENT_RIGHT.y - ORNAMENT_RIGHT.x, false)
+	var rope_at := right_at + ORNAMENT_RIGHT.y - ORNAMENT_RIGHT.x
+	_art_piece(Rect2(ORNAMENT_RIGHT.y, 0, BRACKET.x - ORNAMENT_RIGHT.y, TOP_HEIGHT), rope_at, bracket_at - rope_at, true)
+	_art_piece(Rect2(BRACKET.x, 0, BRACKET.y - BRACKET.x, TOP_HEIGHT), bracket_at, BRACKET.y - BRACKET.x, false)
+	_art_piece(Rect2(BRACKET.y, 0, TOP_RIGHT_START - BRACKET.y, TOP_HEIGHT), bracket_at + BRACKET.y - BRACKET.x, end_at - (bracket_at + BRACKET.y - BRACKET.x), true)
+	_art_piece(Rect2(TOP_RIGHT_START, 0, BASE_SIZE.x - TOP_RIGHT_START, TOP_HEIGHT), end_at, BASE_SIZE.x - TOP_RIGHT_START, false)
+	_bar.position = Vector2(plate_at + 4.0, BAR_RECT.position.y)
+	_bar.size = Vector2(plate_width - 8.0, BAR_RECT.size.y)
+
+
+func _fit_bar_text(text: String) -> void:
+	if _bar.text == text:
+		return
+	_bar.text = text
+	var font := _bar.get_theme_font("font")
+	var wanted := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, BAR_FONT).x + BAR_PADDING
+	var inner := PLATE.y - PLATE.x - 8.0
+	var needed := maxf(wanted - inner, 0.0)
+	if absf(needed - _plate_extra) > 6.0 and _sheet != null:
+		_plate_extra = ceilf(needed)
+		_build_art()
+	var room := _bar.size.x
+	var font_size := BAR_FONT
+	while font_size > BAR_MIN_FONT and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + BAR_PADDING > room:
+		font_size -= 1
+	_bar.add_theme_font_size_override("font_size", font_size)
+
+
+func _fit_minimap() -> void:
+	if minimap == null:
+		return
+	var left := map_x(MINIMAP_RECT.position.x)
+	var fit := Vector2(map_x(MINIMAP_RECT.end.x) - left, MINIMAP_RECT.size.y)
+	var extent := WorldMap.size()
+	var aspect := extent.x / extent.y
+	var area := Vector2(fit.y * aspect, fit.y) if fit.x / fit.y > aspect else Vector2(fit.x, fit.x / aspect)
+	minimap.position = Vector2(left, MINIMAP_RECT.position.y) + (fit - area) * 0.5
+	minimap.size = area
 
 
 func covers(screen: Vector2) -> bool:
 	if not visible:
 		return false
 	var local := (screen - position) / scale
-	return local.y >= BODY_TOP and local.x >= 0.0 and local.x <= BASE_SIZE.x
+	return local.y >= BODY_TOP and local.x >= 0.0 and local.x <= size.x
 
 
 func _build_minimap() -> void:
@@ -119,16 +266,52 @@ func _build_minimap() -> void:
 
 func _build_plates() -> void:
 	_population = _plate(0, "art/ui/ingame/ingame/resource_population")
-	_idle = _plate(1, "art/ui/banners/idle_villager")
 	_clock = _plate(2, "")
-	var idle_button := Button.new()
-	idle_button.flat = true
-	idle_button.position = Vector2(PLATE_X, ROWS[1])
-	idle_button.size = Vector2(PLATE_WIDTH, ROW_HEIGHT)
-	idle_button.tooltip_text = "Select an idle settler (click again for the next)"
-	idle_button.focus_mode = Control.FOCUS_NONE
-	idle_button.pressed.connect(_select_idle)
-	add_child(idle_button)
+	_build_shipment_plate()
+
+
+func _build_shipment_plate() -> void:
+	var civ := MatchSetup.civ_selector(session.hero.player)
+	var top: float = ROWS[1]
+	_flag = TextureButton.new()
+	_flag.texture_normal = UiArt.texture(FLAG_ART % [civ, "normal"])
+	_flag.texture_hover = UiArt.texture(FLAG_ART % [civ, "high"])
+	_flag.texture_pressed = UiArt.texture(FLAG_ART % [civ, "click"])
+	_flag.ignore_texture_size = true
+	_flag.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_flag.position = Vector2(PLATE_X + 2, top + 4)
+	_flag.size = Vector2(FLAG_SIZE, FLAG_SIZE)
+	_flag.focus_mode = Control.FOCUS_NONE
+	_flag.pressed.connect(func() -> void: session.home_city_requested.emit())
+	add_child(_flag)
+	_ready_label = _label(Vector2(PLATE_X + FLAG_SIZE - 14, top + 2), Vector2(16, 16), 13, HORIZONTAL_ALIGNMENT_RIGHT)
+	_ready_label.add_theme_color_override("font_color", UiArt.GOLD)
+	_xp_label = _label(Vector2(PLATE_X + FLAG_SIZE + 2, top + 8), Vector2(PLATE_WIDTH - FLAG_SIZE - 4, 14), 10, HORIZONTAL_ALIGNMENT_CENTER)
+	_xp_bar = TextureProgressBar.new()
+	_xp_bar.texture_under = UiArt.texture(XP_EMPTY_ART)
+	_xp_bar.texture_progress = UiArt.texture(XP_FULL_ART)
+	_xp_bar.nine_patch_stretch = true
+	_xp_bar.position = Vector2(PLATE_X + FLAG_SIZE + 4, top + 26)
+	_xp_bar.size = Vector2(PLATE_WIDTH - FLAG_SIZE - 8, 7)
+	_xp_bar.max_value = 1.0
+	_xp_bar.step = 0.0
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_xp_bar)
+
+
+func _update_shipment_plate() -> void:
+	if _flag == null:
+		return
+	var player := session.hero.player
+	var ready := HomeCity.ready_count(player)
+	var cost := HomeCity.next_cost(player)
+	_ready_label.text = str(ready) if ready > 0 else ""
+	_xp_bar.value = HomeCity.xp(player) / maxf(cost, 1.0)
+	_xp_label.text = "%d / %d" % [floori(HomeCity.xp(player)), roundi(cost)]
+	_flag.modulate = Color(1.25, 1.2, 1.0) if ready > 0 and fmod(Time.get_ticks_msec() / 500.0, 2.0) < 1.0 else Color.WHITE
+	var transit := HomeCity.in_transit(player)
+	_flag.tooltip_text = "Home City: %s  (H)\nXP %d / %d for the next shipment, %d ready%s" % [str(HomeCity.state(player).get("city", "")),
+		floori(HomeCity.xp(player)), roundi(cost), ready, "\n%s arriving in %d s" % [Techs.display(str(transit["card"])), ceili(float(transit["left"]))] if not transit.is_empty() else ""]
 
 
 func _plate(row: int, icon_art: String) -> Label:
@@ -317,16 +500,16 @@ func _process(_delta: float) -> void:
 	for index in RESOURCE_KINDS.size():
 		_resource_labels[index].text = str(floori(Economy.amount(player, RESOURCE_KINDS[index])))
 	_population.text = "%d/%d" % [Economy.population(player), Economy.population_cap(player)]
-	_idle.text = str(_idle_settlers().size())
 	var seconds := int(Time.get_ticks_msec() / 1000.0 - _started)
 	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
 	var progress := Economy.age_progress(player)
 	var sky: SkyCycle = get_tree().current_scene.get("sky") if get_tree().current_scene else null
 	var clock := "  -  %s %s" % [sky.clock_text(), sky.weather_name()] if sky else ""
 	if progress < 0.0:
-		_bar.text = "%s  -  %s%s" % [Economy.age_name(player), MatchSetup.map_title(MatchSetup.map_id), clock]
+		_fit_bar_text("%s  -  %s%s" % [Economy.age_name(player), MatchSetup.map_title(MatchSetup.map_id), clock])
 	else:
-		_bar.text = "Advancing to the %s  %d %%" % [Economy.AGE_NAMES[Economy.age(player) + 1], floori(progress * 100.0)]
+		_fit_bar_text("Advancing to the %s  %d %%" % [Economy.AGE_NAMES[Economy.age(player) + 1], floori(progress * 100.0)])
+	_update_shipment_plate()
 	_update_grid()
 	_update_info()
 
@@ -338,10 +521,26 @@ func _update_grid() -> void:
 	if building and building.player == player and building.is_complete():
 		for trained: String in building.trains:
 			var price := building.train_cost(trained)
-			entries.append({"unit": trained, "train": true, "cost": price, "locked": Economy.age_problem(player, trained), "action": func() -> void:
+			var locked := Economy.age_problem(player, trained)
+			if locked == "" and Economy.count_of(player, trained) >= Techs.build_limit(player, trained) and Techs.build_limit(player, trained) >= 0:
+				locked = Economy.limit_problem(player, trained, building.batch(trained))
+			entries.append({"unit": trained, "train": true, "cost": price, "locked": locked, "batch": building.batch(trained), "action": func() -> void:
 				var problem := building.train(trained)
 				if problem != "":
 					session.notice.emit("Can't train %s: %s" % [_display(trained), problem])})
+		for tech: String in building.techs_offered():
+			var reason := Techs.problem(player, tech)
+			var queued := building.queue.has(Techs.PREFIX + tech)
+			entries.append({"tech": tech, "cost": Techs.cost(player, tech), "locked": "" if queued or reason == "already being researched" else reason,
+				"queued": queued, "action": func() -> void:
+				var problem := building.research(tech)
+				if problem != "":
+					session.notice.emit("Can't research %s: %s" % [Techs.display(tech), problem])})
+		if building.unit_name == TradeRoutes.POST and int(building.get_meta("socket_route", -1)) >= 0:
+			var mode := str(building.get_meta("trade_mode", "XP"))
+			entries.append({"label": "Coin" if mode == "XP" else "XP", "trade": true, "action": func() -> void:
+				building.set_meta("trade_mode", "Gold" if str(building.get_meta("trade_mode", "XP")) == "XP" else "XP")
+				session.notice.emit("Trading Post now trades for %s" % ("coin" if str(building.get_meta("trade_mode")) == "Gold" else "experience"))})
 		if building.unit_name == "TownCenter" and Economy.age(player) + 1 < Economy.AGE_NAMES.size():
 			var next := Economy.age(player) + 1
 			entries.append({"age": next, "cost": Economy.next_age_cost(player), "action": func() -> void:
@@ -350,17 +549,46 @@ func _update_grid() -> void:
 					session.notice.emit("Can't advance: %s" % problem)})
 		if not building.queue.is_empty():
 			entries.append({"label": "Cancel", "action": building.cancel_last})
+	elif session.rts.builders().is_empty() and _selected_wagon() != null:
+		var wagon := _selected_wagon()
+		for unit_name in wagon.special_buildings():
+			var locked := Economy.limit_problem(player, unit_name)
+			if locked == "" and not wagon.is_wagon():
+				locked = Economy.age_problem(player, unit_name)
+			entries.append({"unit": unit_name, "cost": {} if wagon.is_wagon() else Economy.price(player, unit_name), "locked": locked, "action": func() -> void:
+				var problem := Economy.limit_problem(player, unit_name)
+				if problem != "":
+					session.notice.emit("Can't build %s: %s" % [_display(unit_name), problem])
+				else:
+					session.placer.begin(unit_name, wagon)})
 	elif not session.rts.builders().is_empty():
 		for unit_name in Economy.buildings_for(player):
-			var price := Economy.cost_of(AssetCache.unit(unit_name).get("proto", {}))
-			entries.append({"unit": unit_name, "cost": price, "locked": Economy.age_problem(player, unit_name), "action": func() -> void:
+			var price := Economy.price(player, unit_name)
+			var locked := Economy.age_problem(player, unit_name)
+			if locked == "":
+				locked = Economy.limit_problem(player, unit_name)
+			entries.append({"unit": unit_name, "cost": price, "locked": locked, "action": func() -> void:
 				var problem := Economy.age_problem(player, unit_name)
+				if problem == "":
+					problem = Economy.limit_problem(player, unit_name)
 				if problem != "":
 					session.notice.emit("Can't build %s: %s" % [_display(unit_name), problem])
 				else:
 					session.placer.begin(unit_name)})
-	var key := ",".join(entries.map(func(entry: Dictionary) -> String: return str(entry.get("unit", entry.get("label", entry.get("age", ""))))))
-	key += ":%d" % (building.get_instance_id() if building else 0)
+	var owner_id := building.get_instance_id() if building else 0
+	if owner_id != _page_owner:
+		_page_owner = owner_id
+		_page = 0
+	if entries.size() > _cells.size():
+		var per_page := _cells.size() - 1
+		var pages := ceili(float(entries.size()) / per_page)
+		_page = _page % pages
+		entries = entries.slice(_page * per_page, (_page + 1) * per_page)
+		entries.append({"label": "More", "more": true, "action": func() -> void: _page += 1})
+	else:
+		_page = 0
+	var key := ",".join(entries.map(func(entry: Dictionary) -> String: return str(entry.get("unit", entry.get("tech", entry.get("label", entry.get("age", "")))))))
+	key += ":%d:%d" % [owner_id, _page]
 	if key != _grid_key:
 		_grid_key = key
 		for index in _cells.size():
@@ -377,13 +605,31 @@ func _update_grid() -> void:
 				cell.texture_normal = UiArt.texture(age_art) if UiArt.texture(age_art) else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "Age %s" % Economy.AGE_NUMERALS[int(entry["age"])]
 				cell.tooltip_text = "Advance to the %s\n%s, %d s" % [Economy.AGE_NAMES[int(entry["age"])], Economy.cost_text(entry["cost"]), roundi(Economy.AGE_UP_SECONDS[int(entry["age"])])]
+			elif entry.has("tech"):
+				var tech := str(entry["tech"])
+				var tech_icon := Techs.icon(tech)
+				cell.texture_normal = tech_icon if tech_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if tech_icon else Techs.display(tech).left(8)
+				cell.tooltip_text = "%s\n%s, %d s" % [Techs.display(tech), Economy.cost_text(entry["cost"]), roundi(Techs.points(player, tech))]
+				if Techs.rollover(tech) != "":
+					cell.tooltip_text += "\n" + Techs.rollover(tech)
+				if str(entry.get("locked", "")) != "":
+					cell.tooltip_text += "\n" + str(entry["locked"]).capitalize()
+					var age := Techs.required_age(tech)
+					_cell_labels[index].text = Economy.AGE_NUMERALS[age] if Economy.age(player) < age else ""
 			else:
 				cell.texture_normal = _icon(unit_name) if unit_name != "" else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "" if unit_name != "" else str(entry.get("label", ""))
 				cell.tooltip_text = ("%s\n%s" % [_display(unit_name), Economy.cost_text(entry["cost"])]) if unit_name != "" else str(entry.get("label", ""))
+				if int(entry.get("batch", 1)) > 1:
+					cell.tooltip_text += "\nTrains %d at once" % int(entry["batch"])
+					_cell_labels[index].text = "x%d" % int(entry["batch"])
+				if entry.get("more", false):
+					cell.tooltip_text = "Show more commands"
 				if str(entry.get("locked", "")) != "":
 					cell.tooltip_text += "\n" + str(entry["locked"]).capitalize()
-					_cell_labels[index].text = Economy.AGE_NUMERALS[Economy.required_age(unit_name)]
+					if Economy.age_problem(player, unit_name) != "":
+						_cell_labels[index].text = Economy.AGE_NUMERALS[Economy.required_age(unit_name, player)]
 			cell.pressed.connect(entry["action"])
 	var aging := Economy.age_progress(player)
 	for index in mini(entries.size(), _cells.size()):
@@ -406,6 +652,18 @@ func _update_grid() -> void:
 			if count > 0 and building.queue[0] == str(entry["unit"]):
 				bar.visible = true
 				_set_bar(bar, building.train_fraction())
+		if entry.get("queued", false):
+			_cells[index].modulate = Color(0.75, 0.75, 0.6)
+			if building.queue[0] == Techs.PREFIX + str(entry["tech"]):
+				bar.visible = true
+				_set_bar(bar, building.train_fraction())
+
+
+func _selected_wagon() -> Unit:
+	for unit: Unit in session.rts.selected:
+		if is_instance_valid(unit) and unit.is_alive() and unit.player == session.hero.player and not unit.special_buildings().is_empty():
+			return unit
+	return null
 
 
 func _update_info() -> void:
@@ -427,6 +685,8 @@ func _update_info() -> void:
 		var text := "HP %d / %d" % [ceili(building.hp), ceili(building.max_hp)]
 		if building.pop_cap > 0 and building.is_complete():
 			text += "  -  houses %d" % building.pop_cap
+		for kind: String in building.autogather:
+			text += "\n+%.2f %s per second" % [float(building.autogather[kind]), Economy.LABELS.get(kind, kind)]
 		_details.text = text
 		_set_work_rows(_building_work(building))
 		_set_queue(building.queue.slice(1) if building.player == session.hero.player and building.is_complete() else [])
@@ -462,8 +722,20 @@ func _building_work(building: Building) -> Array[Dictionary]:
 	elif not building.queue.is_empty():
 		var training: String = building.queue[0]
 		var more := building.queue.size() - 1
-		rows.append({"icon": _icon(training), "caption": "Training %s%s" % [_display(training), "  (+%d queued)" % more if more > 0 else ""],
+		var verb := "Researching" if Building.is_tech_entry(training) else "Training"
+		var amount := building.batch(training)
+		rows.append({"icon": _icon(training), "caption": "%s %s%s%s" % [verb, "%d " % amount if amount > 1 else "", _display(training), "  (+%d queued)" % more if more > 0 else ""],
 			"value": building.train_fraction()})
+	var transit := HomeCity.in_transit(player)
+	if building.unit_name == "TownCenter" and building.is_complete() and not transit.is_empty():
+		var card := str(transit["card"])
+		rows.append({"icon": Techs.icon(card), "caption": "Shipment: %s  (%d s)" % [Techs.display(card), ceili(float(transit["left"]))],
+			"value": 1.0 - float(transit["left"]) / HomeCity.SHIPMENT_SECONDS})
+	if building.is_complete() and building.maintained_unit() != "":
+		var spawned := building.maintained_unit()
+		var waiting := Economy.limit_problem(player, spawned)
+		rows.append({"icon": _icon(spawned), "caption": "Next %s%s" % [_display(spawned), "  (%s)" % waiting if waiting != "" else ""],
+			"value": building.maintain_fraction()})
 	var aging := Economy.age_progress(player)
 	if building.unit_name == "TownCenter" and building.is_complete() and aging >= 0.0:
 		var next := mini(Economy.age(player) + 1, Economy.AGE_NAMES.size() - 1)
@@ -545,6 +817,8 @@ func _set_groups(groups: Dictionary) -> void:
 
 
 func _icon(unit_name: String) -> Texture2D:
+	if Building.is_tech_entry(unit_name):
+		return Techs.icon(Building.tech_of(unit_name))
 	var path := str(AssetCache.unit(unit_name).get("ui", {}).get("icon", ""))
 	return AssetCache.texture(path) if path != "" else null
 
@@ -556,7 +830,17 @@ func _picture(unit_name: String) -> Texture2D:
 
 
 func _display(unit_name: String) -> String:
-	return str(AssetCache.unit(unit_name).get("display_name", unit_name))
+	if Building.is_tech_entry(unit_name):
+		return Techs.display(Building.tech_of(unit_name))
+	return Techs.unit_display(session.hero.player if session and is_instance_valid(session.hero) else GameConfig.local_player, unit_name)
+
+
+func idle_settlers() -> Array[Unit]:
+	return _idle_settlers()
+
+
+func select_idle() -> void:
+	_select_idle()
 
 
 func _idle_settlers() -> Array[Unit]:

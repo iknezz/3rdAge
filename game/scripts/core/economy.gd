@@ -19,6 +19,8 @@ var gathered: Dictionary = {}
 var ages: Dictionary = {}
 var aging: Dictionary = {}
 var cheat_speed: Dictionary = {}
+var _count_frame := -1
+var _counts: Dictionary = {}
 
 
 func _physics_process(delta: float) -> void:
@@ -90,24 +92,69 @@ func set_age_state(player: int, current: int, progress: float, target: int) -> v
 		aging[player] = {"age": target, "left": total * (1.0 - progress), "total": total}
 
 
-func required_age(unit_name: String) -> int:
-	return int(float(AssetCache.unit(unit_name).get("proto", {}).get("allowedage", 0)))
+func required_age(unit_name: String, player := 0) -> int:
+	return maxi(int(float(Techs.proto(player, unit_name).get("allowedage", 0))), 0)
 
 
 func age_problem(player: int, unit_name: String) -> String:
-	var needed := required_age(unit_name)
+	var needed := required_age(unit_name, player)
 	return "" if age(player) >= needed else "needs the %s" % AGE_NAMES[clampi(needed, 0, AGE_NAMES.size() - 1)]
 
 
+func price(player: int, unit_name: String) -> Dictionary:
+	return cost_of(Techs.proto(player, unit_name))
+
+
+func invalidate_counts() -> void:
+	_count_frame = -1
+
+
+func count_of(player: int, unit_name: String) -> int:
+	var frame := Engine.get_process_frames()
+	if frame != _count_frame:
+		_count_frame = frame
+		_counts.clear()
+		for node in get_tree().get_nodes_in_group("units"):
+			var unit := node as Unit
+			if unit and unit.life != Unit.Life.DEAD:
+				_bump(unit.player, unit.unit_name, 1)
+		for node in get_tree().get_nodes_in_group("buildings"):
+			var building := node as Building
+			if building == null or building.dying:
+				continue
+			_bump(building.player, building.unit_name, 1)
+			for entry: String in building.queue:
+				if not Building.is_tech_entry(entry):
+					_bump(building.player, entry, building.batch(entry))
+	return int(_counts.get("%d|%s" % [player, unit_name], 0))
+
+
+func _bump(player: int, unit_name: String, amount: int) -> void:
+	var key := "%d|%s" % [player, unit_name]
+	_counts[key] = int(_counts.get(key, 0)) + amount
+
+
+func limit_problem(player: int, unit_name: String, adding := 1) -> String:
+	var limit := Techs.build_limit(player, unit_name)
+	if limit < 0:
+		return ""
+	if limit == 0 or count_of(player, unit_name) + adding > limit:
+		return "limit of %d reached" % maxi(limit, 0)
+	return ""
+
+
 func civ_entry(player: int) -> Dictionary:
-	return AssetCache.manifest.get("civs", {}).get(MatchSetup.civ_selector(player), {})
+	return AssetCache.manifest.get("civs", {}).get(Techs.civ_of(player), {})
 
 
 func buildings_for(player: int) -> Array[String]:
 	var result: Array[String] = []
 	for entry: Dictionary in civ_entry(player).get("buildings", []):
 		var name := str(entry.get("name", ""))
-		if name != "" and not EXCLUDED_BUILDINGS.has(name) and not AssetCache.unit(name).is_empty():
+		if name != "" and not EXCLUDED_BUILDINGS.has(name) and not AssetCache.unit(name).is_empty() and Techs.is_enabled(player, name) != 0:
+			result.append(name)
+	for name: String in _extra_enabled(player, true):
+		if not result.has(name) and not EXCLUDED_BUILDINGS.has(name):
 			result.append(name)
 	if result.is_empty():
 		for name: String in GameConfig.BUILDABLE:
@@ -118,8 +165,8 @@ func buildings_for(player: int) -> Array[String]:
 func house_for(player: int) -> String:
 	var best := "Manor"
 	for name in buildings_for(player):
-		var proto: Dictionary = AssetCache.unit(name).get("proto", {})
-		if required_age(name) == 0 and float(proto.get("populationcapaddition", 0)) >= 10.0:
+		var proto: Dictionary = Techs.proto(player, name)
+		if required_age(name, player) == 0 and float(proto.get("populationcapaddition", 0)) >= 10.0:
 			return name
 	return best
 
@@ -128,14 +175,33 @@ func trainable_for(player: int) -> Array[String]:
 	var result: Array[String] = []
 	for entry: Dictionary in civ_entry(player).get("units", []):
 		var name := str(entry.get("name", ""))
-		if name != "" and not AssetCache.unit(name).is_empty() and not result.has(name):
+		if name != "" and not AssetCache.unit(name).is_empty() and not result.has(name) and Techs.is_enabled(player, name) != 0:
+			result.append(name)
+	for name: String in _extra_enabled(player, false):
+		if not result.has(name):
 			result.append(name)
 	if result.is_empty():
 		for name: String in GameConfig.TRAINABLE:
 			result.append(name)
-	var villager := villager_for(player)
-	if not result.has(villager):
-		result.append(villager)
+		if not result.has(villager_for(player)):
+			result.append(villager_for(player))
+	return result
+
+
+func _extra_enabled(player: int, want_buildings: bool) -> Array[String]:
+	var result: Array[String] = []
+	var listed := {}
+	for entry: Dictionary in civ_entry(player).get("buildings", []) + civ_entry(player).get("units", []):
+		listed[str(entry.get("name", "")).to_lower()] = true
+	for key: String in Techs.enabled_list(player):
+		if listed.has(key):
+			continue
+		var manifest := AssetCache.unit(key)
+		if manifest.is_empty() or manifest.has("stub"):
+			continue
+		var is_building := Techs.types_of(key).has("building")
+		if is_building == want_buildings and not Techs.types_of(key).has("abstractwall"):
+			result.append(str(manifest.get("unit", key)))
 	return result
 
 
@@ -218,7 +284,7 @@ func population(player: int) -> int:
 
 
 func population_cap(player: int) -> int:
-	var total := 0
+	var total := Techs.pop_bonus(player)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building and building.player == player and building.is_complete():

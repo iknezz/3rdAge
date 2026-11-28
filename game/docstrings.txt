@@ -8,7 +8,8 @@ project.godot
 config/name "3rdAge" decides where user:// points: %APPDATA%\Godot\app_userdata\3rdAge on Windows, which is
 where importer/main.py writes the cache. Changing the name or enabling a custom user dir moves user:// and
 must be mirrored in importer/main.py (GODOT_PROJECT_NAME / default_cache_dir).
-Autoloads: GameConfig (constants, input map), AssetCache (cache loading), Music (soundtrack). Physics runs at
+Autoloads: GameConfig (constants, input map), AssetCache (cache loading), Music (soundtrack), Techs (tech
+tree, after Economy and MatchSetup). Physics runs at
 60 Hz with physics interpolation on, so units move smoothly at any frame rate.
 After a fresh checkout run `godot --headless --path game --import` once (or open the project in the editor)
 so Godot registers the class_name scripts in game/.godot (gitignored).
@@ -334,6 +335,32 @@ Builds what a unit looks like from its manifest:
   instead: every attachment model's root bone (bone_hat, bone_sword, bone_gun) is its grip frame, and
   bone_gun's 90 degree turn is what keeps the musket upright with the stock under the barrel. Without it the
   musket lay on its side.
+  Exception (ROOT_GRIP_REACH, 0.5): the root bone only stands in when it sits at the model's origin, as every
+  grip bone does (bone_gun, bone_master of the villagers' tools, Bip01 Prop01: 0-0.12 units away). When it is
+  farther, the model is a whole creature placed by its own origin, as in AoE3: the Stagecoach's horses (no
+  from_bone) and the covered wagon's horses (from_bone "hotspot", which they do not have) have their root
+  HS Bone Master, the horse's hips, 1.43 units up and turned like every Biped root, and placing them by it
+  laid them on their sides, half in the ground. The only other such models, the fishing boats' fishermen (root
+  Bip01, 1.12 up), belong to cinematic clips without a target bone and are never attached.
+  Synced attachments (riders, wagon horses, artillery crews; _add_synced, _attach_for, compose): AoE3 builds
+  every cavalry unit as a horse body with the rider as a separate model on its saddle bone
+  (sync_anims="1"), and the rider has its own clips under the same names as the horse's (Idle, Walk, Run,
+  Attack_melee, Death_by_range ...). The game never played them, so every rider stood in its bind pose:
+  the Hussar's light-cavalry rider is modelled standing and stood upright on its horse. Now each synced
+  attachment with anims and a skeleton is remembered in _synced; compose() appends the rider's clip of the
+  same anim name (the same variant index when it has one, else its heaviest) to the horse's animation,
+  retargeted to the rider skeleton's path and stretched to the horse clip's length, so one AnimationTree
+  drives both. The rider's own attachments (sword, carbine, pistol, lance, bow, torch) are nested in its
+  definition and switch with the rider's anims: _attach_for also attaches those to the rider's bones
+  (keys tagged "0>" for the first synced model) so they show, hide and swap like the unit's own (the
+  Dragoon's carbine for its sword in melee). muzzle_position finds the rider's gun through those keys.
+  Dropped tracks (_fill_dropped_tracks, AssetCache.clip_rest): Godot's glTF loader drops animation tracks
+  that equal the clip skeleton's rest. The Cuirassier's and both Outlaw Riders' rider models have their
+  root bone 1.14 units up (a standing bind) while the idle clips were sampled on a rider whose root is at
+  0 and hold it still, so their idle lost the root track and the rider stood up again whenever idle (the
+  legs still bent). For synced attachments the missing root position and any missing rotation is put
+  back as a constant key from the clip's rest when it differs from the model's; bone lengths are left
+  alone so proportions never change.
   Only the grip bone's position and rotation are used, never its scale: the villagers' berry basket
   (bowl_villager) has a root bone scaled to 0.24 whose child scales back up 4.19x, and inverting the whole
   transform made the basket four times too big.
@@ -405,6 +432,11 @@ scripts/view/unit_sounds.gd (UnitSounds)
 ========================================
 One per UnitVisual. Picks a unit's soundsets by sound type and civ (manifest "sounds", the selectors' Civ,
 "*" as fallback).
+Footsteps: the walk/run clips' FootstepLeft/Right tags carry a footprinttype; horse steps ("Horse": every
+cavalry unit, wagon and Stagecoach horse) now play one of AoE3's HorseHoof1-4 sets (manifest sounds
+"hoofsteps") instead of the human GenericFootsteps. Voice lines: every cavalry unit's Select, Acknowledge,
+Attack, Grunt (CavalryGrunt) and Death sets are converted and resolve for the nations that train it
+(autotest cavalry checks all of them).
 voice(type): the unit's voice line through Sfx.voice (Select, Acknowledge, Attack, KnockOut,
 KnockOutRevived). play(type): a positional sound at the unit's chest (Death, Grunt). damaged(): a grunt
 now and then (GRUNT_CHANCE, GRUNT_COOLDOWN).
@@ -533,8 +565,9 @@ scripts/sim/building.gd (Building)
     as it is built; set_progress swaps the construction stage models (scaffold at 0, 33 and 66 %, the house
     at 100 %). Training: train(name) checks the building is finished, the queue (5), population and cost,
     spends, queues; the first queued unit trains for its proto's trainpoints seconds, then "trained" asks
-    the world to spawn it in front of the building. cancel_last() refunds. Only units in
-    GameConfig.TRAINABLE (Settler) are offered.
+    the world to spawn it in front of the building. cancel_last() refunds. What it trains is its proto's
+    <Train> list limited to the nation's units (see "Techs" at the end of this file for research, limits,
+    batches and the special functions).
 
 scripts/view/object_visual.gd (ObjectVisual)
     Model of a building or resource: picks the body variant (following a submodel), with the construction
@@ -542,11 +575,28 @@ scripts/view/object_visual.gd (ObjectVisual)
     once so it doesn't change between stages. make_ghost() gives every mesh a see-through green or red
     material for placement previews. bounds() measures the model for collider heights; set_selected draws a
     ring.
+    Nation and age: for a player's object (owner above 0) build() sets the Civ selector to the owner's
+    nation (Techs.civ_of), so selectors_for() adds that nation's Culture, and Tech to Techs.visual_tech:
+    the art files switch a building's model with techs, mostly the shared age techs every nation's age-up
+    activates (ColonializeBritish -> Colonialize, IndustrializeBritish -> Industrialize; Colonialize carries
+    AoE3's UpdateVisual effect for buildings), and Outposts / Blockhouses with their upgrades
+    (FrontierOutpost, FortifiedOutpost). Discovery Age buildings are AoE3's shared generic models
+    (towncenter_generic, house_generic_a ...); from the Colonial Age each culture has its own (west_tc_age2,
+    med_tc_age2, east_tc_age2), and the Industrial Age its last ones (..._age3). Churches are per nation.
+    refresh_tech() re-reads Techs.visual_tech and swaps the model when it changed (keeping the construction
+    stage and damage); Building.refresh_from_techs calls it after every tech change of its owner (Techs
+    _flush), so a whole town changes when the player ages up, and buildings placed later and the placement
+    ghost start with the current age's model. Before, every building used the default British selectors:
+    each nation showed the British Discovery Age buildings forever.
 
 scripts/view/variants.gd (Variants)
     The one variant picker for units and objects: exact matches on selectors, pNN branches as thresholds
     (largest one not above the selector value), and a random pick among equally good matches (villager
     bodies, tree shapes, hats). selectors_for() adds Culture from the manifest's civ table.
+    When no variant matches every selector, pick() drops RELAXED selectors one after another (Culture, then
+    Civ, then Tech) and tries again. Before, it fell back to the first variant, which for buildings is the
+    first construction stage: a nation whose culture a cache lacks (a cache imported before buildings had
+    their cultures) would have shown bare foundations.
 
 scripts/view/build_placer.gd (BuildPlacer)
     The building ghost shared by RTS view (mouse ground point) and 1st/3rd person (crosshair point, at
@@ -910,7 +960,10 @@ sim/unit.gd, sim/building.gd (puppets)
 dev/net_test.gd
     --net-test=host|client --out=<dir> from the main menu: the host opens the lobby, waits for a player,
     starts; the client joins 127.0.0.1, runs its hero forward for 3 s, orders its musketeers in RTS view,
-    and both print positions and take screenshots.
+    and both print positions and take screenshots. Then the client (French by default) turns on the
+    resource and speed cheats, places a Market and its nation's house through the host (the second order
+    queued behind the first), researches Gang Saw at the finished Market and prints whether the tech is
+    active on the client and its villagers' new chop rate; the host prints player 2's buildings and tech.
 
 
 Sky, weather, fog of war, chat and cheats
@@ -1130,7 +1183,12 @@ view/aoe_particles.gd (AoeParticles), shaders none
     stage curve, colour and opacity from the colour and opacity stages over each particle's life, speed
     stages as damping, sprite-sheet frames, additive blending for materialtype 1, camera-facing quads or
     flat quads for appearance type 2 (craters, shockwaves, tumbling clods), velocity-aligned for
-    orientbymotion. Lengths scale by 0.85 like the rest of the world. Templates are freed when the game
+    orientbymotion. Lengths scale by 0.85 like the rest of the world.
+    Additive emitters have fog turned off (disable_fog). Their textures (flame_1-3, flame_8frames,
+    ground_fire: DXT1 without alpha) rely on a black background that adds nothing, but Godot mixes the fog
+    colour into transparent materials, so every flame quad's black became fog grey and burning buildings
+    showed pale rectangles around their flames: strong in fog and rain, faint even in clear weather (base
+    haze). The alpha-blended smoke keeps its fog; its background is transparent. Templates are freed when the game
     closes (AssetCache._exit_tree).
     Where they play: cannon impacts (the attack's impact effect, by surface: wood on buildings, water,
     grass), musket shots (musketshot set at the muzzle, gun impact by surface), Particles tags on
@@ -1336,3 +1394,389 @@ autotest fields
     inside the field, two stay idle) and one settler to the Plantation by right-clicking its ground;
     screenshots of both fields and of a Mill placement ghost with its field.
 
+
+
+Techs: the AoE3 tech tree for every nation
+==========================================
+scripts/core/techs.gd (autoload Techs)
+    Loads techs.json from the cache (written by importer/techs.py, format in docs/cache.md) and keeps, per
+    player, what AoE3 keeps: which techs are active (in the order they became active), each tech's status
+    (obtainable / unobtainable, changed by TechStatus effects), the Data effects that change protos, which
+    protos and tactic actions are enabled, renamed units (SetName), the free population from techs and
+    resource trickles. Nothing about a nation is hard-coded: setup_player() activates the nation's Age0 tech
+    from civs.xml (Age0British ...), and every age reached activates its age tech (ColonializeBritish, which
+    in turn activates Colonialize) through Economy.age_reached, on the host and on clients alike.
+_load()
+    Reads techs.json once. A cache made before the tech tree existed has none: the game then runs without
+    techs (nothing to research, no Manor Settler) and logs a warning to re-run the importer.
+setup_match()
+    Called by main.gd after MatchSetup.apply(), on the host and on every client, so all machines start
+    from the same tech state. Clients then only hear about researched techs ("tech" world event).
+activate(player, name, announce)
+    Marks the tech active and applies its effects in order. TechStatus active activates the named tech
+    too (RGRedcoats activates GuardMusketeers, as in AoE3), obtainable/unobtainable sets the status.
+    Data effects on ProtoUnit targets are stored; on a Player target, PopulationCap adds free population
+    (Imperial Immigrants), Resource adds Food/Wood/Gold once (host only), ResourceTrickleRate adds a
+    trickle per second. Effects on techs (Cost, ResearchPoints) are kept for cost()/points(). After the
+    change every unit and building of that player refreshes its stats (deferred, once per frame).
+proto(player, unit_name) / manifest(player, unit_name)
+    The unit's proto with that player's effects applied, cached until the next activation. An effect
+    matches a proto when its target is the proto's name or one of its unit types (Unit, Building,
+    AbstractVillager, AbstractInfantry ...). AoE3's relativities: Absolute adds, Assign sets, Percent
+    multiplies the current value, BasePercent adds amount-1 times the base value, so Veteran (1.2), Guard
+    (1.3) and Imperial (1.5) Musketeers end at 150 + 30 + 45 + 75 = 300 hit points, like the real game.
+    Supported subtypes: Hitpoints, Damage, DamageBonus, DamageArea, MaximumRange, ROF, LOS,
+    MaximumVelocity, WorkRate, WorkRateSpecific, TrainPoints, BuildPoints, Cost, PopulationCapAddition,
+    BuildLimit, AllowedAge, Armor, plus Enable and ActionEnable. Damage, ranges and work rates pick the
+    protoaction named by the effect's action attribute, or all of them with allactions="1". A field the
+    proto does not have is only written by Assign (so +4 LOS never turns a missing LOS into 4).
+offered_at(player, building_name)
+    The techs a building shows: its proto's <Tech> list, sorted by page/column/row, keeping techs that are
+    obtainable for this player, not active, whose tech prerequisites are active (so only the next step of
+    Veteran -> Guard -> Imperial is shown), that have at least one effect the game supports and touch
+    something this nation has (relevant_protos, is_useful). Techs flagged HomeCity or AgeUpgrade
+    (politicians) and techs with an effect the game cannot do (InitiateRevolution, SetAge, Blockade,
+    TransformUnit, ResourceExchange) are never offered. The Shadow flag only hides a tech from AoE3's
+    tech-tree screen, so it is not a reason to hide it (German Doppelsoldner upgrades carry it). A tech
+    whose age is not reached is offered but locked.
+problem(player, name)
+    Why a tech cannot be researched now ("" when it can): already researched, not available, already
+    queued at any building of that player, a missing prerequisite tech, or the age.
+cost() / points()
+    The tech's cost (Food, Wood, Gold only) and research seconds, after Cost/ResearchPoints effects.
+action_enabled() / action_override()
+    A tactics action is on when a tech enabled it (ActionEnable) or, without such an effect, when its
+    tactics entry is not marked active="0". The British Manor's Spawn action is off in house.tactics and
+    turned on by Age0British; the Ottoman Town Center's MaintainSettlersOttoman by Age0Ottoman.
+build_limit()
+    The proto's BuildLimit after effects; -1 when the proto has none (no limit). Example: one Town Center,
+    two more from each nation's Fortressize tech (Portuguese one per age), Church/Capitol one, Manor 20.
+visual_tech()
+    For units and buildings whose models change with techs (Tech logic in the anim XML: veteranmusketeers,
+    guardmusketeers ..., colonialize / industrialize, frontieroutpost ...), the most recently activated
+    tech that has a model; "none" otherwise.
+batch_size()
+    Batch training from civs.xml <blocktrain> (Russians: Settlers x3 at the Town Center, Strelets x10,
+    Halberdiers x4, Musketeers x5 at the Blockhouse). One queue entry trains the whole batch, costs the
+    batch, and takes the unit's (modified) trainpoints once. That reading follows the data: Age0Russian
+    sets the Settler's trainpoints to 2.12 x 25 = 53 s, which only makes sense for a batch of three. It is
+    an assumption; AoE3's engine rule for batch times is not in the data files.
+
+scripts/sim/building.gd (techs, special functions)
+    Stats come from Techs.proto and are re-read by refresh_from_techs() (hit points keep their share,
+    construction keeps its share). The queue holds unit names and "tech:<Name>" entries, like AoE3's shared
+    queue; research(tech) checks the building offers it and Techs.problem, spends and queues; when it
+    finishes, Techs.activate runs and the host sends a "tech" world event. train() also checks build limits
+    (Economy.limit_problem) and batch sizes. Special functions, all read from the data:
+    - Spawn tactics actions fire once when construction completes (British Manor: one Settler). A house
+      placed complete at the start of a match does not spawn one.
+    - Maintain tactics actions keep producing a unit for free, one every trainpoints seconds, while under
+      its build limit and the population cap (Ottoman Town Center: Settlers, limit 25, 48 s each from
+      Age0Ottoman's +23 trainpoints; Mosque techs change both). A Maintain action that a tech did not
+      enable explicitly only runs when its unit is enabled for the player, so the Town Center's Asian
+      Dynasties spawns (ypSaiga, migrants) stay off.
+    - AutoGather protoactions with a Food/Wood/Gold rate trickle that resource while the building stands
+      (Dutch Bank: 2.75 coin per second).
+
+scripts/core/economy.gd (techs)
+    required_age, price, house_for, buildings_for, trainable_for read the player's modified protos.
+    trainable_for no longer forces the villager into a nation's list: Ottomans have no trainable Settler,
+    their Town Center produces them. count_of(player, name) counts units, buildings and queued units
+    (batches included), cached for the frame and invalidated when something is queued or spawned;
+    limit_problem() turns BuildLimit into "limit of N reached". population_cap adds Techs.pop_bonus.
+    civ_entry follows Techs.civ_of so tests can set up extra players.
+
+scripts/sim/unit.gd (techs)
+    Stats come from Techs.manifest; refresh_from_techs() re-reads them (hit points keep their share),
+    copies new damage/range/rate into the existing attacks (Combat.refresh, Attack.copy_stats) and, when
+    the unit's upgrade model changed, rebuilds its visual (_rebuild_visual). display_name() is the renamed
+    name ("Veteran Musketeer", "Mosque"). New units spawn with the current upgrade model (selectors Tech).
+
+scripts/view/console.gd (techs)
+    A building's grid lists what it trains, then its techs (tech icon, tooltip with cost, seconds and the
+    AoE3 description), locked ones dimmed with the age numeral, queued ones dimmed with a progress bar.
+    Batch units show "xN". With more than 18 commands the last cell is "More" and pages through them. The
+    work rows show "Researching ...", and the Ottoman Town Center's next free Settler. A building's info
+    shows its coin (or other) trickle.
+
+scripts/sim/enemy_ai.gd (techs)
+    Builds a Market (10 settlers, 350 wood) and its nation's infantry building (Barracks, or the Russian
+    Blockhouse, found by the AbstractBarracks2 unit type). _research() every 5 s, when it is not saving for
+    an age: among techs it can afford while keeping 150 of each spent resource, it prefers villager gather
+    rates, then upgrades for units it fields; other techs only when it has 1500 of everything. One
+    research per building at a time.
+
+scripts/net/net.gd (techs)
+    request_research / _research RPC for clients. _place now accepts any building of the player's nation
+    (it used to accept only Manor, Barracks and Town Center, so LAN clients of other nations could not
+    build their own houses), and checks age and build limits.
+
+main.gd (techs)
+    Techs.setup_match() at the start, notices for researched techs, apply_world_event("tech") on clients.
+    --civ=<Nation> (after "--") sets your nation for tests.
+
+autotest techs
+    tech_audit: for every nation, a test player researches everything it can, age by age, and the log
+    lists each building's trains, functions (houses, fields, spawns, trickles, attacks), build limit and
+    techs, the unit stats and villager gather rates after all techs, and buildings with no function.
+    Then, in the match: a Market tech and a military upgrade (an existing unit and a newly trained one are
+    compared), and the nation's own logic: a house (Manor Settler), the Town Center (batches, Ottoman free
+    Settlers) and a Dutch Bank. Run per nation with --civ=Ottomans etc.
+
+autotest ai_techs (--enemy-civ=<Nation>)
+    Twelve game minutes at 8x with the bot active; every 3 minutes the AI report (buildings, decisions),
+    then the techs the bot researched. --enemy-civ sets slot 2's nation.
+
+core/asset_cache.gd alpha_tested(art_path) and view/unit_visual.gd apply_team_color (cut-out flag)
+    A DDT's usage byte bit 1 means alpha test (cut-out). Textures with player-colour alpha and that bit
+    (the Plantation's vine rows, 36 building textures in all: Capitol, churches, docks, brick damage) now
+    get the see-through team shader, which drops alpha 0 and keeps the rest as the team-colour mask, like
+    the importer's own alpha-test guess. Before, the vine planes were drawn solid and single-sided, so a
+    Plantation showed its ground grooves but no plants. The flag is read from the texture's meta in the
+    manifest's file list, so no re-import is needed.
+
+
+Harvesting every resource (sim/resource_site.gd, sim/unit.gd, core/game_config.gd)
+    Checked on all 191 converted maps: every tree type (42 kinds on the maps, about 100,000 trees), the
+    BerryBush and every mine type (Mine, MineGold, MineTin, MineCopper) were already harvestable. Never
+    converted were the campaign mines (SPCMine, SPCSpanishShipRuins, ypSPCRockCrate), whales (gold for
+    fishing boats), resource crates and every huntable or herdable animal. The importer now converts
+    every proto a map places that has an InitialResource (importer/main.py map_object_protos), so those
+    exist too.
+    - Huntable animals (Huntable unit type) start alive with their idle animation. The first villager to
+      work one shoots it (its RangedAttack clip, AoE3's musket flash and shot sound), the animal plays its
+      Death clip and stays as a carcass (ResourceSite.kill, "killed" net event for clients), then villagers
+      butcher it with GatherHunt at the Huntable rate.
+    - Herdables (Sheep, Cow, Llama, Yak, Water Buffalo) are gathered with GatherHunt at the Herdable rate.
+    - Crates (AbstractResourceCrate) use the villager's CrateGather rate (8 per second) and GatherCrate.
+    - Animals and crates are not obstacles: they sit on PHYSICS_PICK, a layer only the RTS click ray uses,
+      and stay out of the navigation mesh, so units do not snag on a deer.
+    GATHER_FAMILIES gained Herdable and AbstractResourceCrate (so the next-resource search stays with the
+    same family), GATHER_ANIMS the hunting and crate clips (checked before the Food/Wood/Gold fallbacks,
+    because Bison and Pronghorn also carry the Food unit type), WORK_ANIMS GatherHunt and GatherCrate.
+    net.gd WORK_ANIMS appends them (and GatherFish) at the end, so older indices keep their meaning.
+view/object_visual.gd play_once(anim)
+    Plays one clip of an object (an animal's Death) once and holds its last frame.
+autotest harvest
+    Places one of every land resource type in the cache (84) on open ground with a Settler next to each,
+    orders them to gather for 40 game seconds and lists what each took; all 84 are harvested.
+
+Town Center shots (sim/building.gd launch_point, show_shot)
+    Buildings with a ranged attack fire from their model's launch-point bones (bone_launchpoint01-04 in
+    the Town Center's tower, the one nearest the target) instead of a point at 70 % of the building's
+    height, with AoE3's own musketshot particle set (musket fire, spark, flair and the two-second smoke),
+    the "gun" impact effect on the target and the shot sound named by the building's RangedAttack
+    animation tag (RifleShot for the Town Center). Clients play the same through the defend_shot event.
+autotest tc_shot
+    An enemy Musketeer next to your Town Center; pictures of the tower right after the shot and half a
+    second later.
+
+RTS console at any width (view/console.gd)
+    The console art is one 1024 x 256 texture. It is cut into slices: the body (from row 48) into five
+    columns, where the plain middle of the minimap frame (x 110-240) and the right panel's planks
+    (x 870-960) are tiled wider and everything else keeps its size; the top band (rope and the age bar)
+    into nine pieces, where the rope runs and the bar's plain dark plate (x 440-585) are tiled. _fit()
+    keeps the height share and scale as before and widens the console to the window's full width
+    (16:9 and wider), half of the extra width on each side; map_x() moves every control by the slices'
+    growth, so the grid, plates and resources keep their places and the minimap and the info panel get
+    wider. The age/map/clock/weather text measures itself: the plate grows until the text fits (up to the
+    room the rope leaves), and only then does the font shrink, down to 10 pt.
+
+Idle villagers (view/hud.gd _build_idle_button / _update_idle_button)
+    The idle-villager button left the console's middle plate and hangs in the RTS view's top-left corner,
+    below the view/FPS box (or in the corner when that box is off): AoE3's banner art
+    (art/ui/banners/idle_villager, its top 32 x 78 pixels), the number of idle villagers on it, shown only
+    in RTS view and only while someone is idle. A click selects the next idle villager and moves the
+    camera there (Console.select_idle, unchanged).
+
+
+Home City: XP, shipments, career and decks
+==========================================
+scripts/core/home_city.gd (autoload HomeCity, after Techs)
+    Reads homecity.json (written by importer/homecity.py: every nation's cards, default decks, home city
+    and explorer names, and AoE3's level table) and keeps two things:
+    - The career, saved in user://career.json: chosen nation and colour, and per nation the city name,
+      explorer name, Home City XP and decks (several, one active). A new nation starts with the city and
+      explorer names from its homecity file (London / Francis Drake ...) and AoE3's default deck.
+      level_of() follows homecitylevels.xml (level 1 at 0 XP, level 2 at 5,000 ...), max_deck() the deck
+      size of that level (20 at first). A card is unlocked when the level reaches the card's level
+      (AoE3 2007 spent skill points per level on cards; here a level unlocks all its cards).
+    - The match: per player XP towards the next shipment, total XP, shipments earned, cards sent (with
+      counts) and the shipment on its way.
+setup_match()
+    Called by main.gd after Techs.setup_match(). Your deck is your career's active deck; bots use their
+    nation's default deck; LAN clients send theirs to the host when they finish loading (Net._deck).
+add_xp(player, amount)
+    Host only. XP comes from: killing an enemy unit or building (its proto Bounty, e.g. Musketeer 10),
+    finishing a building (BuildBounty, e.g. Manor 27), the XPTrickle tech every nation has active from
+    the start (2 XP per second, from the data), Resource/ResourceTrickleRate XP effects of techs (Church
+    Mercantilism +2000) and treasures. Each time the XP reaches next_cost() a shipment is earned.
+next_cost()
+    The XP for the next shipment: 200, then 400, 625, 875 ... (FIRST_SHIPMENT 200, +200 per shipment,
+    +25 more each time), times 0.73 for the Spanish and 1.1 for the Germans (the community's figures for
+    those nations). AoE3 keeps this curve in the engine, not in its data files, and no published table
+    could be read, so these numbers are an approximation of the original's rising costs.
+card_problem(player, card) / send(player, card)
+    A card can be sent when it is in the deck, its age is reached, it has not been sent its max_count
+    times (unlimited for -1, and in the Imperial Age for infinite_in_last_age cards), its prerequisite
+    card was sent, a shipment is ready and none is already on its way. send() starts a 40 s trip
+    (SHIPMENT_SECONDS); on arrival the card's tech is activated (its stat effects apply through Techs,
+    like "TEAM Fast-building Houses") and main.gd delivers its FreeHomeCityUnit units at your Town
+    Center: villagers, soldiers, crates (placed as gatherable crates), wagons, and ships on the nearest
+    water. Clients see the state through the slow snapshot and send cards with Net.request_card.
+finish_match(player)
+    At victory or defeat all XP of the match is added to that nation's Home City XP and the career is
+    saved.
+
+Wagons (sim/unit.gd is_wagon, special_buildings, build_rate_for)
+    Units with build rates for named buildings only (no generic "Building" rate) can build those
+    buildings: wagons from cards (Covered Wagon: Town Center, Outpost Wagon, Fort Wagon, Bank Wagon,
+    Factory Wagon) and the Explorer (Trading Post, Town Center). Selecting one shows those buildings in
+    the console. Wagons (unit type AbstractWagon) place them for free and are used up when the building
+    is finished; the Explorer pays the normal price and stays. Bots put their wagons to work near their
+    Town Center. Build limits still apply (a second Town Center needs the Fortress Age).
+
+Console flag plate (view/console.gd _build_shipment_plate)
+    The middle plate shows your nation's flag button (AoE3's flag_<nation>_large art, highlighted while
+    a shipment is ready), the number of shipments ready and the original XP bar (core_ui/xp-bar_empty
+    and _full) with "XP / next". Clicking it or pressing H opens the shipment menu. A selected Town Center
+    shows the shipment on its way and its seconds.
+
+scripts/ui/shipment_menu.gd (ShipmentMenu)
+    The deck's cards grouped by age with AoE3's card icons and names; the tooltip has the description and
+    what the card ships. Cards that cannot be sent now are greyed (dim for a missing age, prerequisite or
+    used up; lighter when only waiting for XP). The footer shows the shipment on its way and the XP.
+
+scripts/ui/edit_empire.gd (EditEmpire, main menu "Edit Empire")
+    Nation (with its flag), colour, explorer name and city name, Home City level and XP, and the decks:
+    choose, rename, add or delete a deck, reset it to the default. Every card of the nation is listed by
+    age; locked cards show the level they need; clicking a card adds it to or removes it from the active
+    deck up to the level's deck size. Done saves the career and makes your nation and colour the lobby's
+    defaults (HomeCity.apply_to_lobby, also run by MatchSetup.reset()). The explorer's name is your hero's
+    name in matches. The main menu's frame has five plates, so Help and Credits now share one entry.
+
+main.gd (home city)
+    HomeCity.setup_match(), notices when a shipment is ready, sent and arrived, delivery of the units,
+    and Home City XP added at the end of a match.
+
+
+Treasures, trade routes, Trading Posts, natives, Saloon
+=======================================================
+scripts/sim/treasures.gd (Treasures, created by main.gd for maps from the cache)
+    Reads nuggets.json (importer/homecity.py, from AoE3's nuggets.xml). Every "Nugget" spot a map places
+    (random maps place them from the scripts; campaign maps too) becomes a treasure: one of the
+    treasures whose map types include the map's (WorldMap.data.map_types from rmSetMapType; for campaign
+    maps guessed from the most common tree type, e.g. TreeTexas -> texas), with a difficulty from its
+    distance to the nearest town (near 1-2, middle 2-3, far 3-4, as AoE3 puts harder ones farther out).
+    Specific treasure models placed by scenarios (NuggetWolfWagon ...) pick a treasure of that model.
+    Only treasures whose model, reward unit or tech exist in the cache are used. The model is shown with
+    its idle animation; the guardians (bears, wolves, cougars, jaguars, outlaws, pirates ...) are units
+    of GameConfig.GUARDIAN_PLAYER (9), an enemy of everyone, that fight with the normal AI and are sent
+    back when they chase more than 20 m from their post. Their bounty is XP for whoever kills them.
+    When no guardian is left, the first of your land units that is not a villager, wagon or ship within
+    2.6 m collects it: adjustresource (food, wood, coin or XP), spawnunit (units join you), convertunit
+    (the captive units join you), givetech, adjusthp / adjustspeed (the Explorer gets x amount hit
+    points or speed, through Techs.add_effect so later upgrades keep it). AoE3's own "applied" text is
+    the notice. The host decides; clients remove the treasure from a "treasure" world event.
+
+scripts/world/trade_routes.gd (TradeRoutes, TradeRoutes.current)
+    Reads traderoutes.json (route types from art/terrain/traderoutes.xml: dirt and snow with the Travois,
+    stone with the Stagecoach, train with engine, coal car, wagons and caboose; and data/traderoutes.xml:
+    level 1 turns dirt/snow into stone, level 2 stone into train) and the map's trade routes (random
+    maps: every rmBuildTradeRoute path, resampled every 6 m, with its terrain). Sockets are the map's
+    objects with the TradePostSocket type: trade-route sockets belong to the nearest route, native sockets
+    carry their tribe (SubCiv).
+    Path (_add_route, smooth, smooth_heights, resample): the 6 m samples turn by up to 35 degrees at the
+    script's waypoints, which made kinks in the ribbon and the rails. The corners are rounded with
+    SMOOTH_PASSES (6) passes of a 1-2-1 average (the ends stay put), then the path is resampled every
+    PATH_STEP (1.5) m along a Catmull-Rom curve (Vector2.cubic_interpolate). Heights along the path are
+    smoothed the same way (HEIGHT_PASSES 4) so the rails and the cars do not follow every bump of the
+    terrain. points / cumulative / length describe this smooth path; point_at() finds a distance on it
+    with a binary search.
+    Ribbon (_build_mesh): one AoE3 block (16 units, 13.6 m) wide, cut across into RIBBON_COLUMNS (8) strips,
+    every vertex at its own terrain height plus ROUTE_LIFT. With vertices only on the two edges, the ribbon
+    was a flat sheet between them and sank under the ground wherever the route runs on a raised strip
+    (between the two lakes of New England), so the road vanished under the travellers. AoE3's route textures run lengthwise along the image's X axis (the band of road or rails
+    sits in the middle rows, transparent above and below), so U follows the distance along the route
+    (one texture repeat per block) and V goes across (0 on the right edge, 1 on the left). With V along the
+    route, as before, the rails showed as short crosswise dashes that did not connect.
+    Rails (_build_track, _track_profile, extract_profile): on the train level the AoE3 track model
+    art/terrain/trade_route/train_straight_a.gr2 (one straight 16-unit piece: a ballast bed 3 units wide
+    and two rails 0.58 units high, textured with the same train_straight_a texture as the ribbon) is swept
+    along the path. extract_profile() takes the model's cross-section (its vertices at the lowest X,
+    told apart by height, side offset, V and normal) and the triangles between its first two columns of
+    vertices; the sweep repeats that cross-section at every path point (X along the path, Z to the side,
+    Y up, scaled by AOE3_UNIT_SCALE) so the rails run unbroken through the curves. Vertices low on the bed
+    follow the terrain beside the track, the rail tops stay level at the path height. rail_top is the
+    height of the rail tops above the path.
+    Travellers (_build_travelers, bounds, _process): their order and spacing come from the route type's
+    unit list; AoE3 gives each unit a distance from the one before it (engine, coal car 3.2 units back,
+    coin car 3.2, wagons and caboose 6.3), used as centre-to-centre spacing along the path (CAR_GAP 6.5 m
+    when a cache has no spacing). Each car stands on two bogie points 30 % of its model length apart
+    (0.5-2 m): the car's centre is between them and it faces from the rear one to the front one, so cars
+    follow the curve. On rails a car is lifted so the lowest point of its model sits on the rail tops and
+    it pitches with the track; road travellers stand on the terrain and only turn. The engine always
+    leads: going out, s (the engine's distance) runs from 0 to the route's length plus the train's length
+    so the cars leave at the far end one after another; then the train comes back from that end with the
+    engine first, and so on. Cars beyond either end are hidden.
+    Each time the engine passes a socket with a finished Trading Post, its owner earns XP (35 / 50 / 70 by
+    route level) or, after switching the post to coin, 25 / 35 / 50 coin (an approximation; AoE3 scales
+    the payout with route length). upgrade_at() raises the route of the post that researched
+    TradeRouteUpgrade1 (Stagecoach, Colonial) or TradeRouteUpgrade2 (Iron Horse, Industrial): new texture,
+    rails on the train level, new travellers. Route levels reach clients in the slow snapshot.
+view/pin_bones.gd (PinBones.strip)
+    The Travois model has geometry bound to a dummy bone far from the model (bone_box01, about 14 m
+    away), which stretched into a long dark band across the screen. strip() removes, from a model's
+    meshes, the triangles whose vertices belong mostly to bones whose rest position is more than 6 m
+    from the model's origin. Used for route travellers only.
+
+Trading Posts (sim/placement.gd, view/build_placer.gd, sim/building.gd techs_offered)
+    A Trading Post can only be placed on a free socket: the ghost snaps to the nearest one within 16 m,
+    and placement needs a socket within 3 m. Villagers and the Explorer build it (the Explorer pays the
+    normal price). main.place_building claims the socket. On a trade-route socket it earns from the
+    route and offers the route upgrades; the console has a button to switch between XP and coin. On a
+    native socket, finishing it activates that tribe's tech (NativeCherokee, NativeApache ...), which
+    enables the tribe's warriors at the post (Cherokee Rifleman ...) and makes the tribe's techs
+    obtainable; each post offers only the techs of its own tribe and no route upgrades.
+    Bots build up to two Trading Posts on the free sockets nearest their town once they have 10 villagers.
+
+Native villages
+    The random-map scripts' rmCreateGrouping / rmPlaceGroupingAtLoc / rmPlaceGroupingInArea now place
+    the groupings from RM*/groupings/*.xml (houses, props, the tribe's socket, animated villagers), so
+    native villages stand on the random maps like in AoE3; their buildings are scenery, the socket is
+    where the Trading Post goes.
+
+Saloon (core/techs.gd _open_saloon)
+    The four techs that enable the Saloon's outlaws (SaloonTechOutlawPistol / Rider / Rifleman, and
+    SaloonTechPirate on maps with water) are not turned on by anything in the game's data or map scripts,
+    so the original engine does it; here they are activated for every player at the start, and the
+    mercenaries a random map lists with rmAddMerc are enabled too. The Saloon then trains them (its
+    proto's Train list, limited to what the player has enabled).
+
+autotest shipments
+    XP from a kill and a finished house (bounty and build bounty), XP added until a shipment is ready, a
+    picture of the shipment menu, the first card sent and the Town Center during the trip, the arrival,
+    then a Covered Wagon card (Fortress Age) whose wagon builds a second Town Center for free and is used
+    up.
+autotest frontier (--map=rm_new_england)
+    Trade routes, sockets and treasures of the map, the Saloon's units, pictures of the route with its
+    traveller, a guarded treasure and a native village; guardians defeated and a treasure collected; a
+    Trading Post on a route socket earning XP, both route upgrades (Stagecoach, train) with pictures,
+    and a Trading Post on the Cherokee socket unlocking the tribe's warriors and techs.
+
+autotest building_ages (--civ=<Nation>)
+    Places every building of the nation whose model changes with techs (plus the Town Center) in a grid on
+    the flattest dry spot near the middle of the test map (trees and props there are removed first), and
+    takes an overview and a Town Center close-up in the Discovery, Colonial and Industrial Ages; the log
+    lists each building's model file per age.
+
+autotest building_fire
+    An enemy Barracks at 20 % hit points (fires burning), photographed in fog, rain and clear weather, to
+    check the flame quads stay invisible around the flames.
+
+autotest cavalry
+    Lines up every cavalry unit (25), each with a nation that trains it, and reports per unit the synced
+    riders, the rider's head height above the ground (above 3.1 m means standing on the horse; seated
+    riders are at about 2.2-2.3 m), the locomotion state and the shown attachments, at rest and riding;
+    checks every voice set and the hoof step set; shots at rest, close up, riding, and Hussars against
+    Musketeers in melee.

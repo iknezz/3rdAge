@@ -150,7 +150,7 @@ func same_type_near(clicked: Unit) -> Array[Unit]:
 
 
 func pick_object(screen: Vector2) -> Node3D:
-	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
+	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
 	var collider: Object = hit.get("collider") if not hit.is_empty() else null
 	return collider as Node3D if collider is Building or collider is ResourceSite else null
 

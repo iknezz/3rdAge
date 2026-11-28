@@ -94,6 +94,7 @@ All keys can be changed under **Options › Controls**.
 | **Wheel** | Camera distance |
 | **[ ]** | First-person FOV |
 | **B** | Build menu |
+| **H** | Home City shipments |
 | **T** (hold) | Throw torches at a building |
 | **G** | Board a ship / go ashore |
 | **Esc** | Free the mouse |
@@ -110,6 +111,7 @@ All keys can be changed under **Options › Controls**.
 | **Wheel** | Zoom |
 | **Space** | Jump to the hero |
 | **B** | Build menu |
+| **H** | Home City shipments |
 
 </td></tr>
 </table>
@@ -132,6 +134,14 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 **B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever.
 
 In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building.
+
+**Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
+
+**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later. Wagons build their building for free (a Covered Wagon builds a Town Center). After the match, the XP you earned raises your Home City level.
+
+**Edit Empire** (main menu): choose your nation, colour, explorer name and city name, see your Home City level, and build decks from all of your nation's cards (more cards and a bigger deck as your level rises).
+
+**Treasures, trade routes and natives:** treasures guarded by bears, wolves, outlaws and pirates lie around the map; defeat the guardians and walk up with your Explorer or a soldier to collect food, wood, coin, XP or new units. On random maps, trade routes cross the land with a Travois that turns into a Stagecoach and later a train; build a Trading Post on a route socket to earn XP or coin each time it passes. Native villages stand on the maps too: a Trading Post on their socket lets you train their warriors and research their techs. The Saloon hires outlaws.
 
 </details>
 
@@ -197,7 +207,7 @@ python importer/main.py
 
 SciPy (`pip install scipy`) is optional; with it the random maps generate much faster, especially large and 8-player ones.
 
-It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache` on Windows) and logs to `importer/out/import.log`. Re-running skips everything that hasn't changed.
+It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache` on Windows) and logs to `importer/out/import.log`. Re-running skips everything that hasn't changed. After updating 3rdAge, re-run it: a new version may need new data (for example the tech tree in `techs.json`), and only the new parts are converted.
 
 | Option | Effect |
 |---|---|

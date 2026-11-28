@@ -32,6 +32,11 @@ static func footprint(unit_name: String) -> float:
 
 
 static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float, player: int, check_cost := true) -> String:
+	if unit_name == TradeRoutes.POST:
+		var socket_reason := TradeRoutes.socket_problem(point)
+		if socket_reason == "" and check_cost and not Economy.can_afford(player, Economy.price(player, unit_name)):
+			socket_reason = "need %s" % Economy.missing(player, Economy.price(player, unit_name))
+		return socket_reason
 	var radius := footprint(unit_name)
 	var half := WorldMap.half_extents() - Vector2.ONE * (FIELD_MARGIN + radius)
 	if absf(point.x) > half.x or absf(point.z) > half.y:
@@ -47,7 +52,7 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 		if WorldMap.near_water(point.x, point.z, 0.3):
 			return "too close to the water"
 	if check_cost:
-		var price := Economy.cost_of(AssetCache.unit(unit_name).get("proto", {}))
+		var price := Economy.price(player, unit_name)
 		if not Economy.can_afford(player, price):
 			return "need %s" % Economy.missing(player, price)
 	var shape := BoxShape3D.new()

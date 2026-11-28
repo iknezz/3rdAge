@@ -55,7 +55,7 @@ func wants_dock(settler_count: int) -> bool:
 		return false
 	if Economy.age_problem(ai.player, DOCK) != "":
 		return false
-	return Economy.can_afford(ai.player, Economy.cost_of(AssetCache.unit(DOCK).get("proto", {})))
+	return Economy.can_afford(ai.player, Economy.price(ai.player, DOCK))
 
 
 func place_dock(home: Building) -> bool:
@@ -66,7 +66,7 @@ func place_dock(home: Building) -> bool:
 		if _plan.is_empty():
 			_retry = DOCK_RETRY
 			return false
-	var price := Economy.cost_of(AssetCache.unit(DOCK).get("proto", {}))
+	var price := Economy.price(ai.player, DOCK)
 	if not Economy.spend(ai.player, price):
 		return false
 	var building: Building = ai.world.place_building(DOCK, _plan["spot"], ai.player, false, _plan["yaw"])

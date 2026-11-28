@@ -1,8 +1,9 @@
 import sys
 
+import techs
 import units
 
-TECH_SOURCES = ["data/techtreey.xml", "data/techtreex.xml", "data/techtree.xml"]
+TECH_SOURCES = techs.TECH_SOURCES
 DEFAULT_CIVS = ["British", "French", "Spanish", "Dutch", "Portuguese", "Germans", "Russians", "Ottomans"]
 TECH_NAMES = {"Germans": "Age0German", "Russians": "Age0Russian", "Ottomans": "Age0Ottoman"}
 SPECIAL_BUILDINGS = ["AbstractWall", "VictoryPointBuilding"]
@@ -34,12 +35,11 @@ def enabled_protos(sources, civ):
         if tech.get("name", "") != tech_name(civ):
             continue
         found = []
-        effects = tech.find("Effects")
-        for effect in list(effects) if effects is not None else []:
-            if effect.get("subtype") != "Enable":
+        for effect in techs.find_all(techs.find(tech, "effects"), "effect"):
+            if techs.attr(effect, "subtype") != "Enable":
                 continue
-            target = effect.find("Target")
-            if target is not None and target.get("type") == "ProtoUnit" and (target.text or "").strip():
+            target = techs.find(effect, "target")
+            if target is not None and techs.attr(target, "type") == "ProtoUnit" and (target.text or "").strip():
                 found.append(target.text.strip())
         return found
     return []

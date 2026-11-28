@@ -44,6 +44,8 @@ var aggressive := true
 var population := 0
 var gather_rates: Dictionary = {}
 var build_rate := 0.0
+var build_rates: Dictionary = {}
+var _bounty_paid := false
 var unit_types: Array[String] = []
 var is_dummy := false
 var selected := false
@@ -114,12 +116,17 @@ func _ready() -> void:
 		_net_position = position
 		_net_yaw = rotation.y
 	var manifest := AssetCache.unit(unit_name)
+	var stats := Techs.manifest(player, unit_name)
+	var upgrade := Techs.visual_tech(player, unit_name)
+	if upgrade != "none":
+		selectors = selectors.duplicate()
+		selectors["Tech"] = upgrade
 	visual = UnitVisual.new()
 	add_child(visual)
 	var built := false if manifest.has("stub") else visual.build(unit_name, selectors, player)
 	if not manifest.is_empty():
-		_read_proto(manifest)
-		combat.setup(self, manifest)
+		_read_proto(stats)
+		combat.setup(self, stats)
 		if naval and (combat.ranged != null or combat.long_range != null or combat.mortar != null):
 			aggressive = true
 	if built:
@@ -148,6 +155,11 @@ func _ready() -> void:
 
 func _read_proto(manifest: Dictionary) -> void:
 	var proto: Dictionary = manifest.get("proto", {})
+	unit_types.clear()
+	gather_rates.clear()
+	build_rate = 0.0
+	build_rates.clear()
+	armor.clear()
 	population = int(float(proto.get("populationcount", 0)))
 	var listed_types: Variant = proto.get("unittype", [])
 	for entry: Variant in (listed_types if listed_types is Array else [listed_types]):
@@ -160,10 +172,12 @@ func _read_proto(manifest: Dictionary) -> void:
 		for rate: Variant in (rates if rates is Array else [rates]):
 			if not rate is Dictionary or not rate.has("@type") or rate.has("@resource"):
 				continue
-			if action.get("name") == "Gather":
+			if action.get("name") == "Gather" or action.get("name") == "CrateGather":
 				gather_rates[str(rate["@type"])] = float(rate.get("#text", 0.0))
-			elif action.get("name") == "Build" and str(rate["@type"]) == "Building":
-				build_rate = float(rate.get("#text", 0.0))
+			elif action.get("name") == "Build":
+				build_rates[str(rate["@type"])] = float(rate.get("#text", 0.0))
+				if str(rate["@type"]) == "Building":
+					build_rate = float(rate.get("#text", 0.0))
 	if not gather_rates.is_empty():
 		aggressive = false
 	naval = unit_types.has("Ship")
@@ -183,6 +197,48 @@ func _read_proto(manifest: Dictionary) -> void:
 			armor[str(entry["@type"]).to_lower()] = float(entry.get("@value", 0.0))
 
 
+func refresh_from_techs() -> void:
+	var stats := Techs.manifest(player, unit_name)
+	if stats.is_empty() or stats.has("stub") and not naval:
+		return
+	var share := hp / maxf(max_hp, 1.0)
+	var was_aggressive := aggressive
+	_read_proto(stats)
+	aggressive = was_aggressive
+	hp = max_hp * share if life != Life.DEAD else hp
+	combat.refresh(stats)
+	agent.max_speed = run_speed * 1.2
+	if visual and not is_hero:
+		var upgrade := Techs.visual_tech(player, unit_name)
+		if upgrade != str(selectors.get("Tech", "none")):
+			selectors = selectors.duplicate()
+			selectors["Tech"] = upgrade
+			_rebuild_visual()
+		else:
+			visual.configure_locomotion(walk_speed, run_speed)
+
+
+func _rebuild_visual() -> void:
+	if life == Life.DEAD:
+		return
+	var old := visual
+	remove_child(old)
+	old.queue_free()
+	visual = UnitVisual.new()
+	add_child(visual)
+	if not visual.build(unit_name, selectors, player):
+		visual.queue_free()
+		visual = null
+		return
+	visual.prepare_combat(combat)
+	if artillery:
+		visual.prepare_artillery()
+	visual.finish(walk_speed, run_speed)
+	if deployed:
+		visual.set_deployed(true)
+	set_selected(selected)
+
+
 func set_controller(new_controller: UnitController) -> void:
 	if controller:
 		controller.detach()
@@ -200,9 +256,9 @@ func set_selected(value: bool) -> void:
 
 
 func display_name() -> String:
-	if visual and visual.manifest.get("display_name"):
-		return visual.manifest["display_name"]
-	return str(AssetCache.unit(unit_name).get("display_name", unit_name))
+	if is_hero:
+		return HomeCity.hero_name(player)
+	return Techs.unit_display(player, unit_name)
 
 
 func is_alive() -> bool:
@@ -231,6 +287,8 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 	var resisted := amount * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
 	damaged.emit(resisted, source)
+	if hp <= 0.0:
+		_pay_bounty(source)
 	if hp > 0.0:
 		if visual:
 			visual.play_hit()
@@ -243,6 +301,37 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		_knock_out()
 	else:
 		_die(damage_type)
+
+
+func _pay_bounty(source: Node) -> void:
+	if _bounty_paid or source == null or not is_instance_valid(source):
+		return
+	var killer := int(source.get("player")) if source.get("player") != null else 0
+	if killer <= 0 or not GameConfig.is_enemy(killer, player):
+		return
+	_bounty_paid = not is_hero
+	HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)))
+
+
+func is_wagon() -> bool:
+	return unit_types.has("AbstractWagon")
+
+
+func special_buildings() -> Array[String]:
+	var result: Array[String] = []
+	if build_rate > 0.0 or build_rates.is_empty():
+		return result
+	for entry: Variant in Building._list(Techs.proto(player, unit_name).get("train", [])):
+		var name := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
+		if build_rates.has(name) and not AssetCache.unit(name).is_empty() and not result.has(name):
+			result.append(name)
+	return result
+
+
+func build_rate_for(building: Building) -> float:
+	if build_rate > 0.0:
+		return build_rate
+	return float(build_rates.get(building.unit_name, 0.0))
 
 
 func revive() -> void:
@@ -383,6 +472,8 @@ func apply_event(kind: String, args: Array) -> void:
 			visual.play_alive()
 		"cancel_upper":
 			visual.cancel_upper_action()
+		"consumed":
+			queue_free()
 		"naval_volley":
 			Naval.volley(self, args[0], args[1])
 
@@ -665,13 +756,33 @@ func gather_rate_for(site: ResourceSite) -> float:
 func _do_work(target: Node3D, delta: float) -> void:
 	var site := target as ResourceSite
 	if site:
+		if site.needs_kill():
+			_hunt(site)
+			return
 		var got := site.take(gather_rate_for(site) * delta)
 		if got > 0.0:
 			Economy.add(player, site.kind, got)
 		return
 	var building := target as Building
 	if building and building.player == player:
-		building.add_build(build_rate * delta)
+		building.add_build(build_rate_for(building) * delta)
+		if is_wagon() and building.is_complete():
+			life = Life.DEAD
+			collision_layer = 0
+			set_selected(false)
+			Net.unit_event(self, "consumed")
+			queue_free()
+
+
+func _hunt(site: ResourceSite) -> void:
+	site.kill()
+	var anim_name := "RangedAttack" if visual and visual.has_action("RangedAttack") else ""
+	if anim_name != "":
+		visual.play_action(anim_name, false, -1.0, 0.0)
+		Net.unit_event(self, "action", [anim_name, false, -1.0, 0.0])
+	var muzzle := chest_position() + (site.global_position - global_position).normalized() * 0.6
+	Effects.muzzle(get_tree().current_scene, muzzle, (site.global_position - global_position).normalized())
+	Sfx.play_at("MusketShot", muzzle)
 
 
 func _process(_delta: float) -> void:

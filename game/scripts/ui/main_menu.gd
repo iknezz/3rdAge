@@ -129,8 +129,8 @@ func _build_menu() -> void:
 		scale_factor = FRAME_SCALE
 	slots.position = Vector2(MENU_LEFT, frame_top)
 	_panel.add_child(slots)
-	var entries := [["Single Player", _open_lobby], ["LAN Game", func() -> void: _open_lobby(true)], ["Options", _open_options],
-		["Help", _show_help], ["Credits", _show_credits]]
+	var entries := [["Single Player", _open_lobby], ["LAN Game", func() -> void: _open_lobby(true)], ["Edit Empire", _open_empire],
+		["Options", _open_options], ["Help & Credits", _show_help]]
 	for index in entries.size():
 		var rect := Rect2(SLOT_LEFT, SLOT_CENTERS[index] - SLOT_HEIGHT * 0.5, SLOT_RIGHT - SLOT_LEFT, SLOT_HEIGHT)
 		_menu_button(slots, entries[index][0], entries[index][1], Rect2(rect.position * scale_factor, rect.size * scale_factor))
@@ -218,6 +218,10 @@ func _open_options() -> void:
 	add_child(OptionsMenu.new())
 
 
+func _open_empire() -> void:
+	add_child(EditEmpire.new())
+
+
 func _show_credits() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = "Credits"
@@ -231,8 +235,11 @@ func _show_credits() -> void:
 
 func _show_help() -> void:
 	var dialog := AcceptDialog.new()
-	dialog.title = "Help"
-	dialog.dialog_text = HELP_TEXT
+	dialog.title = "Help & Credits"
+	var notice_path := ProjectSettings.globalize_path("res://").path_join("../legaldisclaimer.txt").simplify_path()
+	var notice := FileAccess.get_file_as_string(notice_path) if FileAccess.file_exists(notice_path) else CREDITS_FALLBACK
+	dialog.dialog_text = HELP_TEXT + "\n\n" + notice.strip_edges()
+	dialog.dialog_autowrap = true
 	add_child(dialog)
 	dialog.popup_centered(Vector2i(720, 460))
 

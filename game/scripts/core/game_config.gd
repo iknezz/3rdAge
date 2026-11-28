@@ -33,6 +33,7 @@ const RTS_RETURN_PITCH := -12.0
 
 const LOCAL_PLAYER := 1
 const ENEMY_PLAYER := 2
+const GUARDIAN_PLAYER := 9
 const PLAYER_COLOR := Color(0.25, 0.55, 1.0)
 const PLAYER_COLORS := {1: Color(0.16, 0.36, 0.95), 2: Color(0.86, 0.12, 0.09)}
 const HERO_COLOR := Color(1.0, 0.8, 0.2)
@@ -77,9 +78,11 @@ const SPAWN_GAP := 1.6
 const BUILD_ANIM := "Build"
 const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "AbstractFarm": "GatherFarm", "Tree": "GatherChop",
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",
+	"Huntable": "GatherHunt", "Herdable": "GatherHunt", "AbstractResourceCrate": "GatherCrate",
 	"Wood": "GatherChop", "Food": "GatherBush", "Gold": "GatherMine"}
-const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build"]
-const GATHER_FAMILIES := ["Tree", "AbstractFruit", "Huntable", "AbstractMine", "AbstractFish", "AbstractWhale"]
+const WORK_ANIMS := ["GatherChop", "GatherBush", "GatherMine", "GatherFarm", "GatherFish", "Build", "GatherHunt", "GatherCrate"]
+const GATHER_FAMILIES := ["Tree", "AbstractFruit", "Huntable", "Herdable", "AbstractMine", "AbstractFish", "AbstractWhale", "AbstractResourceCrate"]
+const ANIMATED_RESOURCES := ["AnimalPrey", "Huntable", "Herdable", "AbstractWhale"]
 const TRAINABLE := ["Settler", "Musketeer"]
 const BUILDABLE := ["Manor", "Barracks", "TownCenter"]
 const SQUARE_CORNER := 1.42
@@ -102,6 +105,7 @@ const CHARGE_RANGE := 40.0
 
 const PHYSICS_WORLD := 1
 const PHYSICS_UNITS := 2
+const PHYSICS_PICK := 3
 const RENDER_FIRST_PERSON_HIDDEN := 2
 const RENDER_GROUND := 3
 const FOG_EXPLORED_SHADE := 0.45
@@ -132,6 +136,7 @@ const INPUT_KEYS := {
 	"squad_charge": [KEY_F4],
 	"squad_return": [KEY_F5],
 	"build_menu": [KEY_B],
+	"home_city": [KEY_H],
 	"torch": [KEY_T],
 	"board": [KEY_G],
 	"broadside": [KEY_R],

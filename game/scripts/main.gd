@@ -65,6 +65,8 @@ var _outcome_timer := OUTCOME_INTERVAL
 var _attack_notice := {}
 var sky: SkyCycle = null
 var fog: FogOfWar = null
+var treasures: Treasures = null
+var trade_routes: TradeRoutes = null
 var _autotest_dir := ""
 
 
@@ -77,6 +79,13 @@ func _ready() -> void:
 	var map_argument := _argument("--map=")
 	if map_argument != "":
 		MatchSetup.map_id = map_argument
+	var civ_argument := _argument("--civ=")
+	var enemy_argument := _argument("--enemy-civ=")
+	for civ: String in MatchSetup.CIVS:
+		if civ.to_lower() == civ_argument.to_lower():
+			MatchSetup.slots[0]["civ"] = civ
+		if civ.to_lower() == enemy_argument.to_lower():
+			MatchSetup.slots[1]["civ"] = civ
 	if autotest_dir != "" and not _argument("--scenario=") in FOG_SCENARIOS:
 		MatchSetup.fog_of_war = false
 	MatchSetup.apply()
@@ -84,6 +93,8 @@ func _ready() -> void:
 	_autotest_dir = autotest_dir
 	var started := Time.get_ticks_msec()
 	WorldMap.use(MapData.load_map(MatchSetup.map_id) if MatchSetup.map_id != MatchSetup.HANDMADE_MAP else null)
+	Techs.setup_match()
+	HomeCity.setup_match()
 	practice = not Net.online() and WorldMap.data == null and MatchSetup.players() == [GameConfig.LOCAL_PLAYER, GameConfig.ENEMY_PLAYER]
 	_build_environment()
 	starts = _choose_starts()
@@ -97,7 +108,13 @@ func _ready() -> void:
 	WaterGrid.build_for_map()
 	Economy.age_started.connect(_on_age_started)
 	Economy.age_reached.connect(_on_age_reached)
+	Techs.researched.connect(_on_researched)
+	HomeCity.shipment_ready.connect(_on_shipment_ready)
+	HomeCity.shipment_sent.connect(_on_shipment_sent)
+	HomeCity.shipment_arrived.connect(_on_shipment_arrived)
+	_build_map_features()
 	if Net.is_client():
+		_place_treasures()
 		map_load_ms = Time.get_ticks_msec() - started
 		Net.hero_ready.connect(_setup_player, CONNECT_ONE_SHOT)
 		Net.client_loaded()
@@ -114,6 +131,7 @@ func _ready() -> void:
 		squad_at = home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z
 	hero.is_hero = true
 	_build_town()
+	_place_treasures()
 	_spawn_squad(local, squad_at)
 	if Net.is_host():
 		for player in MatchSetup.players():
@@ -150,6 +168,21 @@ func _ready() -> void:
 	if Net.is_host():
 		Net.host_waiting()
 	_finish_ready()
+
+
+func _build_map_features() -> void:
+	trade_routes = TradeRoutes.new()
+	add_child(trade_routes)
+	trade_routes.setup()
+	treasures = Treasures.new()
+	treasures.name = "Treasures"
+	add_child(treasures)
+	treasures.collected.connect(func(player: int, text: String) -> void: _tell(player, text))
+
+
+func _place_treasures() -> void:
+	if treasures:
+		treasures.setup(self)
 
 
 func _finish_ready() -> void:
@@ -309,6 +342,7 @@ func spawn(unit_name: String, at: Vector3, selectors: Dictionary, owner_player :
 	unit.position = Vector3(at.x, WorldMap.height(at.x, at.z) + SPAWN_LIFT, at.z)
 	add_child(unit, true)
 	Net.register(unit)
+	Economy.invalidate_counts()
 	return unit
 
 
@@ -329,10 +363,13 @@ func place_building(unit_name: String, at: Vector3, owner_player: int, complete:
 		return null
 	building.trained.connect(_on_trained)
 	building.destroyed.connect(func(_building: Building) -> void: field.request_rebake())
+	if unit_name == TradeRoutes.POST and trade_routes:
+		trade_routes.claim(building)
 	if not MatchSetup.is_bot(owner_player):
 		building.damaged.connect(_on_building_damaged)
 	field.request_rebake()
 	Net.register(building)
+	Economy.invalidate_counts()
 	return building
 
 
@@ -430,13 +467,13 @@ func _process(delta: float) -> void:
 		return GameConfig.is_enemy(GameConfig.local_player, player) and _still_standing(player))
 	if not enemies_left:
 		outcome = "victory"
-		session.notice.emit("Victory! The enemy town has fallen.")
+		session.notice.emit("Victory! The enemy town has fallen.  +%d Home City XP" % roundi(HomeCity.finish_match(GameConfig.local_player)))
 		for bot in bots:
 			if GameConfig.is_enemy(GameConfig.local_player, bot.player):
 				bot.set_physics_process(false)
 	elif not _still_standing(GameConfig.local_player):
 		outcome = "defeat"
-		session.notice.emit("Defeat. Your town has fallen.")
+		session.notice.emit("Defeat. Your town has fallen.  +%d Home City XP" % roundi(HomeCity.finish_match(GameConfig.local_player)))
 
 
 func _still_standing(owner_player: int) -> bool:
@@ -476,6 +513,79 @@ func _on_trained(building: Building, unit_name: String) -> void:
 		unit.set_controller(AIController.new())
 	if unit and unit.visual and building.player == GameConfig.local_player:
 		unit.visual.sounds.voice("Select")
+
+
+func _on_researched(player: int, tech: String) -> void:
+	if session and player == GameConfig.local_player:
+		session.notice.emit("%s researched." % Techs.display(tech))
+
+
+func _on_shipment_ready(player: int) -> void:
+	_tell(player, "A shipment from %s is ready (H)." % str(HomeCity.state(player).get("city", "your Home City")))
+
+
+func _on_shipment_sent(player: int, card: String) -> void:
+	_tell(player, "Shipment on its way: %s" % Techs.display(card))
+
+
+func _on_shipment_arrived(player: int, card: String) -> void:
+	if not Net.simulates():
+		return
+	var home := _home_of(player)
+	if home == null:
+		return
+	var index := 0
+	for item: Array in HomeCity.shipped(card):
+		var unit_name := str(item[0])
+		for count in int(item[1]):
+			_deliver_unit(player, unit_name, home, index)
+			index += 1
+	var text := HomeCity.card_text(card)
+	_tell(player, "Shipment arrived: %s%s" % [Techs.display(card), " (%s)" % text if text != "" else ""])
+
+
+func _home_of(player: int) -> Building:
+	var fallback: Building = null
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or building.player != player or not building.is_targetable():
+			continue
+		if building.unit_name == "TownCenter" and building.is_complete():
+			return building
+		if fallback == null and building.is_complete():
+			fallback = building
+	return fallback
+
+
+func _deliver_unit(player: int, unit_name: String, home: Building, index: int) -> void:
+	var types := Techs.types_of(unit_name)
+	var ring := home.global_basis.x.rotated(Vector3.UP, index * 0.7) * (home.radius + 2.5 + (index / 9) * 1.6)
+	var at := home.global_position + ring
+	if types.has("abstractresourcecrate"):
+		place_resource(unit_name, at, randf() * TAU)
+		return
+	if types.has("ship"):
+		if WaterGrid.current == null:
+			return
+		var water: Variant = WaterGrid.current.nearest_water(home.global_position, 40)
+		if water == null:
+			return
+		at = (water as Vector3) + Vector3(index % 3 * 3.0, 0.0, index / 3 * 3.0)
+	if unit_name == Economy.villager_for(player):
+		spawn_settler(at, player)
+		return
+	var unit := spawn(unit_name, at, _civ(player), player)
+	unit.set_controller(AIController.new())
+
+
+func apply_world_event(kind: String, args: Array) -> void:
+	match kind:
+		"tech":
+			if args.size() >= 2:
+				Techs.activate(int(args[0]), str(args[1]))
+		"treasure":
+			if treasures and args.size() >= 1:
+				treasures.apply_event(int(args[0]))
 
 
 func _on_age_started(player: int, age: int) -> void:

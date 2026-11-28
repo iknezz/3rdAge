@@ -24,6 +24,9 @@ var water_types: Array = []
 var objects: Array = []
 var players: Array = []
 var starts: Array = []
+var map_types: Array = []
+var trade_routes: Array = []
+var mercs: Array = []
 
 
 static func load_map(map_id: String) -> MapData:
@@ -75,6 +78,9 @@ func _read(document: Dictionary) -> bool:
 	objects = document.get("objects", [])
 	players = document.get("players", [])
 	starts = document.get("starts", [])
+	map_types = document.get("map_types", [])
+	trade_routes = document.get("trade_routes", [])
+	mercs = document.get("mercs", [])
 	size = Vector2(width, depth) * tile_size * unit_scale
 	var data_path := str(document.get("data", ""))
 	var full := base_dir.path_join(data_path.get_file()) if FileAccess.file_exists(base_dir.path_join(data_path.get_file())) else AssetCache.cache_path(data_path)

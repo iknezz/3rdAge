@@ -62,6 +62,14 @@ func setup(owner_unit: Unit, manifest: Dictionary) -> void:
 	_random.seed = hash(owner_unit.name)
 
 
+func refresh(manifest: Dictionary) -> void:
+	var fresh := Combat.new()
+	fresh.setup(unit, manifest)
+	for pair: Array in [[ranged, fresh.ranged], [melee, fresh.melee], [siege, fresh.siege], [long_range, fresh.long_range],
+			[mortar, fresh.mortar], [broadside, fresh.broadside]]:
+		Attack.copy_stats(pair[0], pair[1])
+
+
 func _naval_attack(manifest: Dictionary, action_name: String) -> Attack:
 	var attack := Attack.named(manifest, action_name)
 	if attack == null:

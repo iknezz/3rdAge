@@ -621,6 +621,17 @@ body_models / attachment_models / anim_files
     Model variants of the body component (filtered by LOD), all GrannyModel files of an attachment
     (including nested attachments), all GrannyAnim layer files of the anims.
 
+synced_names / attachment_anim_jobs (units.py), jobs["attachment_anims"] (main.py)
+    Attachments a unit attaches with sync_anims (cavalry riders, the Stagecoach's and wagons' horses,
+    artillery crews, petards, Gatling ammo drums) carry their own clips. plan_scope records them as
+    "synced"; attachment_anim_jobs lists each of their clip files with the attachment's models, and main
+    samples those clips on the attachment models (users) and writes them into the unit's "clips" like the
+    body's. 215 clips, mostly the riders' (sword_*, pistol_*, bow_*, rider_death_*).
+
+sounds.py HOOF_SETS
+    HorseHoof1-4 are always converted; the manifest's sounds carry them as "hoofsteps" for the game's
+    horse footsteps.
+
 plan_unit(catalog, name, lod, filters)
     Builds the manifest (see docs/cache.md) and the jobs: body models, the models of attachments that are
     actually used by a body variant or an anim, and every clip file. Also attaches the unit's tactics file
@@ -631,7 +642,11 @@ plan_unit(catalog, name, lod, filters)
     becomes a list of {when, submodel}, and "submodels" holds each referenced submodel planned like a unit
     of its own (plan_scope: body, decal, used attachments, anims). Branches are filtered with
     DEFAULT_FILTERS (Culture westerneurope, Tech none: the British in the first age) to keep the cache
-    small; a key missing from a branch always passes. The decal comes from the last body entry that has one
+    small; a key missing from a branch always passes. Buildings (protos with the Building unit type,
+    is_building) use BUILDING_FILTERS instead: the three European cultures of the eight nations
+    (westerneurope, easterneurope, mediterranean) and every Tech branch, so the cache has each culture's
+    models for every age (colonialize, industrialize) and the Outpost / Blockhouse upgrade models. That
+    added 364 models (about a minute of conversion) to the cache. The decal comes from the last body entry that has one
     (the finished building, not a scaffold stage).
 
 civ_cultures(sources)
@@ -662,6 +677,8 @@ GODOT_PROJECT_NAME / CACHE_FOLDER / default_cache_dir()
 DEFAULT_PROPS / --props
     Rock and underbrush models for decorating the map (cliff_rock_a-d_ne, underbrush_rock/bush_*_ne,
     lake_rocks*_ne), converted like unit models and listed in the manifest's "props" (art path -> glTF).
+    Also the railway model art/terrain/trade_route/train_straight_a.gr2, which the game sweeps along
+    train routes as their rails.
     The default textures now also include New England shorelines, cliff surfaces, the riverbed, underwater
     textures and the first ten frames of the animated lake water (art/terrain/water/lake1/).
 
@@ -1134,6 +1151,24 @@ importer/gr2.py material_flags / wants_alpha_test / see_through_share
     are left alone: their coats use exactly-zero alpha for team colour.
     The glTF extras also carry "aoe3_material" (the Granny material name). add_material caches per
     texture, alpha test and playercolor flag.
+    Wheels (VEHICLE_PREFIXES, WHEEL_PREFIXES, hole_mask, team_material, covered_texels): Ensemble's artists
+    say in the material name what the alpha means: "alphatest" or just "alpha" (falconet, culverin, Gatling
+    gun wheels) are holes; "playercolor" (also "player color", "playercolor1" and the typo "playercoloer"),
+    "pixelxform" / "pixel_X" and "..._xform" are team colour (material_word drops spaces and punctuation
+    before comparing). Trains and wagons (art/units/trade/, trains/, villagers/covered_wagon/,
+    villagers/settler_wagon/, cavalry/war_wagon/) mostly have generic names ("Material #87", "7 - Default")
+    and there alpha 0 marks the gaps between wheel spokes and around the bogie frames, which were drawn as
+    dark or team-coloured squares and plates. For those models every player_color material is decided by
+    the texels its triangles cover (DENSE_POINTS, 28 points per triangle): it becomes alpha-tested when
+    1-95 % of them are fully transparent (the cow car's cows use a texture whose alpha is all zero), fewer
+    than 35 % are in between (the caboose body's alpha is a smooth gloss map, not a mask) and the colour
+    under the transparent texels is dark (below 0.5). Team-colour areas are painted near-white so they tint
+    well (0.64-0.94 on every model checked), holes are dark (0.00-0.40), so this also cuts the covered
+    wagon's wheels, which Ensemble put in its "covered wagon playercolor" material, while its white canvas
+    edges stay team-coloured. Horse, donkey, ox and cow models are left out (their harness is team colour).
+    Only these models get the new fingerprint option "wheels" (WHEEL_VERSION in main.py), so the next import
+    re-converts them and nothing else; the "alpha" name rule reaches other models whenever they are
+    re-converted.
 
 importer/main.py MATERIAL_VERSION
     Part of every model's fingerprint, so changing how materials are written re-converts the models.
@@ -1157,3 +1192,108 @@ importer/gr2.py read_mesh, importer/main.py OPTIONAL_MODEL_WORD
     when one cannot be converted (the Livestock Pen's has no usable mesh) the importer warns and imports the
     building without its collapse animation.
 
+
+
+techs.py
+========
+Exports AoE3's tech tree for the nations in the manifest's "civs" section into techs.json in the cache
+(format: docs/cache.md). The game's Techs autoload applies it. Run on its own to print each nation's
+civs.xml rules: python importer/techs.py [British French ...]
+
+TECH_SOURCES
+    The tech tree as the game reads it: the .xmb files first (they are what the archives carry on every
+    install), then loose XML. Tags differ in case between the two (XMB is lower-case), so every lookup goes
+    through find / find_all / attr, which ignore case.
+
+AGE_TECHS
+    The four shared age techs. A prerequisite on one of them becomes the tech's "age" (Colonialize = 1 ...
+    Imperialize = 4) and is listed under age_prereqs; other prerequisites stay in prereqs.
+
+civ_rules(sources)
+    From data/civs.xml, per nation: the age techs in age order (Age0British, ColonializeBritish ...),
+    <blocktrain> batches (Russians), starting units and building efficiency.
+
+building_techs(catalog, names) / reachable(tree, roots)
+    The techs to export: the shared age techs, every nation's age techs, every tech in the <Tech> list of a
+    building a nation can build, and everything those reach through prerequisites and TechStatus effects
+    (477 techs on the Complete Collection).
+
+export_effect(effect, strings)
+    One effect as a flat dictionary: type, every attribute lower-cased (subtype, amount as a number,
+    relativity, action, unittype, resource, allactions, status ...), target_type and target from <Target>,
+    or the element text as target (TechStatus, SetAge). SetName gets the English name. TextOutput effects
+    (chat messages) are dropped.
+
+export_tech(tree, tech, strings, icon)
+    name, display_name, rollover (the English description), status, flags, points (ResearchPoints, which
+    AoE3 shows as seconds), cost, prereqs, age_prereqs, age, icon (the converted PNG in the cache) and
+    effects.
+
+build(catalog, civ_section, icon)
+    The whole techs.json: format, source label, techs and per-nation rules. icon() is supplied by main.py
+    and converts the tech's DDT icon through the normal texture cache.
+
+main.py import_techs()
+    Runs techs.build with an icon converter (art/<icon>.ddt -> PNG, a warning when missing), writes
+    techs.json and records it in the manifest's file list; the manifest's "techs" field names the file.
+    It runs whenever there is a civs section (the default), so re-running the importer on an existing
+    cache only adds techs.json and the tech icons.
+
+civs.py enabled_protos()
+    Reads the tech tree through techs.TECH_SOURCES and the case-insensitive helpers, so it works on
+    installs that only have the .xmb files.
+
+main.py map_object_protos(maps, patterns, catalog)
+    Besides the --map-objects name patterns, every proto a map places for Mother Nature that has an
+    InitialResource in protoy.xml is converted: huntable and herdable animals, whales, resource crates
+    and campaign mines. Before, maps listed about 40 such protos that never reached the cache (no
+    hunting, no whales for fishing boats, no crates).
+
+homecity.py
+===========
+Exports the home cities and treasures. Run on its own to print each nation's city, explorer, card count
+and default deck, the shipped units and the treasure units: python importer/homecity.py
+
+homecity_files(sources)
+    civs.xml names each nation's home city file (homecityfilename: homecitybritish.xml ...).
+read_homecity(sources, relative, strings)
+    City and explorer names (string ids like $$36883$$ resolved through the string table), every card
+    (tech, max_count with -1 for unlimited, the Home City level that unlocks it, prerequisite card, age,
+    shown unit count, infinite_in_last_age) and the decks with their default flag.
+read_levels(sources)
+    homecitylevels.xml: XP for each level, the deck size of each level, the maximum level.
+read_nuggets(sources, strings)
+    nuggets.xml: every treasure with its type (adjustresource, spawnunit, convertunit, givetech,
+    adjusthp, adjustspeed), treasure model, rollover and "applied" texts, resource and amount, unit or
+    tech given, map types, guardians (unit, idle and exit animations, the treasure bone they sit at) and
+    units to convert, difficulty and whether it is a water treasure.
+shipped_units(tree, cards) / nugget_units(nuggets)
+    The units cards ship (FreeHomeCityUnit effects) and the treasure models, guardians and reward units,
+    so main.py converts them too (237 more models on the Complete Collection).
+main.py
+    homecity.json and nuggets.json are written to the cache (manifest fields "homecity" and "nuggets");
+    the card techs are extra roots for techs.py, so techs.json has every card's effects and icon.
+
+homecity.py read_trade_routes / trade_units / trade_techs
+    traderoutes.json: route types (texture of the straight block, block size, travellers and "spacing",
+    each traveller's distance attribute: how far behind the one before it it runs) from
+    art/terrain/traderoutes.xml and the upgrade levels and length scale from data/traderoutes.xml.
+    trade_units(): the Trading Post, the travellers and every unit the Trading Post and the Saloon can
+    train (natives, outlaws, mercenaries), converted like other units. trade_techs(): the Trading Post's
+    techs and every tribe's Native<SubCiv> tech (from the sockets' SubCiv), added to techs.json.
+
+main.py (map objects)
+    DEFAULT_MAP_OBJECTS also converts Nugget*, Native*, Socket*, PropsNative* and SM* (the animated native
+    villagers), so treasures, native villages and sockets have models; DEFAULT_TEXTURES the trade-route
+    straight blocks. Map documents carry map_types, trade_routes and mercs when the map has them.
+
+randommap.py (version 5)
+    rmBuildTradeRoute keeps the terrain name; generate() exports every built route as points every
+    ROUTE_STEP (6) units with their height, plus the map types (rmSetMapType) and the mercenaries
+    (rmAddMerc). Groupings are real now: rmCreateGrouping loads RM3/RM2/RM groupings/<name>.xml (a list of
+    units with offsets and facing), and rmPlaceGroupingAtLoc / AtPoint / InArea place them like object
+    definitions (constraints, classes, min/max distance), as Mother Nature objects.
+
+gr2.py read_mesh
+    A mesh bound to a bone named like the mesh itself that the skeleton lacks (the native wigwams) is
+    bound to the root bone instead of failing.

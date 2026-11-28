@@ -1,27 +1,28 @@
 class_name Variants
 extends RefCounted
 
+const RELAXED := ["Culture", "Civ", "Tech"]
+
 
 static func is_threshold(value: String) -> bool:
 	return value.length() > 1 and value.begins_with("p") and value.substr(1).is_valid_int()
 
 
 static func pick(variants: Array, selectors: Dictionary, random: RandomNumberGenerator) -> Dictionary:
-	var matches: Array = []
+	var wanted := selectors
+	var matches := _matching(variants, wanted)
+	for key: String in RELAXED:
+		if not matches.is_empty():
+			break
+		wanted = wanted.duplicate()
+		wanted.erase(key)
+		matches = _matching(variants, wanted)
 	var threshold_keys: Dictionary = {}
-	for variant: Dictionary in variants:
+	for variant: Dictionary in matches:
 		var when: Dictionary = variant.get("when", {})
-		var ok := true
 		for key: String in when:
-			var wanted := str(when[key])
-			if is_threshold(wanted):
+			if is_threshold(str(when[key])):
 				threshold_keys[key] = true
-				continue
-			if selectors.has(key) and str(selectors[key]) != wanted:
-				ok = false
-				break
-		if ok:
-			matches.append(variant)
 	for key: String in threshold_keys:
 		var value := float(selectors.get(key, 100.0))
 		var best := -1
@@ -42,6 +43,23 @@ static func pick(variants: Array, selectors: Dictionary, random: RandomNumberGen
 	if matches.is_empty():
 		return variants[0] if not variants.is_empty() else {}
 	return matches[random.randi() % matches.size()]
+
+
+static func _matching(variants: Array, selectors: Dictionary) -> Array:
+	var matches: Array = []
+	for variant: Dictionary in variants:
+		var when: Dictionary = variant.get("when", {})
+		var ok := true
+		for key: String in when:
+			var wanted := str(when[key])
+			if is_threshold(wanted):
+				continue
+			if selectors.has(key) and str(selectors[key]) != wanted:
+				ok = false
+				break
+		if ok:
+			matches.append(variant)
+	return matches
 
 
 static func choose_variation(variants: Array, selectors: Dictionary, random: RandomNumberGenerator) -> void:

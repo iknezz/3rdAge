@@ -25,7 +25,8 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 2
+GENERATOR_VERSION = 5
+ROUTE_STEP = 6.0
 TILE = 2.0
 NO_TEXTURE = 0xFFFF
 NO_WATER = 255
@@ -59,7 +60,7 @@ LIBRARY_SOURCES = {
 }
 MIX_GLOB = "art/terrain/mix/*.xml.xmb"
 IGNORED = re.compile(r"^rm(SetStatusText|EchoInfo|EchoError|EchoWarning|SetLightingSet|SetWindMagnitude|SetGlobalRain|SetGlobalSnow|"
-                     r"SetGlobalStormLength|SetOceanReveal|AddMerc|SetNuggetDifficulty|SetSubCiv|AllocateSubCivs|SetHomeCity\w*|"
+                     r"SetGlobalStormLength|SetOceanReveal|SetNuggetDifficulty|SetSubCiv|AllocateSubCivs|SetHomeCity\w*|"
                      r"\w*Trigger\w*|SetAreaWarnFailure|SetAreaEdgeFilling|SetTeamSpacingModifier|RiverSetBankNoiseParams|"
                      r"RiverSetConnections|RiverConnectRiver|RiverReveal|SetObjectDefGarrisonStartingUnits|SetAreaReveal|"
                      r"SetMapClustering\w*|PlaceMapClusters|\w*Connection\w*|SetVPFile|SetGaiaCiv|SetIgnoreForceToGaia)$")
@@ -455,6 +456,9 @@ class Generator:
         self.route_mask = None
         self.rivers = []
         self.groupings = []
+        self.grouping_dirs = []
+        self.grouping_files = {}
+        self.mercs = []
         self.closest = []
         self.player_locs = {}
         self.player_areas = {}
@@ -1708,25 +1712,121 @@ class Generator:
     def api_find_closest_point(self, xf, zf, max_distance):
         return self.closest_point(float(xf) * self.size_x, float(zf) * self.size_z, max_distance)
 
+    def api_add_merc(self, name, count=1):
+        name = str(name)
+        if name and name not in self.mercs:
+            self.mercs.append(name)
+        return True
+
+    def grouping_units(self, filename):
+        key = str(filename).strip().lower()
+        if key in self.grouping_files:
+            return self.grouping_files[key]
+        units = []
+        for folder in self.grouping_dirs:
+            if not folder.is_dir():
+                continue
+            match = next((path for path in folder.iterdir() if path.name.lower() == key + ".xml"), None)
+            if match is None:
+                continue
+            try:
+                root = ET.fromstring(match.read_bytes())
+            except ET.ParseError as error:
+                self.warn(f"grouping {match.name} unreadable: {error}")
+                break
+            for unit in root.iter("unit"):
+                name = (unit.text or "").strip()
+                if not name:
+                    continue
+                try:
+                    units.append((name, float(unit.get("posx", 0.0)), float(unit.get("posz", 0.0)),
+                                  float(unit.get("orientx", 0.0)), float(unit.get("orientz", 1.0))))
+                except ValueError:
+                    continue
+            break
+        if not units:
+            self.unknown["grouping " + key] += 1
+        self.grouping_files[key] = units
+        return units
+
+    def grouping(self, grouping_id):
+        index = int(grouping_id)
+        return self.groupings[index] if 0 <= index < len(self.groupings) else None
+
     def api_create_grouping(self, name, filename=""):
-        self.groupings.append(str(filename))
-        self.unknown["grouping " + str(filename).rsplit(" ", 1)[0]] += 1
-        return len(self.groupings) - 1
+        definition = ObjectDef(len(self.groupings), str(name))
+        definition.items = self.grouping_units(filename)
+        self.groupings.append(definition)
+        return definition.id
 
-    def api_place_grouping_at_loc(self, grouping, player, xf, zf, count=1):
-        return 1
+    def api_add_grouping_constraint(self, grouping_id, constraint_id):
+        definition = self.grouping(grouping_id)
+        constraint = self.constraint(constraint_id) if hasattr(self, "constraint") else None
+        if definition is not None and constraint is not None:
+            definition.constraints.append(constraint)
+        return definition is not None
 
-    def api_place_grouping_in_area(self, grouping, player, area_id, count=1):
-        return 1
+    def api_add_grouping_to_class(self, grouping_id, class_id):
+        definition = self.grouping(grouping_id)
+        if definition is not None:
+            definition.classes.append(int(class_id))
+        return definition is not None
 
-    def api_place_grouping_at_point(self, grouping, player, point, count=1):
-        return 1
+    def api_set_grouping_min_distance(self, grouping_id, value):
+        definition = self.grouping(grouping_id)
+        if definition is not None:
+            definition.min_distance = float(value)
 
-    def api_set_grouping_min_distance(self, grouping, value):
-        return None
+    def api_set_grouping_max_distance(self, grouping_id, value):
+        definition = self.grouping(grouping_id)
+        if definition is not None:
+            definition.max_distance = float(value)
 
-    def api_set_grouping_max_distance(self, grouping, value):
-        return None
+    def place_grouping(self, definition, player, center=None, area=None, count=1):
+        if definition is None or not definition.items:
+            return 0
+        dynamic = [c for c in definition.constraints if c.kind in ("type", "class")]
+        exact = center is not None and definition.max_distance <= 0 and definition.min_distance <= 0
+        mask = self.candidate_mask(definition, center, area, False, exact)
+        tiles = np.flatnonzero(mask) if not exact else None
+        placed = 0
+        for _ in range(max(0, int(count))):
+            spot = None
+            if exact:
+                if 0 <= center[0] < self.size_x and 0 <= center[1] < self.size_z:
+                    spot = center
+            else:
+                for _ in range(PLACEMENT_TRIES):
+                    if tiles.size == 0:
+                        break
+                    tile = int(tiles[self.rng.randrange(tiles.size)])
+                    i, j = divmod(tile, self.depth)
+                    x = (i + self.rng.random()) * TILE
+                    z = (j + self.rng.random()) * TILE
+                    if all(c.point_ok(self, x, z) for c in dynamic):
+                        spot = (x, z)
+                        break
+            if spot is None:
+                continue
+            for name, dx, dz, ox, oz in definition.items:
+                x, z = spot[0] + dx, spot[1] + dz
+                if not (0 < x < self.size_x and 0 < z < self.size_z):
+                    continue
+                index = self.add_object(name, int(player), x, z, definition)
+                self.objects[index]["yaw"] = math.atan2(ox, oz)
+            placed += 1
+        return placed
+
+    def api_place_grouping_at_loc(self, grouping_id, player, xf, zf, count=1):
+        return self.place_grouping(self.grouping(grouping_id), player, (float(xf) * self.size_x, float(zf) * self.size_z), None, count)
+
+    def api_place_grouping_in_area(self, grouping_id, player, area_id, count=1):
+        area = self.area(area_id) if hasattr(self, "area") else None
+        return self.place_grouping(self.grouping(grouping_id), player, None, area, count)
+
+    def api_place_grouping_at_point(self, grouping_id, player, point, count=1):
+        point = xs.coerce("vector", point)
+        return self.place_grouping(self.grouping(grouping_id), player, (point[0], point[2]), None, count)
 
     def api_add_grouping_constraint(self, grouping, constraint_id):
         return None
@@ -1768,6 +1868,7 @@ class Generator:
         path = [(x * self.size_x, z * self.size_z) for x, z in route["points"]]
         route["path"] = path
         route["built"] = True
+        route["terrain"] = str(terrain or "dirt").lower()
         distance = self.polyline_distance(path)
         self.route_mask |= distance <= TILE
         self.route_version += 1
@@ -1985,6 +2086,9 @@ class RandomMap:
     player_count: int
     group: str = GROUP
     unknown: dict = field(default_factory=dict)
+    map_types: list = field(default_factory=list)
+    trade_routes: list = field(default_factory=list)
+    mercs: list = field(default_factory=list)
 
     def texture_of(self, tile):
         index = self.tile_index[tile]
@@ -1997,6 +2101,11 @@ class RandomMap:
 def generate(script, library, players=DEFAULT_PLAYERS, seed=DEFAULT_SEED, key=None, title=None, description="", search_dirs=()):
     script = Path(script)
     generator = Generator(library, players, seed, script.stem)
+    generator.grouping_dirs = [folder / "groupings" for folder in [script.parent, *[Path(d) for d in search_dirs]]]
+    for sibling in ("RM3", "RM2", "RM"):
+        candidate = script.parent.parent / sibling / "groupings"
+        if candidate not in generator.grouping_dirs:
+            generator.grouping_dirs.append(candidate)
     interpreter = xs.Interpreter(generator, [script.parent, *search_dirs])
     interpreter.load(script)
     interpreter.run()
@@ -2014,7 +2123,22 @@ def generate(script, library, players=DEFAULT_PLAYERS, seed=DEFAULT_SEED, key=No
         x, z = xf * generator.size_x, zf * generator.size_z
         starts.append([round(x, 3), round(generator.height_at(x, z), 3), round(z, 3)])
     textures = ["terrain/" + name for name in generator.palette]
+    trade_routes = []
+    for route in generator.routes:
+        if not route.get("built") or len(route.get("path", [])) < 2:
+            continue
+        path = route["path"]
+        total = sum(math.dist(path[k], path[k + 1]) for k in range(len(path) - 1))
+        steps = max(2, int(total / ROUTE_STEP) + 1)
+        points = []
+        for step in range(steps + 1):
+            x, z = generator.along(path, step / steps)
+            points.append([round(x, 3), round(generator.height_at(x, z), 3), round(z, 3)])
+        trade_routes.append({"points": points, "terrain": route.get("terrain", "dirt")})
     return RandomMap(
+        map_types=sorted(generator.map_types),
+        trade_routes=trade_routes,
+        mercs=list(generator.mercs),
         key=key or map_key(script.stem),
         source=script.as_posix(),
         title=title or script.stem,
@@ -2104,7 +2228,8 @@ def fingerprint(path, players, seed):
 def save(item, folder, stamp):
     folder.mkdir(parents=True, exist_ok=True)
     document = {k: getattr(item, k) for k in ("key", "source", "title", "description", "width", "height", "tile_size", "base_height",
-                                               "textures", "water_types", "objects", "starts", "player_count", "group", "unknown")}
+                                               "textures", "water_types", "objects", "starts", "player_count", "group", "unknown",
+                                               "map_types", "trade_routes", "mercs")}
     document["fingerprint"] = stamp
     payload = bytearray()
     vertices = (item.width + 1) * (item.height + 1)

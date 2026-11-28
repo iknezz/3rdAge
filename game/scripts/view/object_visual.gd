@@ -40,10 +40,28 @@ func build(unit_name: String, owner_player: int, progress := 100.0, overrides :=
 		return false
 	player = owner_player
 	_random.randomize()
-	selectors = Variants.selectors_for(overrides)
+	var wanted := overrides
+	if owner_player > 0 and not overrides.has("Civ"):
+		wanted = overrides.duplicate()
+		wanted["Civ"] = Techs.civ_of(owner_player)
+	selectors = Variants.selectors_for(wanted)
+	if owner_player > 0:
+		selectors["Tech"] = Techs.visual_tech(owner_player, unit_name)
 	selectors["Destruction"] = 100.0
 	Variants.choose_variation(manifest.get("body", []), selectors, _random)
 	return set_progress(progress)
+
+
+func refresh_tech(unit_name: String) -> bool:
+	if player <= 0:
+		return false
+	var tech := Techs.visual_tech(player, unit_name)
+	if tech == str(selectors.get("Tech", "none")):
+		return false
+	selectors["Tech"] = tech
+	var before := model_file
+	set_progress(float(selectors.get("BuildingCompletion", 100.0)))
+	return model_file != before
 
 
 func set_progress(progress: float) -> bool:
@@ -287,6 +305,31 @@ func _scope() -> Dictionary:
 	if variant.has("submodel"):
 		return manifest.get("submodels", {}).get(variant["submodel"], {})
 	return manifest
+
+
+func play_once(anim_name: String) -> float:
+	if model == null or _ghost:
+		return 0.0
+	var variants: Array = _scope().get("anims", {}).get(anim_name, {}).get("variants", [])
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if variants.is_empty() or skeletons.is_empty():
+		return 0.0
+	var variant: Dictionary = variants[_random.randi() % variants.size()]
+	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), variant.get("layers", []), false)
+	if animation == null:
+		return 0.0
+	animation.loop_mode = Animation.LOOP_NONE
+	if animator:
+		animator.queue_free()
+	var library := AnimationLibrary.new()
+	library.add_animation(anim_name, animation)
+	animator = AnimationPlayer.new()
+	animator.name = "Animator"
+	model.add_child(animator)
+	animator.root_node = NodePath("..")
+	animator.add_animation_library("", library)
+	animator.play(anim_name)
+	return animation.length
 
 
 func _start_idle() -> void:

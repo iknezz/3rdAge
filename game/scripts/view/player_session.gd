@@ -3,6 +3,7 @@ extends Node
 
 signal notice(text: String)
 signal build_menu_requested
+signal home_city_requested
 
 var hero: Unit = null
 var direct: DirectController = null
@@ -112,6 +113,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("build_menu") and vessel == null and (in_rts() or hero.is_alive()):
 		placer.cancel()
 		build_menu_requested.emit()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("home_city"):
+		home_city_requested.emit()
 		get_viewport().set_input_as_handled()
 	elif placer.active() and not in_rts() and event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var button := event as InputEventMouseButton

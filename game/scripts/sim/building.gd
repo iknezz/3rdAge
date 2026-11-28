@@ -11,6 +11,7 @@ const QUEUE_LIMIT := 5
 const FOUNDATION_HP_FACTOR := 0.1
 const RUBBLE_SECONDS := 2.0
 const RUBBLE_SINK := 0.4
+const LAUNCH_WORD := "launchpoint"
 
 var unit_name := ""
 var player := GameConfig.LOCAL_PLAYER
@@ -39,6 +40,10 @@ var _scan := 0.0
 var _defend_target: Unit = null
 var field_site: FieldSite = null
 var puppet := false
+var autogather: Dictionary = {}
+var maintain_elapsed := 0.0
+var _maintain_check := 0.0
+var _maintained := ""
 
 
 func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
@@ -50,34 +55,10 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	add_child(visual)
 	if not visual.build(unit_name, player, 100.0):
 		return false
-	var proto: Dictionary = visual.manifest.get("proto", {})
-	display_name = str(visual.manifest.get("display_name", unit_name))
-	max_hp = float(proto.get("maxhitpoints", max_hp))
-	build_points = maxf(float(proto.get("buildpoints", build_points)), 0.1)
-	pop_cap = int(float(proto.get("populationcapaddition", 0)))
-	cost = Economy.cost_of(proto)
+	var proto := Techs.proto(player, unit_name)
 	radius = float(proto.get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
-	var listed: Variant = proto.get("train", [])
-	var allowed := Economy.trainable_for(player)
-	for entry: Variant in (listed if listed is Array else [listed]):
-		var trained_name := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
-		if allowed.has(trained_name) and not Economy.NOT_TRAINED.has(trained_name) and not trains.has(trained_name):
-			trains.append(trained_name)
+	_read_stats(proto)
 	height = maxf(visual.bounds().size.y, MIN_HEIGHT)
-	var armor_entries: Variant = proto.get("armor", [])
-	for entry: Variant in (armor_entries if armor_entries is Array else [armor_entries]):
-		if entry is Dictionary and entry.has("@type"):
-			armor[str(entry["@type"]).to_lower()] = float(entry.get("@value", 0.0))
-	var actions: Variant = proto.get("protoaction", [])
-	for action: Variant in (actions if actions is Array else [actions]):
-		if action is Dictionary and str(action.get("name", "")) == "RangedAttack":
-			ranged_damage = float(action.get("damage", 0.0))
-			ranged_reach = float(action.get("maxrange", 0.0)) * GameConfig.AOE3_UNIT_SCALE
-			ranged_rate = maxf(float(action.get("rof", 3.0)), 0.5)
-			var bonuses: Variant = action.get("damagebonus", [])
-			for bonus: Variant in (bonuses if bonuses is Array else [bonuses]):
-				if bonus is Dictionary and bonus.has("@type"):
-					ranged_bonus[str(bonus["@type"])] = float(bonus.get("#text", 1.0))
 	progress = build_points if complete else 0.0
 	hp = max_hp if complete else max_hp * FOUNDATION_HP_FACTOR
 	visual.set_progress(percent())
@@ -98,6 +79,60 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	return true
 
 
+func _read_stats(proto: Dictionary) -> void:
+	display_name = Techs.unit_display(player, unit_name)
+	max_hp = float(proto.get("maxhitpoints", max_hp))
+	build_points = maxf(float(proto.get("buildpoints", build_points)), 0.1)
+	pop_cap = int(float(proto.get("populationcapaddition", 0)))
+	cost = Economy.cost_of(proto)
+	trains.clear()
+	var allowed := Economy.trainable_for(player)
+	for entry: Variant in _list(proto.get("train", [])):
+		var trained_name := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
+		if allowed.has(trained_name) and not Economy.NOT_TRAINED.has(trained_name) and not trains.has(trained_name):
+			trains.append(trained_name)
+	armor.clear()
+	for entry: Variant in _list(proto.get("armor", [])):
+		if entry is Dictionary and entry.has("@type"):
+			armor[str(entry["@type"]).to_lower()] = float(entry.get("@value", 0.0))
+	ranged_bonus.clear()
+	autogather.clear()
+	for action: Variant in _list(proto.get("protoaction", [])):
+		if not action is Dictionary:
+			continue
+		var action_name := str(action.get("name", ""))
+		if action_name == "RangedAttack":
+			ranged_damage = float(action.get("damage", 0.0))
+			ranged_reach = float(action.get("maxrange", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+			ranged_rate = maxf(float(action.get("rof", 3.0)), 0.5)
+			for bonus: Variant in _list(action.get("damagebonus", [])):
+				if bonus is Dictionary and bonus.has("@type"):
+					ranged_bonus[str(bonus["@type"])] = float(bonus.get("#text", 1.0))
+		elif action_name.to_lower().begins_with("autogather") and autogather.is_empty():
+			for rate: Variant in _list(action.get("rate", [])):
+				if rate is Dictionary and Economy.KINDS.has(str(rate.get("@type", ""))) and float(rate.get("#text", 0.0)) > 0.0:
+					autogather[str(rate["@type"])] = float(rate["#text"])
+
+
+func refresh_from_techs() -> void:
+	if visual == null or dying:
+		return
+	var share := hp / maxf(max_hp, 1.0)
+	var built_share := progress / maxf(build_points, 0.1)
+	_read_stats(Techs.proto(player, unit_name))
+	hp = max_hp * share
+	progress = build_points * built_share
+	_maintain_check = 0.0
+	if visual.refresh_tech(unit_name):
+		height = maxf(visual.bounds().size.y, MIN_HEIGHT)
+
+
+static func _list(value: Variant) -> Array:
+	if value is Array:
+		return value
+	return [] if value == null or (value is String and value == "") else [value]
+
+
 func is_targetable() -> bool:
 	return not dying and hp > 0.0
 
@@ -115,6 +150,9 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		visual.set_health(hp / maxf(max_hp, 1.0))
 	damaged.emit(self, resisted, source)
 	if hp <= 0.0:
+		var killer := int(source.get("player")) if source and is_instance_valid(source) and source.get("player") != null else 0
+		if killer > 0 and GameConfig.is_enemy(killer, player):
+			HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)))
 		_destroy()
 
 
@@ -162,6 +200,25 @@ func add_build(points: float) -> void:
 		hp = max_hp
 		_open_field()
 		completed.emit(self)
+		_spawn_on_complete()
+		HomeCity.add_xp(player, float(Techs.proto(player, unit_name).get("buildbounty", 0.0)))
+
+
+func _spawn_on_complete() -> void:
+	if puppet:
+		return
+	for action: Dictionary in Techs.tactic_actions(unit_name, "Spawn"):
+		var action_name := Techs._text(action.get("name"))
+		if not Techs.action_enabled(player, unit_name, action_name):
+			continue
+		var rate: Variant = action.get("rate")
+		var spawned := str(rate.get("@type", "")) if rate is Dictionary else ""
+		var count := maxi(roundi(float(rate.get("#text", 1.0))), 1) if rate is Dictionary else 1
+		if spawned == "" or AssetCache.unit(spawned).is_empty():
+			continue
+		for index in count:
+			if Economy.limit_problem(player, spawned) == "":
+				trained.emit(self, spawned)
 
 
 static func makes_field(name_in_cache: String) -> bool:
@@ -180,19 +237,51 @@ func _open_field() -> void:
 	field_site.attach_to(self)
 
 
+static func is_tech_entry(entry: String) -> bool:
+	return entry.begins_with(Techs.PREFIX)
+
+
+static func tech_of(entry: String) -> String:
+	return entry.substr(Techs.PREFIX.length())
+
+
+func batch(trained_name: String) -> int:
+	return 1 if is_tech_entry(trained_name) else Techs.batch_size(player, unit_name, trained_name)
+
+
 func train_cost(trained_name: String) -> Dictionary:
-	return Economy.cost_of(AssetCache.unit(trained_name).get("proto", {}))
+	if is_tech_entry(trained_name):
+		return Techs.cost(player, tech_of(trained_name))
+	var single := Economy.price(player, trained_name)
+	var count := batch(trained_name)
+	if count == 1:
+		return single
+	var total := {}
+	for kind: String in single:
+		total[kind] = float(single[kind]) * count
+	return total
 
 
 func train_time(trained_name: String) -> float:
-	return maxf(float(AssetCache.unit(trained_name).get("proto", {}).get("trainpoints", 20.0)), 1.0)
+	if is_tech_entry(trained_name):
+		return Techs.points(player, tech_of(trained_name))
+	return maxf(float(Techs.proto(player, trained_name).get("trainpoints", 20.0)), 1.0)
 
 
-func apply_state(health: float, built: float, elapsed: float, queued: Array) -> void:
+func queued_count(trained_name: String) -> int:
+	var total := 0
+	for entry: String in queue:
+		if entry == trained_name:
+			total += batch(entry)
+	return total
+
+
+func apply_state(health: float, built: float, elapsed: float, queued: Array, maintained := 0.0) -> void:
 	if not is_equal_approx(health, hp) and is_complete() and health > 0.0:
 		visual.set_health(health / maxf(max_hp, 1.0))
 	hp = health
 	train_elapsed = elapsed
+	maintain_elapsed = maintained
 	queue.clear()
 	for entry: Variant in queued:
 		queue.append(str(entry))
@@ -212,10 +301,7 @@ func apply_event(kind: String, args: Array) -> void:
 				hp = 0.0
 				_destroy()
 		"defend_shot":
-			var scene := get_tree().current_scene
-			Effects.muzzle(scene, args[0], args[1])
-			Effects.impact(scene, args[2], true)
-			Sfx.play_at("MusketShot", args[0])
+			show_shot(args[0], args[1], args[2])
 
 
 func train(trained_name: String) -> String:
@@ -229,14 +315,54 @@ func train(trained_name: String) -> String:
 	var too_early := Economy.age_problem(player, trained_name)
 	if too_early != "":
 		return too_early
-	var proto: Dictionary = AssetCache.unit(trained_name).get("proto", {})
-	var needed := int(float(proto.get("populationcount", 1)))
+	var count := batch(trained_name)
+	var limited := Economy.limit_problem(player, trained_name, count)
+	if limited != "":
+		return limited
+	var proto := Techs.proto(player, trained_name)
+	var needed := int(float(proto.get("populationcount", 1))) * count
 	if Economy.population(player) + needed > Economy.population_cap(player):
 		return "build more houses (population %d/%d)" % [Economy.population(player), Economy.population_cap(player)]
 	var price := train_cost(trained_name)
 	if not Economy.spend(player, price):
 		return "need %s" % Economy.missing(player, price)
 	queue.append(trained_name)
+	Economy.invalidate_counts()
+	return ""
+
+
+func techs_offered() -> Array[String]:
+	var offered := Techs.offered_at(player, unit_name)
+	if unit_name != TradeRoutes.POST:
+		return offered
+	var on_route := int(get_meta("socket_route", -1)) >= 0
+	var tribe := Techs.tribe_techs(str(get_meta("socket_subciv", "")))
+	var tribal := Techs.all_tribe_techs()
+	var result: Array[String] = []
+	for tech: String in offered:
+		if Techs.upgrades_route(tech):
+			if on_route:
+				result.append(tech)
+		elif not tribal.has(tech.to_lower()) or tribe.has(tech.to_lower()):
+			result.append(tech)
+	return result
+
+
+func research(tech: String) -> String:
+	if puppet:
+		Net.request_research(self, tech)
+		return ""
+	if not is_complete() or not techs_offered().has(Techs.canonical(tech)):
+		return "cannot be researched here"
+	if queue.size() >= QUEUE_LIMIT:
+		return "the queue is full"
+	var reason := Techs.problem(player, tech)
+	if reason != "":
+		return reason
+	var price := Techs.cost(player, tech)
+	if not Economy.spend(player, price):
+		return "need %s" % Economy.missing(player, price)
+	queue.append(Techs.PREFIX + Techs.canonical(tech))
 	return ""
 
 
@@ -255,7 +381,8 @@ func cancel_last() -> void:
 func queued_population() -> int:
 	var total := 0
 	for queued: String in queue:
-		total += int(float(AssetCache.unit(queued).get("proto", {}).get("populationcount", 1)))
+		if not is_tech_entry(queued):
+			total += int(float(Techs.proto(player, queued).get("populationcount", 1))) * batch(queued)
 	return total
 
 
@@ -275,17 +402,75 @@ func set_selected(value: bool) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if dying or puppet:
+	if dying or puppet or not is_complete():
 		return
-	if ranged_damage > 0.0 and is_complete():
+	if ranged_damage > 0.0:
 		_defend(delta)
-	if queue.is_empty() or not is_complete():
+	for kind: String in autogather:
+		Economy.add(player, kind, float(autogather[kind]) * delta * Economy.speed_factor(player))
+	_maintain(delta)
+	if queue.is_empty():
 		return
 	train_elapsed += delta * Economy.speed_factor(player)
 	if train_elapsed >= train_time(queue[0]):
 		train_elapsed = 0.0
 		var finished: String = queue.pop_front()
-		trained.emit(self, finished)
+		if is_tech_entry(finished):
+			Techs.activate(player, tech_of(finished))
+			Net.world_event("tech", [player, tech_of(finished)])
+			_route_upgrade(tech_of(finished))
+		else:
+			for index in batch(finished):
+				trained.emit(self, finished)
+
+
+func _route_upgrade(tech: String) -> void:
+	if TradeRoutes.current == null:
+		return
+	for effect: Dictionary in Techs.entry(tech).get("effects", []):
+		if str(effect.get("subtype", "")).to_lower() == "upgradetraderoute":
+			TradeRoutes.current.upgrade_at(self, int(float(effect.get("amount", 1.0))))
+
+
+func maintained_unit() -> String:
+	if _maintain_check > 0.0:
+		return _maintained
+	_maintain_check = 1.0
+	_maintained = ""
+	for action: Dictionary in Techs.tactic_actions(unit_name, "Maintain"):
+		var rate: Variant = action.get("rate")
+		var spawned := str(rate.get("@type", "")) if rate is Dictionary else ""
+		if spawned == "" or AssetCache.unit(spawned).is_empty():
+			continue
+		var action_name := Techs._text(action.get("name"))
+		var forced := Techs.action_override(player, unit_name, action_name)
+		var allowed := forced == 1 or (forced == -1 and Techs.action_enabled(player, unit_name, action_name) and Techs.is_enabled(player, spawned) == 1)
+		if allowed:
+			_maintained = spawned
+			break
+	return _maintained
+
+
+func maintain_fraction() -> float:
+	var spawned := maintained_unit()
+	return maintain_elapsed / train_time(spawned) if spawned != "" else 0.0
+
+
+func _maintain(delta: float) -> void:
+	_maintain_check -= delta
+	var spawned := maintained_unit()
+	if spawned == "":
+		return
+	if Economy.limit_problem(player, spawned) != "":
+		maintain_elapsed = 0.0
+		return
+	var needed := int(float(Techs.proto(player, spawned).get("populationcount", 1)))
+	if Economy.population(player) + needed > Economy.population_cap(player):
+		return
+	maintain_elapsed += delta * Economy.speed_factor(player)
+	if maintain_elapsed >= train_time(spawned):
+		maintain_elapsed = 0.0
+		trained.emit(self, spawned)
 
 
 func _defend(delta: float) -> void:
@@ -305,14 +490,56 @@ func _defend(delta: float) -> void:
 	var multiplier := 1.0
 	for entry: String in _defend_target.unit_types:
 		multiplier *= float(ranged_bonus.get(entry, 1.0))
-	var origin := global_position + Vector3.UP * height * 0.7
+	var origin := launch_point(_defend_target.chest_position())
 	var direction := (_defend_target.chest_position() - origin).normalized()
-	var scene := get_tree().current_scene
-	Effects.muzzle(scene, origin, direction)
-	Effects.impact(scene, _defend_target.chest_position(), true)
-	Sfx.play_at("MusketShot", origin)
+	show_shot(origin, direction, _defend_target.chest_position())
 	Net.unit_event(self, "defend_shot", [origin, direction, _defend_target.chest_position()])
 	_defend_target.take_damage(ranged_damage * multiplier, "Ranged", self)
+
+
+func launch_point(target: Vector3) -> Vector3:
+	var fallback := global_position + Vector3.UP * height * 0.7
+	if visual == null or visual.model == null:
+		return fallback
+	var skeletons := visual.model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return fallback
+	var skeleton := skeletons[0] as Skeleton3D
+	var best := fallback
+	var best_distance := INF
+	for bone in skeleton.get_bone_count():
+		if not skeleton.get_bone_name(bone).to_lower().contains(LAUNCH_WORD):
+			continue
+		var at := skeleton.global_transform * skeleton.get_bone_global_pose(bone).origin
+		var distance := at.distance_squared_to(target)
+		if distance < best_distance:
+			best = at
+			best_distance = distance
+	return best
+
+
+func show_shot(origin: Vector3, direction: Vector3, end: Vector3) -> void:
+	var scene := get_tree().current_scene
+	var aim := Basis.looking_at(direction, Vector3.UP) if absf(direction.normalized().dot(Vector3.UP)) < 0.99 else Basis.IDENTITY
+	if not AoeParticles.play_set(scene, UnitVisual.MUSKET_SET, Transform3D(aim, origin)):
+		Effects.muzzle(scene, origin, direction)
+	if not AoeParticles.play_impact(scene, "gun", end, "flesh"):
+		Effects.impact(scene, end, true)
+	if not Sfx.play_at(_shot_sound(), origin):
+		Sfx.play_at("MusketShot", origin)
+	Sfx.play_at(AssetCache.impact_set("gun", "flesh"), end)
+
+
+func _shot_sound() -> String:
+	var proto_set := ""
+	var anims: Dictionary = {}
+	var scope: Dictionary = visual.active_scope() if visual else {}
+	anims = scope.get("anims", {})
+	for variant: Dictionary in anims.get("RangedAttack", {}).get("variants", []):
+		for tag: Dictionary in variant.get("tags", []):
+			if str(tag.get("type", "")) == "SpecificSoundSet" and str(tag.get("set", "")) != "":
+				proto_set = str(tag["set"])
+	return proto_set if proto_set != "" else "MusketShot"
 
 
 func _nearest_enemy() -> Unit:

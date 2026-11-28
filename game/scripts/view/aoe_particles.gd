@@ -279,6 +279,7 @@ static func _build(p: Dictionary) -> GPUParticles3D:
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if bool(p.get("additive", false)) else BaseMaterial3D.BLEND_MODE_MIX
+	material.disable_fog = bool(p.get("additive", false))
 	material.vertex_color_use_as_albedo = true
 	material.albedo_texture = texture
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED

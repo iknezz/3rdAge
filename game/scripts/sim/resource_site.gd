@@ -15,12 +15,17 @@ var types: Array[String] = []
 var visual: ObjectVisual = null
 var display_name := ""
 var _family := ""
+var huntable := false
+var alive := false
 
 
 func setup(name_in_cache: String) -> bool:
 	unit_name = name_in_cache
 	visual = ObjectVisual.new()
 	visual.name = "Visual"
+	var listed: Variant = AssetCache.unit(unit_name).get("proto", {}).get("unittype", [])
+	var early_types: Array = listed if listed is Array else [listed]
+	visual.animate = GameConfig.ANIMATED_RESOURCES.any(func(kind: String) -> bool: return early_types.has(kind))
 	add_child(visual)
 	if not visual.build(unit_name, 0):
 		return false
@@ -46,9 +51,32 @@ func setup(name_in_cache: String) -> bool:
 	collider.position.y = shape.height * 0.5
 	add_child(collider)
 	add_to_group("resources")
-	add_to_group(GameConfig.NAVIGATION_GROUP)
+	huntable = types.has("Huntable")
+	alive = huntable
+	if not types.has("AnimalPrey") and not types.has("AbstractResourceCrate"):
+		add_to_group(GameConfig.NAVIGATION_GROUP)
+	else:
+		collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_PICK)
 	_settle()
 	return true
+
+
+func needs_kill() -> bool:
+	return alive
+
+
+func kill() -> void:
+	if not alive:
+		return
+	alive = false
+	visual.play_once("Death")
+	Net.unit_event(self, "killed")
+
+
+func apply_event(kind: String, _args: Array) -> void:
+	if kind == "killed" and alive:
+		alive = false
+		visual.play_once("Death")
 
 
 func _settle() -> void:

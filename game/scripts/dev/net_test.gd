@@ -71,7 +71,13 @@ func _host() -> void:
 	if remote_hero:
 		(main.get("rig") as CameraRig).focus_on(remote_hero.global_position)
 	await _shot("net_host")
-	await _wait(4.0)
+	await _wait(26.0)
+	var houses: Array = []
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == 2:
+			houses.append("%s %d%%" % [building.unit_name, floori(building.percent())])
+	print("NET host: player 2 (%s) buildings %s; Gangsaw active %s" % [Techs.civ_of(2), ", ".join(houses), Techs.is_active(2, "Gangsaw")])
 
 
 func _client() -> void:
@@ -118,3 +124,54 @@ func _client() -> void:
 		center += unit.global_position
 	print("NET client: musketeers now around %s" % str((center / maxf(mine.size(), 1)).snapped(Vector3.ONE * 0.1)))
 	await _shot("net_client")
+	await _client_techs(main)
+
+
+func _client_techs(main: Node) -> void:
+	var player := GameConfig.local_player
+	for line: String in ["medium rare please", "<insert cheesy line about wood>", "nova & orion", "speed always wins"]:
+		Net.request_cheat(line)
+	await _wait(1.0)
+	var town: Building = null
+	var workers: Array = []
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and building.unit_name == "TownCenter":
+			town = building
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.unit_name == Economy.villager_for(player):
+			workers.append(unit)
+	if town == null:
+		print("NET client: no Town Center")
+		return
+	var random := RandomNumberGenerator.new()
+	random.seed = 3
+	var house := Economy.house_for(player)
+	for name: String in ["Market", house]:
+		var spot: Variant = Placement.find_spot(main, name, town.global_position, 0.0, player, 14.0, 50.0, random)
+		if spot != null:
+			Net.request_place(name, spot, 0.0, workers, name != "Market")
+	var market: Building = null
+	var waited := 0.0
+	while waited < 20.0:
+		await _wait(0.5)
+		waited += 0.5
+		for node in get_tree().get_nodes_in_group("buildings"):
+			var building := node as Building
+			if building and building.player == player and building.unit_name == "Market" and building.is_complete():
+				market = building
+		if market:
+			break
+	print("NET client (%s): Market finished %s after %.1f s; offers %s" % [Techs.civ_of(player), market != null, waited, ", ".join(market.techs_offered()) if market else "-"])
+	if market == null:
+		return
+	print("NET client: research Gangsaw -> '%s'" % market.research("Gangsaw"))
+	waited = 0.0
+	while not Techs.is_active(player, "Gangsaw") and waited < 10.0:
+		await _wait(0.5)
+		waited += 0.5
+	var settler: Unit = workers[0] if not workers.is_empty() else null
+	print("NET client: Gangsaw active on the client %s after %.1f s; a %s now chops at %.3f; market queue %s" % [Techs.is_active(player, "Gangsaw"), waited,
+		Economy.villager_for(player), float(settler.gather_rates.get("Tree", 0.0)) if settler else 0.0, str(market.queue)])
+	await _wait(2.0)

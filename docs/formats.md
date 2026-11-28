@@ -364,7 +364,7 @@ Mips smaller than 4×4 still take one full block. Sizes are not always square (5
 | `usage` | Seen on |
 |---:|---|
 | 0 | ordinary textures |
-| 1 | portraits, ground decals, gibs (meaning unknown) |
+| 1 | portraits, ground decals, gibs, plant cards on buildings (Plantation vines): alpha test, i.e. the alpha is a cut-out (verified 2026-11-28 on the Plantation) |
 | 2, 6, 7 | bump maps (`*_b.ddt`, `*_bump.ddt`, `*_bumpspec.ddt`), all format 9 |
 | 4 | the 30 palettized water bump frames (`terrain/water/waterbump*.ddt`) |
 | 8, 9 | the 14 sky cube maps (`effects/sky/*`) |

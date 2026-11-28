@@ -1,6 +1,8 @@
 class_name UnitVisual
 extends Node3D
 
+const ROOT_GRIP_REACH := 0.5
+const DROPPED_TRACK_EPSILON := 0.001
 const LOCOMOTION := {
 	"idle": ["Idle", "Volley_standing_idle", "Defend_idle", "CombatIdle"],
 	"walk": ["Walk", "Volley_walk", "Jog"],
@@ -68,6 +70,7 @@ var _root: AnimationNodeBlendTree = null
 var _blend: AnimationNodeBlendSpace1D = null
 var _variants: Dictionary = {}
 var _attachments: Dictionary = {}
+var _synced: Array[Dictionary] = []
 var _attach_models: Dictionary = {}
 var _ranged_keys: Array = []
 var _stowed_keys: Array = []
@@ -716,17 +719,26 @@ func _register(anim_name: String, loop := false) -> void:
 
 
 func _attach_for(anim_name: String) -> Array[String]:
-	var definition: Dictionary = manifest.get("anims", {}).get(anim_name, {})
+	var keys: Array[String] = []
+	for spec: Dictionary in _anim_specs(manifest.get("anims", {}).get(anim_name, {})):
+		for key in _attach(spec):
+			if not keys.has(key):
+				keys.append(key)
+	for entry: Dictionary in _synced:
+		var definition: Dictionary = entry["definition"]
+		for spec: Dictionary in _anim_specs(definition.get("anims", {}).get(anim_name, {})):
+			for key in _attach(spec, entry["skeleton"], definition.get("attachments", {}), entry["tag"]):
+				if not keys.has(key):
+					keys.append(key)
+	return keys
+
+
+func _anim_specs(definition: Dictionary) -> Array:
 	var specs: Array = definition.get("attach", []).duplicate()
 	var variants: Array = definition.get("variants", [])
 	if not variants.is_empty():
 		specs.append_array(_heaviest(variants).get("attach", []))
-	var keys: Array[String] = []
-	for spec: Dictionary in specs:
-		for key in _attach(spec):
-			if not keys.has(key):
-				keys.append(key)
-	return keys
+	return specs
 
 
 func _refresh_attachments() -> void:
@@ -845,35 +857,47 @@ func _is_under(bone: int, ancestor: int) -> bool:
 	return false
 
 
-func _attach(spec: Dictionary) -> Array[String]:
+func _attach(spec: Dictionary, target: Skeleton3D = null, definitions: Dictionary = {}, tag := "") -> Array[String]:
 	var keys: Array[String] = []
+	var bones := target if target else skeleton
+	var source := definitions if target else manifest.get("attachments", {}) as Dictionary
 	var attachment_name: String = spec.get("attachment", "")
-	var to_bone := find_bone(skeleton, spec.get("to_bone", ""))
-	var definition: Dictionary = manifest.get("attachments", {}).get(attachment_name, {})
+	var to_bone := find_bone(bones, spec.get("to_bone", ""))
+	var definition: Dictionary = source.get(attachment_name, {})
 	if definition.is_empty() or to_bone < 0:
 		return keys
-	var key := "%s|%d" % [attachment_name, to_bone]
+	var key := "%s%s|%d" % [tag, attachment_name, to_bone]
 	keys.append(key)
 	if _attachments.has(key):
 		return keys
 	var holder := BoneAttachment3D.new()
-	holder.name = "Attach_%s_%d" % [attachment_name.validate_node_name(), to_bone]
-	skeleton.add_child(holder)
-	holder.bone_name = skeleton.get_bone_name(to_bone)
+	holder.name = "Attach_%s%s_%d" % [tag.validate_node_name(), attachment_name.validate_node_name(), to_bone]
+	bones.add_child(holder)
+	holder.bone_name = bones.get_bone_name(to_bone)
 	holder.visible = false
 	_attachments[key] = holder
 	_attach_models[key] = []
+	var on_head := target == null and _is_under(to_bone, head_bone)
 	for component: Dictionary in definition.get("components", {}).values():
 		var chosen := pick_variant(component.get("variants", []))
 		for asset: Dictionary in chosen.get("assets", []):
 			if asset.get("type") != "GrannyModel":
 				continue
 			for file: String in asset.get("files", []):
-				var node := _add_attachment_model(holder, file, spec.get("from_bone", ""), _is_under(to_bone, head_bone))
+				var node := _add_attachment_model(holder, file, spec.get("from_bone", ""), on_head)
 				if node:
 					_attach_models[key].append([node, node.transform, (node.transform.basis * _long_axis(node)).normalized()])
+					if target == null and bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty():
+						_add_synced(node, definition)
 	_attach_particles(holder, definition)
 	return keys
+
+
+func _add_synced(node: Node3D, definition: Dictionary) -> void:
+	var inner := node.find_children("*", "Skeleton3D", true, false)
+	if inner.is_empty():
+		return
+	_synced.append({"skeleton": inner[0], "definition": definition, "tag": "%d>" % _synced.size()})
 
 
 func _attach_particles(holder: Node3D, definition: Dictionary) -> void:
@@ -982,6 +1006,8 @@ func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_nam
 		var from_bone := find_bone(inner[0], from_bone_name)
 		if from_bone < 0:
 			from_bone = (inner[0] as Skeleton3D).get_parentless_bones()[0] if (inner[0] as Skeleton3D).get_bone_count() > 0 else -1
+			if from_bone >= 0 and (inner[0] as Skeleton3D).get_bone_global_rest(from_bone).origin.length() > ROOT_GRIP_REACH:
+				from_bone = -1
 		if from_bone >= 0:
 			var grip := (inner[0] as Skeleton3D).get_bone_global_rest(from_bone)
 			offset = Transform3D(grip.basis.orthonormalized(), grip.origin).affine_inverse()
@@ -1007,7 +1033,8 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 			if owner_player == 0 and str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain"):
 				mesh_instance.set_surface_override_material(surface, _cutout_material(material))
 			else:
-				mesh_instance.set_surface_override_material(surface, _team_material(material, color, bool(extras.get("aoe3_alphatest", false))))
+				var see_through := bool(extras.get("aoe3_alphatest", false)) or AssetCache.alpha_tested(str(extras.get("aoe3_texture", "")))
+				mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through))
 
 
 static func _cutout_material(material: BaseMaterial3D) -> BaseMaterial3D:
@@ -1122,12 +1149,21 @@ func compose(anim_name: String, loop: bool, variant_index := -1) -> Animation:
 	if variants.is_empty() or skeleton == null:
 		return null
 	var variant: Dictionary = _heaviest(variants) if variant_index < 0 else variants[variant_index]
-	return build_animation(model, skeleton, manifest.get("clips", {}), variant.get("layers", []), loop)
+	var result := build_animation(model, skeleton, manifest.get("clips", {}), variant.get("layers", []), loop)
+	if result == null:
+		return null
+	for entry: Dictionary in _synced:
+		var rider_variants: Array = (entry["definition"] as Dictionary).get("anims", {}).get(anim_name, {}).get("variants", [])
+		if rider_variants.is_empty():
+			continue
+		var rider: Dictionary = rider_variants[variant_index] if variant_index >= 0 and variant_index < rider_variants.size() else _heaviest(rider_variants)
+		build_animation(model, entry["skeleton"], manifest.get("clips", {}), rider.get("layers", []), loop, result)
+	return result
 
 
-static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictionary, layers: Array, loop: bool) -> Animation:
+static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictionary, layers: Array, loop: bool, into: Animation = null) -> Animation:
 	var skeleton_path := String(model.get_path_to(skeleton))
-	var result: Animation = null
+	var result: Animation = into
 	var covered: Dictionary = {}
 	for layer: String in layers:
 		var clip: Dictionary = clips.get(layer, {})
@@ -1145,7 +1181,7 @@ static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictiona
 			var kind := source.track_get_type(track)
 			if bone < 0 or kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
 				continue
-			var key := "%d:%d" % [bone, kind]
+			var key := "%s:%d:%d" % [skeleton_path, bone, kind]
 			if covered.has(key):
 				continue
 			covered[key] = true
@@ -1162,9 +1198,32 @@ static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictiona
 						result.rotation_track_insert_key(target, time, value)
 					Animation.TYPE_SCALE_3D:
 						result.scale_track_insert_key(target, time, value)
-	if result:
+	if result and into != null and not layers.is_empty():
+		var first: Dictionary = clips.get(layers[0], {})
+		if not first.is_empty():
+			_fill_dropped_tracks(result, skeleton, skeleton_path, AssetCache.clip_rest(first["gltf"]), covered)
+	if result and into == null:
 		result.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	return result
+
+
+static func _fill_dropped_tracks(result: Animation, skeleton: Skeleton3D, skeleton_path: String, rests: Dictionary, covered: Dictionary) -> void:
+	for bone_name: String in rests:
+		var bone := find_bone(skeleton, bone_name)
+		if bone < 0:
+			continue
+		var clip_rest: Transform3D = rests[bone_name]
+		var own_rest := skeleton.get_bone_rest(bone)
+		var path := NodePath("%s:%s" % [skeleton_path, skeleton.get_bone_name(bone)])
+		if skeleton.get_bone_parent(bone) < 0 and not covered.has("%s:%d:%d" % [skeleton_path, bone, Animation.TYPE_POSITION_3D]) and clip_rest.origin.distance_to(own_rest.origin) > DROPPED_TRACK_EPSILON:
+			var track := result.add_track(Animation.TYPE_POSITION_3D)
+			result.track_set_path(track, path)
+			result.position_track_insert_key(track, 0.0, clip_rest.origin)
+		var clip_rotation := clip_rest.basis.get_rotation_quaternion()
+		if not covered.has("%s:%d:%d" % [skeleton_path, bone, Animation.TYPE_ROTATION_3D]) and clip_rotation.angle_to(own_rest.basis.get_rotation_quaternion()) > DROPPED_TRACK_EPSILON:
+			var track := result.add_track(Animation.TYPE_ROTATION_3D)
+			result.track_set_path(track, path)
+			result.rotation_track_insert_key(track, 0.0, clip_rotation)
 
 
 func _make_ring() -> MeshInstance3D:

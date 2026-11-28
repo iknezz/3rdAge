@@ -9,7 +9,7 @@ const ACTION_LABELS := [
 	["move_forward", "Move forward"], ["move_back", "Move back"], ["move_left", "Move left"], ["move_right", "Move right"],
 	["run", "Run"], ["weapon_ranged", "Musket"], ["weapon_melee", "Sword"], ["torch", "Throw torches at a building (hold)"], ["board", "Board a ship / go ashore"], ["broadside", "Ship: fire a broadside"], ["toggle_view", "1st / 3rd person"],
 	["swap_shoulder", "Swap shoulder"], ["fov_down", "Narrower view (1st person)"], ["fov_up", "Wider view (1st person)"],
-	["toggle_rts", "Hero / RTS view"], ["build_menu", "Build menu"], ["squad_menu", "Squad order wheel (hold)"],
+	["toggle_rts", "Hero / RTS view"], ["build_menu", "Build menu"], ["home_city", "Home City shipments"], ["squad_menu", "Squad order wheel (hold)"],
 	["squad_follow", "Squad: follow me"], ["squad_hold", "Squad: hold here"], ["squad_attack", "Squad: attack my target"],
 	["squad_charge", "Squad: charge"], ["squad_return", "Squad: return to work"], ["rts_rotate_left", "RTS: rotate left"],
 	["rts_rotate_right", "RTS: rotate right"], ["rts_focus_hero", "RTS: jump to the hero"], ["game_menu", "Game menu"],

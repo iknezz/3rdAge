@@ -54,7 +54,8 @@ aoe3_cache/
 | `ui` | original UI textures (menus, console, icons) as `textures/ui/…png` |
 | `fonts` | the install's fonts copied to `fonts/` |
 | `music` | `{"gameplay": [...], "battle": [...], "interface": [...]}`: lists of `sounds/music/...mp3` paths. The track title is in that file's `meta.title`. |
-| `sounds` | `soundsets`: name → `{volume, maxnum, files: [{path: "sounds/sfx/...wav", volume}]}` for every soundset the units use; `impacts`: `{"gun": {"flesh": [...], "terraingrass": [...]}, "melee": {...}}` (the first soundset of a material is the hit itself); `footsteps` and `near_miss`: the generic soundset names; `found_in`: the soundset files read |
+| `sounds` | `soundsets`: name → `{volume, maxnum, files: [{path: "sounds/sfx/...wav", volume}]}` for every soundset the units use; `impacts`: `{"gun": {"flesh": [...], "terraingrass": [...]}, "melee": {...}}` (the first soundset of a material is the hit itself); `footsteps` and `near_miss`: the generic soundset names; `hoofsteps`: the horse footstep soundsets (`HorseHoof1`-`4`); `found_in`: the soundset files read |
+| `techs` | `techs.json`: the tech tree for the nations in `civs` (see Techs below) |
 | `missing` | archive paths referenced by a unit but not found |
 | `track_names` | source SHA-1 → track names, so re-runs don't re-read unchanged clips |
 | `files` | every output file → `sha1`, `bytes`, `fingerprint` (hash of importer version + inputs' SHA-1 + options), `sources`, `meta` (on the first file of a pair; `.bin` files say `part_of`) |
@@ -71,7 +72,7 @@ Re-running skips an output when its fingerprint and file SHA-1 both match; a cha
 | `anim_file`, `defined_bones` | the anim XML and its `definebone` list |
 | `body` | list of model variants: `{"when": {"Civ": "british", "LowPoly": "normal"}, "models": [art path], "attach": [...]}`. `when` holds the logic selectors that pick this variant (`Civ`, `Tech`, `LowPoly`, …). With the default `--lod normal`, low-poly variants are left out. |
 | `attachments` | name → `{components: {name: {variants: [{when, assets, attach}]}}, anims, include?}` (hats, muskets, tools; `include` is the anim XML it came from) |
-| `submodels` | for units whose body picks a submodel (Settler, buildings): name → `{body_component, body, decal, attachments, anims}`, each like a unit of its own. The top-level `body` entries then carry `"submodel": name` instead of models, and the top-level `anims`/`attachments` are empty. `filters` records the Culture/Tech branches that were kept. |
+| `submodels` | for units whose body picks a submodel (Settler, buildings): name → `{body_component, body, decal, attachments, anims}`, each like a unit of its own. The top-level `body` entries then carry `"submodel": name` instead of models, and the top-level `anims`/`attachments` are empty. `filters` records the Culture/Tech branches that were kept: Culture `westerneurope` and Tech `none` for units, the three European cultures and every Tech branch (one model set per age) for buildings. |
 | `anims` | anim name → `{variants: [...], components, attach}`. Each variant: `{when, type, weight, layers: [clip art paths], tags: [{type, time (0–1 fraction of the clip), …}], attach}`. **Variants are alternatives** (pick by `weight`, `null` = equal). **Layers play together** (Walk = lower body + upper body, of different lengths). |
 | `attach` entries | `{attachment, from_bone, to_bone, sync_anims}`: place the attachment's `from_bone` on the unit's `to_bone` |
 | `models` | art path → `{gltf, rig, bones, textures, vertices, triangles}` for every body and attachment model |
@@ -129,3 +130,49 @@ cache keeps them.
 - `impacts`: impact effects by name (`cannon`, `mortar`, `gun`, `arrow`, `melee`, `torch`...), each surface (`terraingrass`, `terrainwater`, `wood`, `flesh`...) a list of weighted `{sets, secondary, sounds}`.
 - `attachments`: particle files named by unit and building animation attachments, mapped to their set key.
 
+
+## Techs (`techs.json`)
+
+Written by `importer/techs.py`; the manifest's `techs` field holds the file name. The game's `Techs` autoload reads it.
+
+```json
+{
+  "format": 1,
+  "source": "loose:data/techtreey.xml.XMB",
+  "techs": {
+    "VeteranMusketeers": {
+      "name": "VeteranMusketeers",
+      "display_name": "Veteran Musketeers",
+      "rollover": "Musketeer attack and hitpoints increased.",
+      "status": "unobtainable",
+      "flags": ["UpgradeTech", "CountsTowardMilitaryScore"],
+      "points": 30.0,
+      "cost": {"Wood": 200.0, "Gold": 200.0},
+      "prereqs": [],
+      "age_prereqs": ["Fortressize"],
+      "age": 2,
+      "icon": "textures/ui/techs/veteran_infantry/veteran_infantry.png",
+      "effects": [
+        {"type": "Data", "subtype": "Hitpoints", "amount": 1.2, "relativity": "BasePercent", "target_type": "ProtoUnit", "target": "Musketeer"},
+        {"type": "SetName", "proto": "Musketeer", "newname": "36175", "name": "Veteran Musketeer"}
+      ]
+    }
+  },
+  "civs": {
+    "russians": {
+      "age_techs": ["Age0Russian", "ColonializeRussian", "FortressizeRussian", "IndustrializeRussian", "ImperializeRussian"],
+      "blocktrain": [{"building": "TownCenter", "unit": "Settler", "count": 3}],
+      "starting_units": ["Explorer"],
+      "town_starting_units": ["Settler", "..."],
+      "building_efficiency": 0.3
+    }
+  }
+}
+```
+
+- The exported techs are every nation's age techs, every tech in the `<Tech>` list of a building a nation can build, and everything they reach through prerequisites and `TechStatus` effects (477 on the Complete Collection).
+- `status` is the tech's starting status; nations change it with `TechStatus` effects (`Age0British` makes `VeteranMusketeers` obtainable).
+- `points` is AoE3's ResearchPoints (seconds). `age` comes from a prerequisite on Colonialize (1), Fortressize (2), Industrialize (3) or Imperialize (4).
+- An effect keeps every attribute of the XML (lower-case keys); `<Target>` becomes `target_type` and `target`, and an effect without one (TechStatus, SetAge) has its text as `target`. `TextOutput` effects are dropped.
+- Which buildings research which techs is not repeated here: it is the `tech` list of the building's proto in `units/<building>.json` (with `@page`, `@row`, `@column`).
+- Tech icons are converted into `textures/ui/techs/...png` like every other texture.

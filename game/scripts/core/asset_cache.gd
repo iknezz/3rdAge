@@ -4,12 +4,15 @@ const CACHE_DIR := "user://aoe3_cache"
 const MANIFEST := "manifest.json"
 const SUPPORTED_LAYOUT := 1
 const ALPHA_CUTOFF := 0.5
+const ALPHA_TEST_USAGE := 1
 
 var manifest: Dictionary = {}
 var _cutout_checked := {}
+var _alpha_tested := {}
 var error := ""
 var _templates: Dictionary = {}
 var _animations: Dictionary = {}
+var _clip_rests: Dictionary = {}
 var _textures: Dictionary = {}
 var _mipmapped: Dictionary = {}
 var _units: Dictionary = {}
@@ -101,6 +104,7 @@ func animation(relative: String) -> Animation:
 	if _animations.has(relative):
 		return _animations[relative]
 	var result: Animation = null
+	var rests := {}
 	var scene := _load_gltf(relative)
 	if scene:
 		for player: AnimationPlayer in scene.find_children("*", "AnimationPlayer", true, false):
@@ -108,9 +112,20 @@ func animation(relative: String) -> Animation:
 			if names.size() > 0:
 				result = player.get_animation(names[0])
 				break
+		for skeleton: Skeleton3D in scene.find_children("*", "Skeleton3D", true, false):
+			for bone in skeleton.get_bone_count():
+				rests[skeleton.get_bone_name(bone)] = skeleton.get_bone_rest(bone)
+			break
 		scene.free()
 	_animations[relative] = result
+	_clip_rests[relative] = rests
 	return result
+
+
+func clip_rest(relative: String) -> Dictionary:
+	if not _clip_rests.has(relative):
+		animation(relative)
+	return _clip_rests.get(relative, {})
 
 
 func texture(relative: String) -> Texture2D:
@@ -230,6 +245,22 @@ func _is_cutout(extras: Dictionary, texture: Texture2D) -> bool:
 			transparent = clear > 32 * 32 / 10
 		_cutout_checked[key] = transparent
 	return _cutout_checked[key]
+
+
+func alpha_tested(art_path: String) -> bool:
+	if art_path == "":
+		return false
+	if _alpha_tested.has(art_path):
+		return _alpha_tested[art_path]
+	var relative := art_path.replace("\\", "/")
+	if relative.to_lower().begins_with("art/"):
+		relative = relative.substr(4)
+	var stem := relative.get_basename() if relative.get_file().contains(".") else relative
+	var key := "textures/%s.png" % stem.to_lower()
+	var meta: Variant = manifest.get("files", {}).get(key, {}).get("meta", {})
+	var usage := int(meta.get("usage", 0)) if meta is Dictionary else 0
+	_alpha_tested[art_path] = usage & ALPHA_TEST_USAGE != 0
+	return _alpha_tested[art_path]
 
 
 func _with_mipmaps(source: Texture2D) -> Texture2D:

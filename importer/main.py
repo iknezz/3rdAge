@@ -16,9 +16,11 @@ import ddt
 import effects
 import fnmatch
 import gr2
+import homecity
 import randommap
 import scenario
 import sounds
+import techs
 import units
 import xmb
 from bar import OUT_DIR, ArchiveSet, BarError
@@ -28,19 +30,23 @@ from locate import detect_content, find_install, registry_info
 IMPORTER_VERSION = "0.1.1"
 CACHE_LAYOUT = 1
 MATERIAL_VERSION = 2
+WHEEL_VERSION = 1
 OPTIONAL_MODEL_WORD = "deathmodel"
 GODOT_PROJECT_NAME = "3rdAge"
 CACHE_FOLDER = "aoe3_cache"
 DEFAULT_UNITS = ["Explorer", "Musketeer", "Settler", "TownCenter", "Manor", "Barracks", "TreeNewEngland", "BerryBush", "MineGold"]
 DEFAULT_TEXTURES = ["art/terrain/new_england/ground*.ddt", "art/terrain/carolinas/grass*.ddt", "art/terrain/new_england/shoreline*_ne.ddt",
                     "art/terrain/new_england/cliff_side_ne.ddt", "art/terrain/new_england/cliff_top_ne.ddt", "art/terrain/new_england/cliff_diffuse_ne.ddt",
-                    "art/terrain/new_england/river1_ne.ddt", "art/terrain/new_england/underwater*_ne.ddt", "art/terrain/water/lake1/lake1000?.ddt"]
+                    "art/terrain/new_england/river1_ne.ddt", "art/terrain/new_england/underwater*_ne.ddt", "art/terrain/water/lake1/lake1000?.ddt",
+                    "art/terrain/trade_route/*_straight_a.ddt"]
 DEFAULT_PROPS = ["art/terrain/new_england/cliff_rock_?_ne.gr2", "art/terrain/new_england/underbrush_rock_?_ne.gr2",
-                 "art/terrain/new_england/underbrush_bush_?_ne.gr2", "art/terrain/new_england/lake_rocks?_ne.gr2"]
+                 "art/terrain/new_england/underbrush_bush_?_ne.gr2", "art/terrain/new_england/lake_rocks?_ne.gr2",
+                 "art/terrain/trade_route/train_straight_a.gr2"]
 DEFAULT_MAPS = ["Campaign/**/*.age3scn", "Campaign/**/*.age3Xscn", "Campaign/**/*.age3Yscn"]
 DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", "ypBerryBush*", "Mine", "MineGold", "MineCopper", "MineTin", "MineSilver", "BerryBush", "Underbrush*", "*Rocks*",
                        "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
-                       "RuinWall*", "FenceRock", "Rubble", "Skulls", "Graves", "BigProp*", "PropDeadTree", "Openbrush*"]
+                       "RuinWall*", "FenceRock", "Rubble", "Skulls", "Graves", "BigProp*", "PropDeadTree", "Openbrush*",
+                       "Nugget*", "Native*", "Socket*", "PropsNative*", "SM*"]
 DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
               "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt"]
 DEFAULT_FONTS = ["fonts/*.ttf"]
@@ -218,7 +224,10 @@ class Importer:
             return None
         relative = cache_path(art_path, "models", ".gltf")
         parts = [relative, relative[:-5] + ".bin"]
-        fingerprint = Cache.fingerprint("model", [source], {"materials": MATERIAL_VERSION})
+        options = {"materials": MATERIAL_VERSION}
+        if art_path.replace("\\", "/").lower().startswith(gr2.WHEEL_PREFIXES):
+            options["wheels"] = WHEEL_VERSION
+        fingerprint = Cache.fingerprint("model", [source], options)
         meta = self.cache.reusable(parts, fingerprint)
         if meta is not None:
             self.cache.keep(parts)
@@ -353,7 +362,7 @@ class Importer:
         models = {path: {key: self.models[path][key] for key in ("gltf", "rig", "bones", "textures", "vertices", "triangles")}
                   for path in jobs["body_models"] + jobs["attachment_models"] if self.models.get(path)}
         clips = {}
-        for anim_path in jobs["anims"]:
+        for anim_path in jobs["anims"] + list(jobs.get("attachment_anims", {})):
             converted = self.clips.get(anim_path)
             if converted:
                 clips[anim_path] = {key: converted[key] for key in ("gltf", "duration", "tracks", "tracks_lost", "sampled_with")}
@@ -361,7 +370,7 @@ class Importer:
         manifest["rigs"] = sorted({models[path]["rig"] for path in jobs["body_models"] if path in models})
         manifest["clips"] = clips
         manifest["missing"] = sorted(path for path in jobs["body_models"] + jobs["attachment_models"] + jobs["anims"]
-                                     if path in self.cache.missing)
+                                     + list(jobs.get("attachment_anims", {})) if path in self.cache.missing)
         relative = f"units/{manifest['unit'].lower()}.json"
         target = self.cache.path(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -389,7 +398,8 @@ def import_sounds(importer, catalog, manifests, extra=()):
         soundsets[found["name"]] = {"volume": found["volume"], "maxnum": found["maxnum"], "files": files}
     log.info("sounds   %d soundsets, %d files", len(soundsets), sum(len(item["files"]) for item in soundsets.values()))
     return {"soundsets": soundsets, "impacts": used_impacts, "footsteps": sounds.GENERIC_SETS[0],
-            "near_miss": sounds.GENERIC_SETS[1], "found_in": catalog.found_in}
+            "near_miss": sounds.GENERIC_SETS[1], "hoofsteps": sorted(name for name in soundsets if name.lower() in {hoof.lower() for hoof in sounds.HOOF_SETS}),
+            "found_in": catalog.found_in}
 
 
 def read_maps(root, patterns):
@@ -424,12 +434,22 @@ def generate_random_maps(root, archive_set, catalog, args):
     return generated
 
 
-def map_object_protos(maps, patterns):
+def map_object_protos(maps, patterns, catalog=None):
     names = set()
+    resources = {}
     for item in maps.values():
         for obj in item.objects:
-            if obj["player"] == 0 and any(fnmatch.fnmatchcase(obj["proto"], pattern) for pattern in patterns):
-                names.add(obj["proto"])
+            if obj["player"] != 0:
+                continue
+            proto = obj["proto"]
+            if any(fnmatch.fnmatchcase(proto, pattern) for pattern in patterns):
+                names.add(proto)
+            elif catalog is not None:
+                if proto not in resources:
+                    element = catalog.units.get(proto.lower())
+                    resources[proto] = element is not None and any(child.tag.lower() == "initialresource" for child in element)
+                if resources[proto]:
+                    names.add(proto)
     return sorted(names)
 
 
@@ -478,6 +498,12 @@ def write_maps(importer, archive_set, cache, maps, unit_files):
             document["starts"] = item.starts
         if getattr(item, "description", ""):
             document["description"] = item.description
+        if getattr(item, "map_types", None):
+            document["map_types"] = list(item.map_types)
+        if getattr(item, "trade_routes", None):
+            document["trade_routes"] = item.trade_routes
+        if getattr(item, "mercs", None):
+            document["mercs"] = list(item.mercs)
         cache.path(json_relative).write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
         source = [f"loose:{item.source}", sha1_bytes(payload)]
         cache.record([json_relative, data_relative], Cache.fingerprint("map", [source]), [source], {"map": key})
@@ -502,6 +528,34 @@ def import_ui(importer, archive_set, patterns):
                 log.warning("ui texture %s skipped: %s", entry.path, error)
     log.info("ui       %d textures", len(found))
     return sorted(set(found))
+
+
+def write_json(cache, relative, section):
+    target = cache.path(relative)
+    target.write_text(json.dumps(section, indent=1), encoding="utf-8")
+    cache.record([relative], Cache.fingerprint(relative, [section.get("source", relative)]), [relative], {})
+    return relative
+
+
+def import_techs(importer, archive_set, cache, catalog, civ_section, extra_roots=()):
+    def icon(path):
+        if not path:
+            return None
+        entry = archive_set.get("art/" + path.strip().replace("\\", "/") + ".ddt")
+        if entry is None:
+            log.warning("tech icon not found: %s", path)
+            return None
+        try:
+            return importer.texture(entry)["png"]
+        except ddt.DdtError as error:
+            log.warning("tech icon %s skipped: %s", path, error)
+            return None
+    section = techs.build(catalog, civ_section, icon, extra_roots)
+    relative = techs.TECHS_FILE
+    target = cache.path(relative)
+    target.write_text(json.dumps(section, indent=1), encoding="utf-8")
+    cache.record([relative], Cache.fingerprint("techs", [section["source"]]), [section["source"]], {"techs": len(section["techs"])})
+    return relative
 
 
 def import_fonts(archive_set, cache, patterns):
@@ -639,7 +693,15 @@ def run(args):
             for item in entry["buildings"] + entry["units"]:
                 if item["name"] not in wanted_units and item["name"] not in civs.SKIPPED_UNITS:
                     wanted_units.append(item["name"])
-        for name in map_object_protos(maps, args.map_objects):
+        homecity_section, nugget_section = homecity.build(catalog, civ_section) if civ_section else ({}, {})
+        card_techs = homecity.card_names(homecity_section)
+        extra_units = homecity.shipped_units(techs.TechTree(catalog.sources), card_techs) + homecity.nugget_units(nugget_section)
+        extra_units += homecity.trade_units(catalog) if civ_section else []
+        trade_section = homecity.read_trade_routes(catalog.sources) if civ_section else {}
+        for name in extra_units:
+            if name.lower() in catalog.units and name not in wanted_units and name not in civs.SKIPPED_UNITS:
+                wanted_units.append(catalog.units[name.lower()].get("name", name))
+        for name in map_object_protos(maps, args.map_objects, catalog):
             if name not in wanted_units:
                 wanted_units.append(name)
         planned = []
@@ -665,6 +727,8 @@ def run(args):
         for manifest, jobs in planned:
             for anim_path in jobs["anims"]:
                 users.setdefault(anim_path, set()).update(jobs["body_models"])
+            for anim_path, models in jobs.get("attachment_anims", {}).items():
+                users.setdefault(anim_path, set()).update(models)
         for anim_path in sorted(users):
             try:
                 importer.clip(anim_path, sorted(users[anim_path]))
@@ -710,6 +774,10 @@ def run(args):
         ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
         font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
         effect_section = effects.import_effects(importer, archive_set, cache, [manifest for manifest, _ in planned])
+        tech_file = import_techs(importer, archive_set, cache, catalog, civ_section, card_techs + homecity.trade_techs(catalog)) if civ_section else None
+        homecity_file = write_json(cache, homecity.HOMECITY_FILE, homecity_section) if homecity_section else None
+        nugget_file = write_json(cache, homecity.NUGGETS_FILE, nugget_section) if nugget_section else None
+        trade_file = write_json(cache, homecity.TRADE_FILE, trade_section) if trade_section else None
         sound_section = import_sounds(importer, catalog_sounds, [manifest for manifest, _ in planned],
                                       effect_section.get("sounds", [])) if catalog_sounds else {}
     music = import_music(root, cache) if args.music else {}
@@ -727,6 +795,10 @@ def run(args):
         "props": dict(sorted(props.items())),
         "maps": map_section,
         "civs": civ_section,
+        "techs": tech_file,
+        "homecity": homecity_file,
+        "nuggets": nugget_file,
+        "traderoutes": trade_file,
         "ui": ui_section,
         "fonts": font_section,
         "music": music,

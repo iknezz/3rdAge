@@ -23,6 +23,19 @@ var projectile := ""
 var impact := ""
 
 
+static func copy_stats(target: Attack, source: Attack) -> void:
+	if target == null or source == null or target == source:
+		return
+	target.damage = source.damage
+	target.damage_type = source.damage_type
+	target.reach = source.reach
+	target.rate = source.rate
+	target.bonus = source.bonus.duplicate()
+	target.area = source.area
+	target.outer_distance = source.outer_distance
+	target.outer_factor = source.outer_factor
+
+
 static func from_manifest(manifest: Dictionary, want_ranged: bool) -> Attack:
 	var tactics: Variant = manifest.get("tactics")
 	var data: Dictionary = tactics.get("data", {}) if tactics is Dictionary else {}

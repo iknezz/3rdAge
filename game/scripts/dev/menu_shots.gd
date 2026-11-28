@@ -9,6 +9,21 @@ var menu: Control = null
 func _ready() -> void:
 	await _wait(1.5)
 	_shot("menu_01_main")
+	var empire := EditEmpire.new()
+	menu.add_child(empire)
+	await _wait(0.6)
+	_shot("menu_07_edit_empire")
+	var nation := empire.get("_nation") as OptionButton
+	nation.select(MatchSetup.CIVS.find("Ottomans"))
+	nation.item_selected.emit(nation.selected)
+	await _wait(0.5)
+	_shot("menu_08_edit_empire_ottomans")
+	print("MENU empire: %s level %d, deck %d / %d, explorer '%s', city '%s'" % [empire.get("_civ"), HomeCity.level_of(empire.get("_civ")),
+		HomeCity.active_deck(empire.get("_civ")).size(), HomeCity.max_deck(empire.get("_civ")), HomeCity.explorer_name(empire.get("_civ")), HomeCity.city_name(empire.get("_civ"))])
+	nation.select(0)
+	nation.item_selected.emit(0)
+	empire.close()
+	await _wait(0.3)
 	menu.call("_open_lobby", false)
 	await _wait(0.6)
 	MatchSetup.set_slot(2, {"kind": MatchSetup.KIND_BOT})

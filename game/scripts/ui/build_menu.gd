@@ -105,15 +105,17 @@ func _refresh() -> void:
 	_title.text = "Build  -  %s" % Economy.age_name(player)
 	for building_name: String in _cells:
 		var cell: Dictionary = _cells[building_name]
-		var price := Economy.cost_of(AssetCache.unit(building_name).get("proto", {}))
+		var price := Economy.price(player, building_name)
 		var age_problem := Economy.age_problem(player, building_name)
+		if age_problem == "":
+			age_problem = Economy.limit_problem(player, building_name)
 		var affordable := Economy.can_afford(player, price)
 		var button := cell["button"] as Button
 		(cell["cost"] as Label).text = Economy.cost_text(price)
 		(cell["cost"] as Label).add_theme_color_override("font_color", UiArt.PARCHMENT if affordable else SHORT)
 		(cell["icon"] as TextureRect).modulate = Color.WHITE if age_problem == "" else LOCKED
-		(cell["lock"] as Label).text = "" if age_problem == "" else Economy.AGE_NUMERALS[Economy.required_age(building_name)]
-		var display := str(AssetCache.unit(building_name).get("display_name", building_name))
+		(cell["lock"] as Label).text = "" if age_problem == "" else (Economy.AGE_NUMERALS[Economy.required_age(building_name, player)] if Economy.age_problem(player, building_name) != "" else "max")
+		var display := Techs.unit_display(player, building_name)
 		button.tooltip_text = "%s\n%s%s" % [display, Economy.cost_text(price), "" if age_problem == "" else "\n" + age_problem.capitalize()]
 	var next := Economy.age(player) + 1
 	if Economy.age_progress(player) >= 0.0:
@@ -132,7 +134,9 @@ func _process(_delta: float) -> void:
 func _choose(building_name: String) -> void:
 	var player := session.hero.player
 	var problem := Economy.age_problem(player, building_name)
-	var price := Economy.cost_of(AssetCache.unit(building_name).get("proto", {}))
+	if problem == "":
+		problem = Economy.limit_problem(player, building_name)
+	var price := Economy.price(player, building_name)
 	if problem == "" and not Economy.can_afford(player, price):
 		problem = "need %s" % Economy.missing(player, price)
 	if problem != "":

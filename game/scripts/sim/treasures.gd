@@ -1,0 +1,257 @@
+class_name Treasures
+extends Node
+
+signal collected(player: int, text: String)
+
+const CHECK_INTERVAL := 0.4
+const COLLECT_RANGE := 2.6
+const GUARD_RANGE := 16.0
+const LEASH := 20.0
+const GUARD_RING := 2.2
+const NEAR_SHARE := 0.22
+const FAR_SHARE := 0.45
+const TREE_MAP_TYPES := {"treenewengland": "newengland", "treegreatplains": "greatplains", "treetexas": "texas", "treesonora": "sonora",
+	"treerockies": "rockies", "treeyukon": "yukon", "treesaguenay": "saguenay", "treeamazon": "amazonia", "treecaribbean": "caribbean",
+	"treebayou": "bayou", "treegreatlakes": "greatlakes", "treepampas": "pampas", "treepatagonia": "patagonia", "treeandes": "andes",
+	"treearaucania": "araucania", "treeyucatan": "yucatan", "treecarolina": "carolina", "treemadrone": "california", "treeredwood": "california",
+	"treenorthwestterritory": "northwestterritory", "treepainteddesert": "sonora", "yptreedeccan": "deccan", "yptreehimalayas": "himalayas",
+	"yptreeyellowriver": "yellowriver", "yptreemongolia": "mongolia", "yptreeborneo": "borneo", "yptreeceylon": "ceylon", "yptreecoastaljapan": "japan"}
+
+var world: Node3D = null
+var nuggets: Array = []
+var treasures: Array[Dictionary] = []
+var _timer := 0.0
+var _random := RandomNumberGenerator.new()
+
+
+func setup(owner_world: Node3D) -> void:
+	world = owner_world
+	var relative: Variant = AssetCache.manifest.get("nuggets")
+	var data: Variant = AssetCache.read_json(relative) if relative is String else null
+	nuggets = data.get("nuggets", []) if data is Dictionary else []
+	if nuggets.is_empty() or WorldMap.data == null:
+		return
+	_random.seed = MatchSetup.game_seed + 977
+	var types := map_types()
+	var spots: Array = []
+	for obj: Dictionary in WorldMap.data.objects:
+		var proto := str(obj.get("proto", ""))
+		if int(obj.get("player", 0)) != 0 or not proto.to_lower().begins_with("nugget"):
+			continue
+		spots.append([proto, WorldMap.data.to_world(obj["at"]), WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0]))])
+	for spot: Array in spots:
+		var choice := _choose(str(spot[0]), spot[1], types)
+		if not choice.is_empty():
+			_place(choice, spot[1], float(spot[2]))
+
+
+func map_types() -> Array:
+	var result: Array = []
+	for entry: Variant in WorldMap.data.map_types:
+		result.append(str(entry).to_lower())
+	if not result.is_empty():
+		return result
+	var counts := {}
+	for obj: Dictionary in WorldMap.data.objects:
+		var proto := str(obj.get("proto", "")).to_lower()
+		for prefix: String in TREE_MAP_TYPES:
+			if proto.begins_with(prefix):
+				counts[TREE_MAP_TYPES[prefix]] = int(counts.get(TREE_MAP_TYPES[prefix], 0)) + 1
+	var best := ""
+	for key: String in counts:
+		if best == "" or int(counts[key]) > int(counts[best]):
+			best = key
+	return [best] if best != "" else ["newengland"]
+
+
+func _difficulty_for(at: Vector3) -> int:
+	var nearest := INF
+	for start: Vector3 in world.starts.values():
+		nearest = minf(nearest, Vector2(start.x - at.x, start.z - at.z).length())
+	var span := maxf(WorldMap.size().x, WorldMap.size().y)
+	if nearest < span * NEAR_SHARE:
+		return 1 + _random.randi() % 2
+	if nearest < span * FAR_SHARE:
+		return 2 + _random.randi() % 2
+	return 3 + _random.randi() % 2
+
+
+func _usable(nugget: Dictionary) -> bool:
+	if bool(nugget.get("water", false)) or int(nugget.get("difficulty", 1)) >= 99:
+		return false
+	if AssetCache.unit(str(nugget.get("nugget_unit", ""))).is_empty():
+		return false
+	var kind := str(nugget.get("type", ""))
+	if kind == "spawnunit" and AssetCache.unit(str(nugget.get("unit_type", ""))).is_empty():
+		return false
+	if kind == "givetech" and Techs.entry(str(nugget.get("tech", ""))).is_empty():
+		return false
+	return kind in ["adjustresource", "spawnunit", "convertunit", "givetech", "adjusthp", "adjustspeed"]
+
+
+func _choose(proto: String, at: Vector3, types: Array) -> Dictionary:
+	var pool: Array = []
+	var specific := proto.to_lower() != "nugget"
+	var wanted := _difficulty_for(at)
+	for nugget: Dictionary in nuggets:
+		if not _usable(nugget):
+			continue
+		if specific and str(nugget.get("nugget_unit", "")).to_lower() != proto.to_lower():
+			continue
+		var on_map := false
+		for entry: Variant in nugget.get("map_types", []):
+			if types.has(str(entry).to_lower()):
+				on_map = true
+		if not on_map and not specific:
+			continue
+		if not specific and absi(int(nugget.get("difficulty", 1)) - wanted) > 1:
+			continue
+		pool.append(nugget)
+	if pool.is_empty():
+		return {}
+	return pool[_random.randi() % pool.size()]
+
+
+func _place(nugget: Dictionary, at: Vector3, yaw: float) -> void:
+	var holder := Node3D.new()
+	holder.name = "Treasure"
+	holder.position = at
+	holder.rotation.y = yaw
+	world.add_child(holder, true)
+	var visual := ObjectVisual.new()
+	visual.name = "Visual"
+	visual.animate = true
+	holder.add_child(visual)
+	if not visual.build(str(nugget.get("nugget_unit", "")), 0):
+		holder.queue_free()
+		return
+	var guards: Array[Unit] = []
+	if Net.simulates():
+		var entries: Array = nugget.get("guardians", [])
+		for index in entries.size():
+			var unit_name := str(entries[index].get("unit", ""))
+			if AssetCache.unit(unit_name).is_empty():
+				continue
+			var angle := TAU * index / maxi(entries.size(), 1) + yaw
+			var post := at + Vector3(cos(angle), 0.0, sin(angle)) * GUARD_RING
+			var guard: Unit = world.spawn(unit_name, post, {}, GameConfig.GUARDIAN_PLAYER)
+			guard.set_controller(AIController.new())
+			guard.set_meta("post", post)
+			guards.append(guard)
+	treasures.append({"nugget": nugget, "at": at, "holder": holder, "guards": guards, "done": false})
+
+
+func _physics_process(delta: float) -> void:
+	if not Net.simulates():
+		return
+	_timer -= delta
+	if _timer > 0.0:
+		return
+	_timer = CHECK_INTERVAL
+	for index in treasures.size():
+		var treasure: Dictionary = treasures[index]
+		if treasure["done"]:
+			continue
+		var alive: Array[Unit] = []
+		for guard: Unit in treasure["guards"]:
+			if is_instance_valid(guard) and guard.is_targetable():
+				alive.append(guard)
+				_leash(guard)
+		treasure["guards"] = alive
+		var at: Vector3 = treasure["at"]
+		if not alive.is_empty():
+			continue
+		var finder := _finder(at)
+		if finder:
+			collect(index, finder)
+
+
+func _leash(guard: Unit) -> void:
+	var post: Vector3 = guard.get_meta("post", guard.global_position)
+	var ai := guard.controller as AIController
+	if ai and guard.global_position.distance_to(post) > LEASH:
+		ai.command(Command.move_to(post))
+
+
+func _finder(at: Vector3) -> Unit:
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or unit.player <= 0 or unit.player == GameConfig.GUARDIAN_PLAYER or not unit.is_alive():
+			continue
+		if unit.can_gather() or unit.naval or unit.is_wagon():
+			continue
+		if Vector2(unit.global_position.x - at.x, unit.global_position.z - at.z).length() <= COLLECT_RANGE + unit.hit_radius():
+			return unit
+	return null
+
+
+func collect(index: int, finder: Unit) -> void:
+	var treasure: Dictionary = treasures[index]
+	treasure["done"] = true
+	var nugget: Dictionary = treasure["nugget"]
+	var player := finder.player
+	var amount := float(nugget.get("amount", 0.0))
+	var at: Vector3 = treasure["at"]
+	match str(nugget.get("type", "")):
+		"adjustresource":
+			var resource := str(nugget.get("resource", ""))
+			if resource == "XP":
+				HomeCity.add_xp(player, amount)
+			elif Economy.KINDS.has(resource):
+				Economy.add(player, resource, amount)
+		"spawnunit":
+			for count in maxi(int(amount), 1):
+				_join(player, str(nugget.get("unit_type", "")), at, count)
+		"convertunit":
+			var index_unit := 0
+			for entry: Dictionary in nugget.get("converts", []):
+				_join(player, str(entry.get("unit", "")), at, index_unit)
+				index_unit += 1
+		"givetech":
+			Techs.activate(player, str(nugget.get("tech", "")))
+			Net.world_event("tech", [player, str(nugget.get("tech", ""))])
+		"adjusthp":
+			Techs.add_effect(player, {"type": "Data", "subtype": "Hitpoints", "amount": amount, "relativity": "Percent", "target_type": "ProtoUnit",
+				"target": str(nugget.get("target", "Hero"))})
+		"adjustspeed":
+			Techs.add_effect(player, {"type": "Data", "subtype": "MaximumVelocity", "amount": amount, "relativity": "Percent", "target_type": "ProtoUnit",
+				"target": str(nugget.get("target", "Hero"))})
+	_remove(index)
+	Net.world_event("treasure", [index])
+	Sfx.play_at("FindNugget", at)
+	collected.emit(player, _text(nugget))
+
+
+func _join(player: int, unit_name: String, at: Vector3, index: int) -> void:
+	if AssetCache.unit(unit_name).is_empty():
+		return
+	var offset := Vector3(cos(index * 1.3), 0.0, sin(index * 1.3)) * 2.0
+	var unit: Unit = world.spawn(unit_name, at + offset, world._civ(player), player)
+	unit.set_controller(AIController.new())
+
+
+func _text(nugget: Dictionary) -> String:
+	var text := str(nugget.get("applied", ""))
+	var amount := float(nugget.get("amount", 0.0))
+	if text.contains("%d"):
+		text = text.replace("%d", str(roundi(amount)))
+	if text.contains("%s"):
+		text = text.replace("%s", str(nugget.get("resource", "")))
+	if text == "":
+		text = "Treasure found: %s" % str(nugget.get("name", ""))
+	return text
+
+
+func _remove(index: int) -> void:
+	var treasure: Dictionary = treasures[index]
+	treasure["done"] = true
+	var holder: Node3D = treasure.get("holder")
+	if is_instance_valid(holder):
+		var tween := holder.create_tween()
+		tween.tween_property(holder, "scale", Vector3.ONE * 0.01, 0.6)
+		tween.tween_callback(holder.queue_free)
+
+
+func apply_event(index: int) -> void:
+	if index >= 0 and index < treasures.size() and not treasures[index]["done"]:
+		_remove(index)

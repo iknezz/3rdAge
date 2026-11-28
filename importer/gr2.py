@@ -121,10 +121,24 @@ class Primitive:
 
 ALPHATEST_WORD = "alphatest"
 PLAYERCOLOR_WORD = "playercolor"
+ALPHA_NAMES = ("alpha",)
+TEAM_WORDS = ("playercol", "pixelx", "xform")
 STRUCTURE_PREFIXES = ("art/units/naval/", "art/buildings/constructions/")
+VEHICLE_PREFIXES = ("art/units/trade/", "art/units/trains/", "art/units/villagers/covered_wagon/",
+                    "art/units/villagers/settler_wagon/", "art/units/cavalry/war_wagon/")
+WHEEL_PREFIXES = VEHICLE_PREFIXES + ("art/units/artillery/",)
 SEE_THROUGH_SHARE = 0.15
 SEE_THROUGH_ALPHA = 6
+MASK_OPAQUE = 230
+HOLE_SHARE = 0.01
+MAX_HOLE_SHARE = 0.95
+GRADED_SHARE = 0.35
+DARK_HOLES = 0.5
+ANIMAL_WORDS = ("horse", "donkey", "ox", "cow")
 SAMPLE_POINTS = ((1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6))
+DENSE_STEPS = 6
+DENSE_POINTS = tuple((a / DENSE_STEPS, b / DENSE_STEPS, (DENSE_STEPS - a - b) / DENSE_STEPS)
+                     for a in range(DENSE_STEPS + 1) for b in range(DENSE_STEPS + 1 - a))
 
 
 @dataclass
@@ -349,41 +363,83 @@ def material_flags(material):
 _alpha_images = {}
 
 
-def see_through_share(mesh, primitive, png_path):
+def covered_texels(mesh, primitive, png_path, points=SAMPLE_POINTS):
     if mesh.uvs is None or not png_path:
-        return 0.0
+        return None
     if png_path not in _alpha_images:
         try:
             from PIL import Image
-            _alpha_images[png_path] = np.array(Image.open(png_path).convert("RGBA"))[..., 3]
+            _alpha_images[png_path] = np.array(Image.open(png_path).convert("RGBA"))
         except OSError:
             _alpha_images[png_path] = None
-    alpha = _alpha_images[png_path]
-    if alpha is None:
-        return 0.0
-    height, width = alpha.shape
+    texels = _alpha_images[png_path]
+    if texels is None:
+        return None
+    height, width = texels.shape[:2]
     triangles = primitive.indices.reshape(-1, 3)
     if not len(triangles):
-        return 0.0
+        return None
     values = []
-    for weights in SAMPLE_POINTS:
+    for weights in points:
         uv = mesh.uvs[triangles[:, 0]] * weights[0] + mesh.uvs[triangles[:, 1]] * weights[1] + mesh.uvs[triangles[:, 2]] * weights[2]
         x = np.clip((uv[:, 0] % 1.0) * width, 0, width - 1).astype(int)
         y = np.clip((uv[:, 1] % 1.0) * height, 0, height - 1).astype(int)
-        values.append(alpha[y, x])
-    return float(np.mean(np.concatenate(values) < SEE_THROUGH_ALPHA))
+        values.append(texels[y, x])
+    return np.concatenate(values)
+
+
+def covered_alpha(mesh, primitive, png_path, points=SAMPLE_POINTS):
+    texels = covered_texels(mesh, primitive, png_path, points)
+    return None if texels is None else texels[:, 3]
+
+
+def see_through_share(mesh, primitive, png_path):
+    values = covered_alpha(mesh, primitive, png_path)
+    return 0.0 if values is None else float(np.mean(values < SEE_THROUGH_ALPHA))
+
+
+def hole_mask(mesh, primitive, png_path):
+    texels = covered_texels(mesh, primitive, png_path, DENSE_POINTS)
+    if texels is None or not len(texels):
+        return False
+    alpha = texels[:, 3]
+    empty = alpha < SEE_THROUGH_ALPHA
+    holes = float(np.mean(empty))
+    graded = float(np.mean(~empty & (alpha < MASK_OPAQUE)))
+    if not HOLE_SHARE < holes < MAX_HOLE_SHARE or graded >= GRADED_SHARE:
+        return False
+    return float(texels[empty][:, :3].mean()) / 255.0 < DARK_HOLES
+
+
+def material_word(name):
+    return "".join(character for character in name.lower() if character.isalnum())
+
+
+def team_material(name):
+    word = material_word(name)
+    return any(team in word for team in TEAM_WORDS)
+
+
+def vehicle_model(source):
+    return source.startswith(VEHICLE_PREFIXES) and not any(word in source.rsplit("/", 1)[-1] for word in ANIMAL_WORDS)
 
 
 def wants_alpha_test(source_path, mesh, primitive, texture):
     name = primitive.material_name.lower()
-    if PLAYERCOLOR_WORD in name or texture is None:
+    if texture is None:
         return False
-    if ALPHATEST_WORD in name:
+    if not team_material(name) and (ALPHATEST_WORD in name or name.strip() in ALPHA_NAMES):
         return True
-    if primitive.two_sided and primitive.opacity_map:
+    if primitive.two_sided and primitive.opacity_map and not team_material(name):
         return True
     source = (source_path or "").replace("\\", "/").lower()
-    if texture.get("alpha") == "player_color" and source.startswith(STRUCTURE_PREFIXES):
+    if texture.get("alpha") != "player_color":
+        return False
+    if vehicle_model(source):
+        return hole_mask(mesh, primitive, texture.get("png_path"))
+    if team_material(name):
+        return False
+    if source.startswith(STRUCTURE_PREFIXES):
         return see_through_share(mesh, primitive, texture.get("png_path")) > SEE_THROUGH_SHARE
     return False
 
@@ -415,9 +471,9 @@ def read_mesh(mesh, bone_lookup, conversion):
         palette_indices, _ = column(layout, rows, "BoneIndices")
     bindings = [binding["BoneName"] for binding in mesh.get("BoneBindings") or []]
     missing = [name for name in bindings if name not in bone_lookup]
-    if missing:
+    if missing and any(name != mesh.get("Name") for name in missing):
         raise GrannyError(f"mesh {mesh['Name']!r} binds bones the skeleton lacks: {missing}")
-    palette = np.array([bone_lookup[name] for name in bindings] or [0])
+    palette = np.array([bone_lookup.get(name, 0) for name in bindings] or [0])
     if palette_indices is not None and len(palette_indices) and palette_indices.max() >= len(palette):
         raise GrannyError(f"mesh {mesh['Name']!r} uses bone binding {int(palette_indices.max())} of {len(palette)}")
     count = len(positions)
