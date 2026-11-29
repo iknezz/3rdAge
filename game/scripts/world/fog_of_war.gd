@@ -8,6 +8,8 @@ const TOWN_CENTER_SIGHT := 30.0
 const EXPLORED_SHADE := 0.45
 const EXPLORED_OVERLAY := 140
 const FULL_SCENERY_PASS := 12
+const SCENERY_GROUP := "fog_scenery"
+const MOVER_GROUP := "fog_movers"
 
 var session: PlayerSession = null
 var field: Field = null
@@ -114,6 +116,16 @@ func _update() -> void:
 	_hide_objects(me)
 
 
+func adopt(material: ShaderMaterial) -> void:
+	var size := WorldMap.size()
+	material.set_shader_parameter("fog_map", texture)
+	material.set_shader_parameter("fog_rect", Vector4(-size.x * 0.5, -size.y * 0.5, size.x, size.y))
+	material.set_shader_parameter("fog_explored", EXPLORED_SHADE)
+	material.set_shader_parameter("fog_enabled", 1.0 if active else 0.0)
+	if not field.fog_materials().has(material):
+		field.fog_materials().append(material)
+
+
 func reveal() -> void:
 	revealed = true
 	explored_cells.fill(1)
@@ -143,6 +155,10 @@ func _hide_objects(me: int) -> void:
 		var unit := node as Unit
 		if unit and not _friendly(me, unit.player):
 			_show(unit, not active or visible_cells[cell_of(unit.global_position)] != 0)
+	for node in get_tree().get_nodes_in_group(MOVER_GROUP):
+		var mover := node as Node3D
+		if mover:
+			_show(mover, not active or visible_cells[cell_of(mover.global_position)] != 0)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building and not _friendly(me, building.player):
@@ -154,7 +170,7 @@ func _hide_objects(me: int) -> void:
 	if _scenery_pass <= 0 or not active:
 		_scenery_pass = FULL_SCENERY_PASS
 		_hidden_scenery.clear()
-		for group: String in ["resources", "props"]:
+		for group: String in ["resources", "props", SCENERY_GROUP]:
 			for node in get_tree().get_nodes_in_group(group):
 				var item := node as Node3D
 				if item and not item is FieldSite:

@@ -15,6 +15,7 @@ IMPACT_EFFECTS = {
 }
 IMPACT_MATERIALS = ["flesh", "terraingrass"]
 GENERIC_SETS = ["GenericFootsteps", "BulletZing"]
+INTERFACE_SETS = ["UI_HCShipArrives", "UI_HCShipReady", "FindNugget", "NuggetFound"]
 HOOF_SETS = ["HorseHoof1", "HorseHoof2", "HorseHoof3", "HorseHoof4"]
 ANY = "*"
 TARGET_TYPES = {"default": None, "enemy": "Attack"}
@@ -70,13 +71,16 @@ class SoundCatalog:
     def convention_types(self, unit_name, civs):
         result = {}
         unit = unit_name.lower()
+        stems = [unit] + (VILLAGER_STEMS if unit in VILLAGER_UNITS else [])
         for civ in civs:
             prefix = CIV_SOUND_PREFIX.get(civ, civ)
-            for gender, suffix in (("male", ""), ("female", FEMALE_SUFFIX)):
+            for gender, letter, suffix in (("male", "m", ""), ("female", "f", FEMALE_SUFFIX)):
                 for kind in VOICE_TYPES:
-                    found = self.get(f"{prefix}{unit}{gender}{kind.lower()}")
-                    if found:
-                        result.setdefault(kind + suffix, {})[civ] = found["name"]
+                    for stem in stems:
+                        found = self.get(f"{prefix}{stem}{gender}{kind.lower()}") or self.get(f"{prefix}{stem}{letter}_{kind.lower()}")
+                        if found:
+                            result.setdefault(kind + suffix, {})[civ] = found["name"]
+                            break
         return result
 
     def impact_sets(self):
@@ -96,7 +100,10 @@ class SoundCatalog:
 
 VOICE_TYPES = ["Select", "Acknowledge", "Attack", "Build", "Farm", "GatherCoin", "GatherFruit", "GatherMeat", "GatherWood"]
 FEMALE_SUFFIX = "@female"
-CIV_SOUND_PREFIX = {"germans": "german", "russians": "russian", "ottomans": "ottoman"}
+CIV_SOUND_PREFIX = {"germans": "german", "russians": "russian", "ottomans": "ottoman", "xpiroquois": "iroquois", "xpsioux": "sioux",
+                    "xpaztec": "aztec", "indians": "indian"}
+VILLAGER_UNITS = {"settler", "settlernative", "ypsettlerasian", "ypsettlerjapanese", "ypsettlerindian"}
+VILLAGER_STEMS = ["settler", "villager"]
 
 
 def resolve(element, civ, target):
@@ -124,7 +131,7 @@ def anim_sets(manifest):
 
 
 def wanted_sets(manifests, impacts):
-    names = set(GENERIC_SETS) | set(HOOF_SETS)
+    names = set(GENERIC_SETS) | set(HOOF_SETS) | set(INTERFACE_SETS)
     for manifest in manifests:
         names |= anim_sets(manifest)
         for choices in manifest.get("sounds", {}).values():

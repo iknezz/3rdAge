@@ -1532,3 +1532,20 @@ homecity.py read_walkers
     Aztec, Sioux, Iroquois, Japanese, Chinese, Indians) and every protounit with the "citizen" script,
     converted as data-only units HCWalker_<group>_<name> with their count range and walking speed
     (homecity.json walker_groups and walkers).
+
+sounds.py convention_types, VILLAGER_UNITS, VILLAGER_STEMS, CIV_SOUND_PREFIX
+    Villager voices are soundsets named by convention, not listed in the unit sound files, and the
+    expansions name them differently: BritishSettlerMaleSelect, AztecVillagerFemaleBuild,
+    ChineseVillagerM_Select. For the villager units (Settler, SettlerNative, ypSettlerAsian,
+    ypSettlerJapanese, ypSettlerIndian) both stems and both spellings are tried for every nation, so
+    the Chinese, Japanese, Indian and native villagers have voices too.
+sounds.py INTERFACE_SETS
+    Interface soundsets the game plays itself: the shipment ready and arrived sounds and the treasure
+    pickup sounds.
+randommap.py api_set_object_def_trade_route_id, beside_route, grouping_clear, shift_off_routes (GENERATOR_VERSION 8)
+    An object definition tied to a trade route (the route sockets) is placed SOCKET_SIDE (6 m) to the side
+    of the road at the nearest route point, on passable ground and clear of other stretches of the road,
+    as AoE3's engine does; it had stood on the road. Groupings (native villages and their props) are
+    only placed where none of their objects lands within GROUPING_ROUTE_CLEARANCE of a road; one placed
+    at a fixed spot is moved sideways off the road. The version bump regenerates the random maps.
+

@@ -60,6 +60,15 @@ func torch_target() -> Building:
 	return null
 
 
+func build_target() -> Building:
+	var structure := crosshair_building
+	if unit == null or not is_instance_valid(structure) or structure.player != unit.player or structure.is_complete() or structure.dying:
+		return null
+	var offset := structure.global_position - unit.global_position
+	offset.y = 0.0
+	return structure if offset.length() - structure.radius * GameConfig.SQUARE_CORNER <= GameConfig.HERO_BUILD_REACH else null
+
+
 func weapon_raised() -> bool:
 	return aiming or fire_hold > 0.0
 
@@ -108,6 +117,17 @@ func intent(delta: float) -> UnitIntent:
 		result.face = -yaw.z
 		result.turn_fast = true
 		fire_hold = GameConfig.FIRE_FACE_HOLD
+		return result
+	var site := build_target()
+	if wants_attack and site:
+		if input == Vector2.ZERO:
+			var offset := site.global_position - unit.global_position
+			offset.y = 0.0
+			result.work_target = site
+			result.work_anim = GameConfig.BUILD_ANIM
+			if offset.length() > 0.01:
+				result.face = offset.normalized()
+			result.turn_fast = true
 		return result
 	if wants_attack and unit and unit.combat.can_attack():
 		var attack := unit.combat.current()

@@ -493,7 +493,8 @@ func special_buildings() -> Array[String]:
 func build_rate_for(building: Building) -> float:
 	if build_rate > 0.0:
 		return build_rate
-	return float(build_rates.get(building.unit_name, 0.0))
+	var rate := float(build_rates.get(building.unit_name, 0.0))
+	return GameConfig.HERO_BUILD_RATE if rate <= 0.0 and is_hero else rate
 
 
 func revive() -> void:
@@ -1069,7 +1070,7 @@ func _runs_away() -> bool:
 
 
 func can_build() -> bool:
-	return build_rate > 0.0
+	return build_rate > 0.0 or is_hero
 
 
 func gather_rate_for(site: ResourceSite) -> float:

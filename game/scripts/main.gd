@@ -387,6 +387,8 @@ func _setup_player(hero_unit: Unit) -> void:
 	fog.name = "FogOfWar"
 	add_child(fog)
 	fog.setup(session, field)
+	if trade_routes:
+		trade_routes.attach_fog(fog)
 
 
 func squad_unit(player: int) -> String:
@@ -1032,7 +1034,7 @@ func _place_map_objects(props_only := false) -> void:
 			continue
 		var unit_name := str(obj.get("proto", ""))
 		var manifest := AssetCache.unit(unit_name)
-		if manifest.is_empty() or Campaign.flags_of(manifest).has(Campaign.EDITOR_FLAG):
+		if manifest.is_empty() or Campaign.flags_of(manifest).has(Campaign.EDITOR_FLAG) or Treasures.is_treasure_spot(unit_name):
 			continue
 		var at := map.to_world(obj["at"])
 		if campaign == null and starts.values().any(func(spot: Vector3) -> bool: return Vector2(spot.x - at.x, spot.z - at.z).length() < START_CLEARANCE):

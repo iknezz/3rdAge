@@ -32,6 +32,29 @@ var routes: Array[Dictionary] = []
 var sockets: Array[Dictionary] = []
 var _profile: Dictionary = {}
 var _profile_read := false
+var fog: FogOfWar = null
+var _fog_materials: Array[ShaderMaterial] = []
+const ROUTE_SHADER := preload("res://shaders/route_fog.gdshader")
+const RAIL_SHADER := preload("res://shaders/route_fog_solid.gdshader")
+const BARE_ROUTE := Color(0.55, 0.45, 0.3)
+
+
+func attach_fog(fog_of_war: FogOfWar) -> void:
+	fog = fog_of_war
+	for material in _fog_materials:
+		fog.adopt(material)
+
+
+func _fogged(shader: Shader, texture: Texture2D, color: Color) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("albedo_texture", texture)
+	material.set_shader_parameter("use_texture", texture != null)
+	material.set_shader_parameter("albedo_color", color)
+	_fog_materials.append(material)
+	if fog:
+		fog.adopt(material)
+	return material
 
 
 func setup() -> void:
@@ -183,15 +206,8 @@ func _route_texture(art_path: String) -> Texture2D:
 	return AssetCache.texture("textures/%s.png" % relative) if relative != "" else null
 
 
-func _route_material(texture: Texture2D) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_texture = texture
-	material.albedo_color = Color.WHITE if texture else Color(0.55, 0.45, 0.3)
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.roughness = 1.0
-	material.texture_repeat = true
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+func _route_material(texture: Texture2D) -> ShaderMaterial:
+	var material := _fogged(ROUTE_SHADER, texture, Color.WHITE if texture else BARE_ROUTE)
 	material.render_priority = 1
 	return material
 
@@ -282,7 +298,8 @@ func _build_track(route: Dictionary, width: float, cap: float) -> MeshInstance3D
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	mesh.surface_set_material(0, profile["material"])
+	var source := profile["material"] as BaseMaterial3D
+	mesh.surface_set_material(0, _fogged(RAIL_SHADER, source.albedo_texture if source else null, source.albedo_color if source else Color.WHITE))
 	var instance := MeshInstance3D.new()
 	instance.name = "Track"
 	instance.mesh = mesh
@@ -298,6 +315,7 @@ func _build_track_ends(route: Dictionary, model_path: String, cap: float) -> Nod
 		return null
 	var holder := Node3D.new()
 	holder.name = "TrackEnds"
+	holder.add_to_group(FogOfWar.SCENERY_GROUP)
 	var length := float(route["length"])
 	for spot: Array in [[0.0, cap], [length, length - cap]]:
 		var model := AssetCache.instantiate(relative)
@@ -425,6 +443,7 @@ func _build_travelers(route: Dictionary) -> void:
 			continue
 		var holder := Node3D.new()
 		holder.name = unit_name
+		holder.add_to_group(FogOfWar.MOVER_GROUP)
 		add_child(holder)
 		var visual := UnitVisual.new()
 		holder.add_child(visual)

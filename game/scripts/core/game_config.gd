@@ -76,6 +76,8 @@ const WORK_REACH := 1.0
 const GATHER_SEARCH := 20.0
 const SPAWN_GAP := 1.6
 const BUILD_ANIM := "Build"
+const HERO_BUILD_RATE := 1.0
+const HERO_BUILD_REACH := 2.5
 const GATHER_POINT_COLOR := Color(1.0, 0.85, 0.2)
 const GATHER_ANIMS := {"Mill": "GatherFarm", "Plantation": "GatherFarm", "AbstractFarm": "GatherFarm", "Tree": "GatherChop",
 	"BerryBush": "GatherBush", "AbstractFruit": "GatherBush", "AbstractMine": "GatherMine", "AbstractFish": "GatherFish", "AbstractWhale": "GatherFish",

@@ -27,6 +27,7 @@ const DIALOGUE_WIDTH := 640.0
 
 var session: PlayerSession = null
 var _info: Label
+var _shipments: ShipmentTracker = null
 var _crosshair: Label
 var _weapon: Label
 var _squad: Label
@@ -82,6 +83,9 @@ func _ready() -> void:
 	_bars = HudBars.new()
 	add_child(_bars)
 	_info = _framed(13, Control.PRESET_TOP_LEFT, Vector2(8, 8))
+	_shipments = ShipmentTracker.new()
+	_shipments.name = "Shipments"
+	add_child(_shipments)
 	_build_idle_button()
 	_build_hero_card()
 	_radial = RadialMenu.new()
@@ -131,6 +135,7 @@ func _on_track_started(title: String) -> void:
 func track(player_session: PlayerSession) -> void:
 	session = player_session
 	_bars.session = session
+	_shipments.session = session
 	session.rts.box_changed.connect(_on_box_changed)
 	session.build_menu_requested.connect(toggle_build_menu)
 	session.home_city_requested.connect(toggle_shipment_menu)
@@ -292,11 +297,17 @@ func _update_idle_button(rts: bool) -> void:
 	if not _idle_button.visible:
 		return
 	_idle_count.text = str(idle.size())
+	_idle_button.position = Vector2(8, _left_column_bottom())
+
+
+func _left_column_bottom() -> float:
 	var frame := _info.get_parent() as Control
 	var top := 8.0
 	if frame.visible:
 		top = frame.position.y + frame.size.y + IDLE_GAP
-	_idle_button.position = Vector2(8, top)
+	if _shipments and _shipments.visible:
+		top = _shipments.position.y + _shipments.size.y + IDLE_GAP
+	return top
 
 
 func _build_resource_bar() -> void:
@@ -655,6 +666,11 @@ func _update_torch_hint(rts: bool) -> void:
 		panel.visible = true
 		_torch_hint.text = "%s to board the %s" % [_key("board"), session.nearest_ship().display_name()]
 		return
+	var site: Building = null if rts else session.direct.build_target()
+	if site and session.hero.is_alive():
+		panel.visible = true
+		_torch_hint.text = "Hold the left mouse button to build the %s  (%d%%)" % [site.display_name, floori(site.percent())]
+		return
 	var target: Building = null if rts else session.direct.torch_target()
 	panel.visible = target != null and session.hero.is_alive()
 	if panel.visible:
@@ -755,6 +771,8 @@ func _process(delta: float) -> void:
 		_radial.queue_redraw()
 	_crosshair.visible = not rts and not session.squad.menu_open
 	_update_torch_hint(rts)
+	var info_frame := _info.get_parent() as Control
+	_shipments.position = Vector2(8, info_frame.position.y + info_frame.size.y + IDLE_GAP)
 	var view := "RTS" if rts else ("1st" if rig.mode == CameraRig.Mode.FIRST_PERSON else "3rd")
 	_info.get_parent().visible = true
 	if bool(Settings.get_value("show_fps")):

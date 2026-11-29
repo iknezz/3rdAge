@@ -25,7 +25,12 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 7
+GENERATOR_VERSION = 8
+SOCKET_SIDE = 6.0
+SOCKET_SLACK = 1.0
+GROUPING_ROUTE_CLEARANCE = 4.0
+GROUPING_SHIFT_STEP = 2.0
+GROUPING_SHIFT_MAX = 24.0
 ROUTE_STEP = 6.0
 TILE = 2.0
 NO_TEXTURE = 0xFFFF
@@ -392,6 +397,7 @@ class ObjectDef:
     overlap: bool = False
     starting_units: bool = False
     placed: list = field(default_factory=list)
+    trade_route: int = -1
 
 
 @dataclass
@@ -1559,7 +1565,69 @@ class Generator:
             definition.overlap = bool(value)
 
     def api_set_object_def_trade_route_id(self, def_id, route_id):
+        definition = self.definition(def_id)
+        if definition is not None:
+            definition.trade_route = int(route_id)
         return None
+
+    def built_paths(self):
+        return [route["path"] for route in self.routes if route.get("built") and len(route.get("path", [])) >= 2]
+
+    @staticmethod
+    def nearest_on_path(path, x, z):
+        best = (float("inf"), 0.0, 0.0, 0.0, 0.0)
+        for (ax, az), (bx, bz) in zip(path[:-1], path[1:]):
+            vx, vz = bx - ax, bz - az
+            length2 = vx * vx + vz * vz
+            u = 0.0 if length2 <= 0 else min(max(((x - ax) * vx + (z - az) * vz) / length2, 0.0), 1.0)
+            px, pz = ax + u * vx, az + u * vz
+            distance = math.hypot(x - px, z - pz)
+            if distance < best[0]:
+                length = math.sqrt(length2) or 1.0
+                best = (distance, px, pz, -vz / length, vx / length)
+        return best
+
+    def route_distance(self, x, z):
+        return min((self.nearest_on_path(path, x, z)[0] for path in self.built_paths()), default=float("inf"))
+
+    def beside_route(self, definition, spot):
+        route = self.route(definition.trade_route)
+        if route is None or not route.get("built") or len(route.get("path", [])) < 2:
+            return spot
+        _, px, pz, nx, nz = self.nearest_on_path(route["path"], spot[0], spot[1])
+        passable = self.land_passable()
+        sides = [1.0, -1.0] if self.rng.random() < 0.5 else [-1.0, 1.0]
+        for reach in (SOCKET_SIDE, SOCKET_SIDE * 1.5):
+            for side in sides:
+                x, z = px + nx * reach * side, pz + nz * reach * side
+                if 0 < x < self.size_x and 0 < z < self.size_z and passable[self.tile_index_of(x, z)]                         and self.route_distance(x, z) >= SOCKET_SIDE - SOCKET_SLACK:
+                    return (x, z)
+        return spot
+
+    def grouping_clear(self, definition, spot):
+        if not self.built_paths():
+            return True
+        for _, dx, dz, _, _ in definition.items:
+            if self.route_distance(spot[0] + dx, spot[1] + dz) < GROUPING_ROUTE_CLEARANCE:
+                return False
+        return True
+
+    def shift_off_routes(self, definition, spot):
+        if self.grouping_clear(definition, spot):
+            return spot
+        paths = self.built_paths()
+        nearest = min((self.nearest_on_path(path, spot[0], spot[1]) for path in paths), key=lambda entry: entry[0])
+        _, px, pz, nx, nz = nearest
+        if (spot[0] - px) * nx + (spot[1] - pz) * nz < 0:
+            nx, nz = -nx, -nz
+        step = GROUPING_SHIFT_STEP
+        while step <= GROUPING_SHIFT_MAX:
+            for side in (1.0, -1.0):
+                x, z = spot[0] + nx * step * side, spot[1] + nz * step * side
+                if 0 < x < self.size_x and 0 < z < self.size_z and self.grouping_clear(definition, (x, z)):
+                    return (x, z)
+            step += GROUPING_SHIFT_STEP
+        return spot
 
     def candidate_mask(self, definition, center, area, water, exact):
         mask = self.combined_mask(definition.constraints, objects=False)
@@ -1608,6 +1676,8 @@ class Generator:
                         break
             if spot is None:
                 continue
+            if definition.trade_route >= 0:
+                spot = self.beside_route(definition, spot)
             self.place_items(definition, player, spot)
             placed += 1
         return placed
@@ -1797,7 +1867,7 @@ class Generator:
             spot = None
             if exact:
                 if 0 <= center[0] < self.size_x and 0 <= center[1] < self.size_z:
-                    spot = center
+                    spot = self.shift_off_routes(definition, center)
             else:
                 for _ in range(PLACEMENT_TRIES):
                     if tiles.size == 0:
@@ -1806,7 +1876,7 @@ class Generator:
                     i, j = divmod(tile, self.depth)
                     x = (i + self.rng.random()) * TILE
                     z = (j + self.rng.random()) * TILE
-                    if all(c.point_ok(self, x, z) for c in dynamic):
+                    if all(c.point_ok(self, x, z) for c in dynamic) and self.grouping_clear(definition, (x, z)):
                         spot = (x, z)
                         break
             if spot is None:

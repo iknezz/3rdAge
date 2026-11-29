@@ -981,6 +981,10 @@ const SCENARIOS := {
 		[1.5, "asian_test", null],
 		[0.0, "quit", null],
 	],
+	"round4": [
+		[1.5, "round4_test", null],
+		[0.0, "quit", null],
+	],
 	"perch_upgrade": [
 		[1.5, "perch_upgrade", null],
 		[0.0, "quit", null],
@@ -1856,6 +1860,8 @@ func _run() -> void:
 				await _m9_wonders()
 			"asian_test":
 				await _asian_test()
+			"round4_test":
+				await _round4_test()
 			"revolution_test":
 				var hero: Unit = main.hero
 				var player := hero.player
@@ -4507,6 +4513,60 @@ func _m9_place(unit_name: String, at: Vector3, player: int) -> Building:
 	if building:
 		building.add_build(building.build_points * 4.0)
 	return building
+
+
+func _round4_test() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	var direct: DirectController = main.session.direct
+	var house := Economy.house_for(player)
+	var site: Building = main.place_building(house, hero.global_position + (-hero.global_basis.z) * 4.0, player, false, 0.0)
+	await _wait(0.3)
+	var before := site.percent()
+	direct.crosshair_building = site
+	print("AUTOTEST round4 build: hero can build %s, target %s, rate %.2f" % [hero.can_build(), str(direct.build_target() != null), hero.build_rate_for(site)])
+	direct.scripted_attack = true
+	for frame in 90:
+		direct.crosshair_building = site
+		await get_tree().physics_frame
+	direct.scripted_attack = false
+	direct.crosshair_building = null
+	print("AUTOTEST round4 build: %s %.1f%% -> %.1f%%, hero work anim '%s'" % [site.display_name, before, site.percent(), hero.visual.loco_state() if hero.visual else "-"])
+	var treasures: Treasures = main.treasures
+	var spots := 0
+	for node in get_tree().get_nodes_in_group("props"):
+		if Treasures.is_treasure_spot(str((node as Node).name)):
+			spots += 1
+	var walls := 0
+	for entry: Dictionary in treasures.treasures:
+		if is_instance_valid(entry.get("holder")) and (entry["holder"] as Node).get_node_or_null("Walls") != null:
+			walls += 1
+	print("AUTOTEST round4 treasures: %d treasures, %d with walls, %d treasure spots drawn as scenery, in fog group %s" % [treasures.treasures.size(), walls, spots,
+		str(treasures.treasures.all(func(entry: Dictionary) -> bool: return not is_instance_valid(entry.get("holder")) or (entry["holder"] as Node).is_in_group(FogOfWar.SCENERY_GROUP)))])
+	for nugget: Dictionary in treasures.nuggets.slice(0, 4):
+		print("AUTOTEST round4 treasure text: '%s' -> '%s'" % [str(nugget.get("applied", "")), treasures.call("_text", nugget, player)])
+	var routes: TradeRoutes = main.trade_routes
+	if routes:
+		var fogged := 0
+		var total := 0
+		for route: Dictionary in routes.routes:
+			var mesh := route.get("mesh") as MeshInstance3D
+			if mesh and mesh.mesh:
+				for surface in mesh.mesh.get_surface_count():
+					total += 1
+					var material := mesh.mesh.surface_get_material(surface) as ShaderMaterial
+					if material and material.get_shader_parameter("fog_map") != null:
+						fogged += 1
+		print("AUTOTEST round4 fog: %d of %d route surfaces read the fog map, %d travellers hide outside sight" % [fogged, total, get_tree().get_nodes_in_group(FogOfWar.MOVER_GROUP).size()])
+	HomeCity.add_xp(player, HomeCity.next_cost(player) + 1.0)
+	await _wait(0.3)
+	var card := HomeCity.best_card(player)
+	var problem := HomeCity.send(player, card)
+	await _wait(0.5)
+	var tracker := main.hud.get_node_or_null("Shipments") as ShipmentTracker
+	print("AUTOTEST round4 shipment: sent %s ('%s'), tracker visible %s at %s, sounds ready %s arrive %s" % [card, problem, str(tracker.visible) if tracker else "-",
+		str(tracker.position) if tracker else "-", str(Sfx.call("_choose", ShipmentTracker.READY_SOUND, false).size() > 0), str(Sfx.call("_choose", ShipmentTracker.ARRIVE_SOUND, false).size() > 0)])
+	_shot("round4_shipment")
 
 
 func _asian_test() -> void:

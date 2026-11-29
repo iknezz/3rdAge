@@ -2642,3 +2642,36 @@ dev/deck_shots.gd --deck-only=<nations>
     Runs the Home City part for the listed nations only; it now reports how many citizens animate and
     walks the explorer for two seconds in each city (distance moved, ground under the path nodes).
 
+Round four: the hero builds, treasures, fog over routes, shipments
+==================================================================
+Hero builds (sim/controllers/direct_controller.gd build_target; sim/unit.gd can_build, build_rate_for; core/game_config.gd HERO_BUILD_RATE, HERO_BUILD_REACH)
+    In first and third person, holding the left mouse button while the crosshair is on one of your own
+    unfinished buildings within HERO_BUILD_REACH of its footprint makes the hero build it (work intent
+    with the Build animation) instead of attacking; moving keeps the hero from building. Heroes count as
+    builders everywhere (can_build), so in the RTS view a selected explorer, War Chief or monk can be
+    sent to build too; a hero without a build rate for that building uses HERO_BUILD_RATE (a Settler's
+    rate). The HUD hint under the crosshair names the building and its progress.
+Treasures (sim/treasures.gd is_treasure_spot, _add_walls, _text, _remove; main.gd _place_map_objects)
+    The map's treasure spots ("Nugget" objects, whose model is a chest of gold) are no longer drawn as
+    scenery as well: the treasure chosen for the spot was standing in them, and after collecting it the
+    chest stayed forever. Treasures whose footprint (obstructionradiusx/z) reaches SOLID_REACH (cabins,
+    wagons, caves, shrines) get a box of walls so units cannot walk into them; the collect range grows
+    by the footprint so they can still be collected from outside. A collected treasure stays
+    COLLECTED_LINGER (15 s), then shrinks away. The message fills AoE3's numbered placeholders: %1s the
+    player's name, %2d the amount, %3s the resource (Coin, Food, Wood) or the unit it gave.
+Fog over routes, treasures and travellers (world/fog_of_war.gd adopt, SCENERY_GROUP, MOVER_GROUP; world/trade_routes.gd attach_fog, _fogged; shaders/route_fog*.gdshader)
+    The road ribbons and train rails use their own shaders that read the fog map like the terrain: not
+    drawn where the player has not explored, darkened where explored but out of sight
+    (route_fog.gdshader blends the road's edges, route_fog_solid.gdshader cuts the rails). The fog adopts
+    their materials (also those made later when a route is upgraded). Treasures and the rail end pieces
+    are in SCENERY_GROUP (shown once explored, like trees); the route's travellers (Travois, Stagecoach,
+    train) are in MOVER_GROUP and show only while in sight, like enemy units.
+view/shipment_tracker.gd (ShipmentTracker) and the HUD's left column
+    While a shipment is on its way, a panel under the view label shows its card icon, name, the seconds
+    left and a bar, in every view (the idle-villager button moves below it). It also plays AoE3's
+    interface sounds: UI_HCShipReady when a new shipment becomes available, UI_HCShipArrives when the
+    shipment in transit arrives (detected from the replicated transit state, so clients hear it too).
+dev/autotest.gd round4
+    Hero building a foundation, treasure walls and spots, treasure messages, fogged route surfaces and
+    travellers, and the shipment panel with its sounds.
+
