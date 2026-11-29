@@ -9,6 +9,7 @@ uniform float edge_noise = 0.45;
 uniform sampler2D cliff_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float cliff_mix = 0.0;
 uniform float cliff_meters = 6.0;
+uniform float camera_bias = 0.0;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -26,6 +27,10 @@ float fog_shade(vec3 wp) {
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 view = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float reach = length(view);
+	view *= max(reach - camera_bias * (1.0 + reach * 0.02), reach * 0.5) / max(reach, 0.001);
+	POSITION = PROJECTION_MATRIX * vec4(view, 1.0);
 }
 
 float hash(vec2 p) {

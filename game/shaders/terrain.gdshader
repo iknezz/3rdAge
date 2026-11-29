@@ -19,6 +19,7 @@ uniform sampler2D fog_map : filter_linear;
 uniform vec4 fog_rect = vec4(-128.0, -128.0, 256.0, 256.0);
 uniform float fog_enabled = 0.0;
 uniform float fog_explored = 0.45;
+uniform float camera_bias = 0.0;
 
 float fog_shade(vec3 wp) {
 	vec2 uv = (wp.xz - fog_rect.xy) / fog_rect.zw;
@@ -29,6 +30,10 @@ float fog_shade(vec3 wp) {
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 view = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float reach = length(view);
+	view *= max(reach - camera_bias * (1.0 + reach * 0.02), reach * 0.5) / max(reach, 0.001);
+	POSITION = PROJECTION_MATRIX * vec4(view, 1.0);
 }
 
 float hash(vec2 p) {

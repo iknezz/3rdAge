@@ -3090,8 +3090,16 @@ func _run() -> void:
 			"cliff_report":
 				var cliffs: Cliffs = main.field.cliffs
 				var vertex_total := 0
+				var backdrop_total := 0
 				for chunk: MeshInstance3D in cliffs.get_children():
-					vertex_total += (chunk.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+					if chunk.mesh == null or chunk.mesh.get_surface_count() == 0:
+						continue
+					var count := (chunk.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+					if chunk.name.begins_with("Backdrop"):
+						backdrop_total += count
+					else:
+						vertex_total += count
+				print("AUTOTEST cliff backdrop: %d vertices" % backdrop_total)
 				var best := Vector2i(-1, -1)
 				var best_count := 0
 				for tile: Vector2i in cliffs.tiles:
@@ -3102,6 +3110,13 @@ func _run() -> void:
 					if near > best_count:
 						best_count = near
 						best = tile
+				if OS.get_cmdline_user_args().has("--cliff-near-hero"):
+					var closest := INF
+					for tile: Vector2i in cliffs.tiles:
+						var gap := cliffs.vertex(tile.x, tile.y).distance_to(main.hero.global_position)
+						if gap < closest:
+							closest = gap
+							best = tile
 				_cliff_tile = best
 				for piece: String in cliffs._meshes:
 					var arrays: Array = cliffs._meshes[piece]

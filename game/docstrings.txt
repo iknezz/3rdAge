@@ -821,9 +821,15 @@ scripts/world/cliffs.gd (Cliffs)
     tile, and lifted between a bottom and a top surface, both bilinear over the tile's corners (a low
     corner's bottom is its own height and its top the tile's highest high corner; a high corner's top
     is its own height and its bottom the tile's lowest low corner), so the piece's flat parts meet the
-    surrounding terrain exactly. Normals follow the stretch (divided by each axis' scale). The corner
-    pieces do not cover their whole tile (AoE3 draws terrain in the corner they leave open), so a flat
-    floor at the bottom heights, FLOOR_DROP (2 cm) lower, fills the rest of each cut-out tile. The pieces
+    surrounding terrain exactly. Normals follow the stretch (divided by each axis' scale). The pieces do
+    not always cover their whole tile: corner pieces leave a corner open, and a piece seen from behind
+    or next to a steep tile without a piece left the cut-out ground see-through (sky showing through
+    the slope). _build_backdrop() therefore fills every cliff tile with the terrain's own two triangles
+    at the real corner heights, with face normals (so it gets the rock texture on steep faces), drawn
+    with camera_bias BACKDROP_PUSH (-2 m, a shader uniform of both terrain shaders that moves vertices
+    along the view ray in vertex()): the pieces always draw in front of it, and it shows only where no
+    piece covers the tile, so the ground is closed everywhere. (A shader that writes POSITION must write
+    it on every path, or the mesh disappears.) The pieces
     use the terrain material (see terrain_tiles.gdshader above), so walls get the map's cliff texture
     and fog of war applies to them. A cache without the three piece models gets no cliff tiles and the
     terrain stays whole, as before.

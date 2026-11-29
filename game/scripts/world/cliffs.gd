@@ -10,9 +10,9 @@ const RISE := 1.5
 const CHUNK := 32
 const MIN_STRETCH := 0.05
 const LEVEL_TOLERANCE := 0.01
-const FLOOR_DROP := 0.02
 const MIN_ALIKE := 2
 const CLEAN_STEP := 0.5
+const BACKDROP_PUSH := -2.0
 const CORNERS := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
 
 var origin := Vector2.ZERO
@@ -24,6 +24,7 @@ var heights := PackedFloat32Array()
 var tiles: Dictionary = {}
 var counts: Dictionary = {}
 var _meshes: Dictionary = {}
+var backdrop_material: Material = null
 
 
 func setup(handmade_step: float) -> void:
@@ -92,6 +93,53 @@ func build(material: Material) -> void:
 		instance.name = "Chunk_%d_%d" % [key.x, key.y]
 		instance.mesh = mesh
 		instance.material_override = material
+		instance.layers = 1 | GameConfig.layer_bit(GameConfig.RENDER_GROUND)
+		add_child(instance)
+	_build_backdrop(material)
+
+
+func _build_backdrop(material: Material) -> void:
+	if tiles.is_empty():
+		return
+	backdrop_material = material.duplicate() if material is ShaderMaterial else material
+	if backdrop_material is ShaderMaterial:
+		(backdrop_material as ShaderMaterial).set_shader_parameter("camera_bias", BACKDROP_PUSH)
+	var chunks: Dictionary = {}
+	for tile: Vector2i in tiles:
+		var key := Vector2i(tile.x / CHUNK, tile.y / CHUNK)
+		if not chunks.has(key):
+			chunks[key] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array()}
+		var chunk: Dictionary = chunks[key]
+		var points: PackedVector3Array = chunk["vertices"]
+		var directions: PackedVector3Array = chunk["normals"]
+		var corners: Array[Vector3] = []
+		for corner: Vector2i in CORNERS:
+			corners.append(vertex(tile.x + corner.x, tile.y + corner.y))
+		var triangles := [[0, 3, 1], [1, 3, 2]] if z_sign < 0.0 else [[0, 1, 3], [1, 2, 3]]
+		for triangle: Array in triangles:
+			var a: Vector3 = corners[triangle[0]]
+			var b: Vector3 = corners[triangle[1]]
+			var c: Vector3 = corners[triangle[2]]
+			var normal := (b - a).cross(c - a).normalized()
+			if normal.y < 0.0:
+				normal = -normal
+			for point: Vector3 in [a, b, c]:
+				points.append(point)
+				directions.append(normal)
+		chunk["vertices"] = points
+		chunk["normals"] = directions
+	for key: Vector2i in chunks:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = chunks[key]["vertices"]
+		arrays[Mesh.ARRAY_NORMAL] = chunks[key]["normals"]
+		arrays[Mesh.ARRAY_INDEX] = PackedInt32Array(range((chunks[key]["vertices"] as PackedVector3Array).size()))
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var instance := MeshInstance3D.new()
+		instance.name = "Backdrop_%d_%d" % [key.x, key.y]
+		instance.mesh = mesh
+		instance.material_override = backdrop_material
 		instance.layers = 1 | GameConfig.layer_bit(GameConfig.RENDER_GROUND)
 		add_child(instance)
 
@@ -272,15 +320,6 @@ func _add_piece(chunk: Dictionary, tile: Vector2i, info: Dictionary) -> void:
 		normals.append(Vector3(flat.x / half, normal.y / stretch, flat.y / half).normalized())
 	for index in source_indices:
 		indices.append(base + index)
-	var floor_base := vertices.size()
-	for index in 4:
-		var corner: Vector2i = CORNERS[index]
-		vertices.append(Vector3(origin.x + (tile.x + corner.x) * step, bottoms[index] - FLOOR_DROP, origin.y + z_sign * (tile.y + corner.y) * step))
-		normals.append(Vector3.UP)
-	if z_sign > 0.0:
-		indices.append_array([floor_base, floor_base + 1, floor_base + 3, floor_base + 1, floor_base + 2, floor_base + 3])
-	else:
-		indices.append_array([floor_base, floor_base + 3, floor_base + 1, floor_base + 1, floor_base + 3, floor_base + 2])
 	chunk["vertices"] = vertices
 	chunk["normals"] = normals
 	chunk["indices"] = indices

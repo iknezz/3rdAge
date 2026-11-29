@@ -78,6 +78,8 @@ func build(towns: Array) -> void:
 	add_child(ground)
 	var rock := _cliff_material(ground.material_override)
 	cliffs.build(rock)
+	if cliffs.backdrop_material:
+		_fog_materials.append(cliffs.backdrop_material)
 	add_child(cliffs)
 	if bool(Settings.get_value("grass")):
 		grass = Grass.new()

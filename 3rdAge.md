@@ -340,6 +340,7 @@ Hotkeys or a radial menu (hold `Q`): **Follow me**, **Hold here**, **Attack my t
   - [x] Model fixes: bone shear kept (125 skewed models), every model and clip converted to one unit (giant inch-scale Arquebusiers and Sohei, Musketeers stretched while firing volleys), corrupt collapse-clip samples held, campaign flagpoles at their short variant
   - [x] World Generator paints with all 381 ground textures and 353 objects of the install, each with a fixed RGB code, on layout.png and the new objects.png
   - [x] Frame rate: map titles cached (the console rebuilt the map list every frame), console and fog of war updates lighter, idle props no longer processed, draw distances for scenery, resources and units; Great Plains RTS view 47 -> 123 fps, hero view 94 -> 132 fps
+  - [x] Cliffs seamless — done 2026-11-29: a rock backdrop at the real tile heights, drawn just behind the cliff pieces, closes every gap where a piece did not cover its tile (sky had shown through the slopes)
   - [x] Collapse clips: debris bones whose sampled motion runs away are hidden from that frame (they fly out of sight in the original too); the Aztec and every other Fire Pit fire burns orange — done 2026-11-29
 
 **Learned after M9:**
