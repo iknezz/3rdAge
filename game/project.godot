@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="3rdAge"
-config/version="0.2.0"
+config/version="0.2.1"
 config/description="Free, non-commercial. Uses assets from your own Age of Empires III install. Not endorsed by or affiliated with Microsoft."
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
