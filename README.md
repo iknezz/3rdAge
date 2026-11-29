@@ -56,11 +56,22 @@ See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
 ## 📋 Requirements
 
 - 🏛️ **Age of Empires III: Complete Collection** (legacy), installed
+
+That is all for the standalone package. To run from source you also need:
+
 - 🐍 **Python 3.10+** (64-bit) for the importer, with `pip install pillow numpy`
 - 🛠️ The free **Build Tools for Visual Studio** with the C++ workload (the importer builds its small 32-bit Granny helper with them on the first run)
 - 🎮 **Godot 4.7** (free, from [godotengine.org](https://godotengine.org)) for the game
 
 ## 🚀 Quick start
+
+### 📦 Standalone (no Python, no Godot)
+
+1. Download **3rdAge-vX.Y.Z-windows.zip** from the [Releases page](https://github.com/iknezz/3rdAge/releases) and extract it anywhere. It holds the game, the importer and no Age of Empires III files.
+2. Start **3rdAge.exe** and press **Build the asset cache**: the importer finds your Age of Empires III install (or asks for its folder) and converts it, a few minutes the first time. The menu opens by itself when it is done.
+3. Play. Windows may say the program is from an unknown publisher: choose **More info › Run anyway**.
+
+### 🛠️ From source
 
 **1. Download** the latest version from the [Releases page](https://github.com/iknezz/3rdAge/releases): grab the source code (zip) and extract it anywhere. It contains only 3rdAge's own code.
 
@@ -81,7 +92,7 @@ godot --path game
 Or open `game/project.godot` in the Godot editor and press **Play**.
 
 > [!NOTE]
-> **Updating?** Download the new version over your old folder (or `git pull`), then run `python importer/main.py` again: new versions often need new data, and only the new parts are converted.
+> **Updating?** Standalone: extract the new zip over your old folder, and when the release notes ask for it, run `Importer\3rdAge Importer.exe` again. From source: download the new version over your old folder (or `git pull`), then run `python importer/main.py` again. New versions often need new data, and only the new parts are converted.
 
 ## 🏁 Playing
 
@@ -317,6 +328,20 @@ python importer/gr2.py gltf --model units/explorers/b_explorer --name explorer_b
 ```
 
 Extracted and converted files go to `extracted/`, which git ignores. Never commit them.
+
+</details>
+
+<details>
+<summary><b>📦 Building the standalone package</b></summary>
+
+<br>
+
+```
+pip install pyinstaller
+python tools/package_release.py
+```
+
+This exports the game with Godot's Windows preset (install the Godot 4.7.2 export templates first: Editor › Manage Export Templates), packs the importer with its own Python into `3rdAge Importer.exe` (with the compiled Granny helper, so players need no Visual Studio), adds the readme and legal notice, and writes `build/3rdAge-vX.Y.Z-windows.zip`. The package contains no Age of Empires III files.
 
 </details>
 
