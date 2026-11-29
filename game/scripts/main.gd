@@ -57,7 +57,7 @@ const PROP_COLLIDER_RADIUS := 0.8
 const GRASS_CLEARANCE := 1.0
 const OPEN_GROUND_SLOPE := 0.6
 const SNOWY_SHARE := 0.3
-const FOG_SCENARIOS := ["sky", "fog", "fog_compare", "fog_teams"]
+const FOG_SCENARIOS := ["sky", "fog", "fog_compare", "fog_teams", "fog_effects"]
 
 var hero: Unit = null
 var rig: CameraRig = null

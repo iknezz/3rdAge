@@ -28,7 +28,7 @@ func _ready() -> void:
 
 
 func play_at(set_name: String, position: Vector3, gain := 1.0) -> bool:
-	if set_name == "" or listener_position().distance_to(position) > MAX_DISTANCE:
+	if set_name == "" or listener_position().distance_to(position) > MAX_DISTANCE or FogOfWar.hides(position):
 		return false
 	var choice := _choose(set_name, false)
 	if choice.is_empty():

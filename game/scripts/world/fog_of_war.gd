@@ -11,6 +11,7 @@ const FULL_SCENERY_PASS := 12
 const SCENERY_GROUP := "fog_scenery"
 const MOVER_GROUP := "fog_movers"
 
+static var current: FogOfWar = null
 var session: PlayerSession = null
 var field: Field = null
 var columns := 0
@@ -31,7 +32,17 @@ var _timer := 0.0
 var _hidden := {}
 
 
+static func hides(point: Vector3) -> bool:
+	return current != null and is_instance_valid(current) and current.active and not current.is_visible_at(point)
+
+
+func _exit_tree() -> void:
+	if current == self:
+		current = null
+
+
 func setup(player_session: PlayerSession, terrain: Field) -> void:
+	current = self
 	session = player_session
 	field = terrain
 	var size := WorldMap.size()

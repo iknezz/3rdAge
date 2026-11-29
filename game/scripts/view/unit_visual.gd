@@ -707,6 +707,9 @@ static func _lowest_point(node: Node3D) -> Vector3:
 
 
 func _anim_step() -> int:
+	var owner_unit := get_parent() as Unit
+	if owner_unit and owner_unit.is_hero:
+		return 1
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null:
 		return 1

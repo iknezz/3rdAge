@@ -798,6 +798,10 @@ const SCENARIOS := {
 		[0.0, "cliff_shot", ["cliffs_05_low", "low"]],
 		[0.0, "quit", null],
 	],
+	"fog_effects": [
+		[3.0, "fog_effects_test", null],
+		[0.0, "quit", null],
+	],
 	"berry_check": [
 		[1.5, "berry_check_start", null],
 		[15.0, "berry_check_report", null],
@@ -1887,6 +1891,35 @@ func _run() -> void:
 				await _asian_test()
 			"round4_test":
 				await _round4_test()
+			"fog_effects_test":
+				var fog: FogOfWar = main.fog
+				var hero: Unit = main.hero
+				var far := Vector3.ZERO
+				var best := 0.0
+				for traveller: Node in get_tree().get_nodes_in_group(FogOfWar.MOVER_GROUP):
+					var spot := (traveller as Node3D).global_position
+					if spot.distance_to(hero.global_position) > best:
+						best = spot.distance_to(hero.global_position)
+						far = spot
+				var shown := 0
+				var hidden := 0
+				for traveller: Node in get_tree().get_nodes_in_group(FogOfWar.MOVER_GROUP):
+					if (traveller as Node3D).visible:
+						shown += 1
+					else:
+						hidden += 1
+				var dark := far if far != Vector3.ZERO else hero.global_position + Vector3(80.0, 0.0, 80.0)
+				var before := get_tree().current_scene.find_children("*", "GPUParticles3D", true, false).size()
+				var dark_played := AoeParticles.play_set(get_tree().current_scene, UnitVisual.MUSKET_SET, Transform3D(Basis.IDENTITY, dark))
+				var after_dark := get_tree().current_scene.find_children("*", "GPUParticles3D", true, false).size()
+				AoeParticles.play_set(get_tree().current_scene, UnitVisual.MUSKET_SET, Transform3D(Basis.IDENTITY, hero.global_position + Vector3.UP))
+				var after_near := get_tree().current_scene.find_children("*", "GPUParticles3D", true, false).size()
+				print("AUTOTEST fog effects: fog active %s; travellers shown %d hidden %d (farthest %.0f m, seen there %s)" % [str(fog.active), shown, hidden, best, str(fog.is_visible_at(dark))])
+				print("AUTOTEST fog effects: musket smoke in the dark handled %s, emitters %d -> %d; beside the hero %d -> %d" % [str(dark_played), before, after_dark, after_dark, after_near])
+				print("AUTOTEST fog effects: sound in the dark played %s, beside the hero played %s" % [str(Sfx.play_at("MusketShot", dark)), str(Sfx.play_at("MusketShot", hero.global_position))])
+				main.rig.set_mode(CameraRig.Mode.FIRST_PERSON)
+				await _wait(0.5)
+				print("AUTOTEST fog effects: hero animation step in first person %d, in view %s" % [int(hero.visual.call("_anim_step")), str(main.rig.camera.is_position_in_frustum(hero.global_position + Vector3.UP))])
 			"berry_check_start":
 				var home: Vector3 = main.town_center.global_position
 				var bush: ResourceSite = null

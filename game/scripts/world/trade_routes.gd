@@ -510,9 +510,10 @@ func _process(delta: float) -> void:
 			if not is_instance_valid(holder):
 				continue
 			var along := s - dir * float(holder.get_meta("offset", 0.0))
-			holder.visible = along >= 0.0 and along <= length
-			if not holder.visible:
+			if along < 0.0 or along > length:
+				holder.visible = false
 				continue
+			holder.visible = not FogOfWar.hides(point_at(route, along))
 			var bogie := float(holder.get_meta("bogie", BOGIE))
 			var front := point_at(route, along + dir * bogie)
 			var rear := point_at(route, along - dir * bogie)

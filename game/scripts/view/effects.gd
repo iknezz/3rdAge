@@ -33,7 +33,7 @@ static func impact(scene: Node, point: Vector3, on_unit: bool) -> void:
 
 
 static func cannonball(scene: Node, origin: Vector3, point: Vector3, flight: float, arc: float, visible: bool) -> void:
-	if scene == null or not visible:
+	if scene == null or not visible or (FogOfWar.hides(origin) and FogOfWar.hides(point)):
 		return
 	var ball := MeshInstance3D.new()
 	var sphere := SphereMesh.new()
@@ -80,6 +80,8 @@ static func collapse(scene: Node, at: Vector3, radius: float) -> void:
 
 
 static func _puff(scene: Node, at: Vector3, color: Color, size: float, lifetime: float, drift: Vector3) -> void:
+	if FogOfWar.hides(at):
+		return
 	var puff := Puff.new()
 	puff.color = color
 	puff.size = size

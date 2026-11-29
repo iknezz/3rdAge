@@ -2965,4 +2965,20 @@ dev/deck_shots.gd --deck-only=facing
     Flies to every London building's own camera and shoots it, prints each building's bone, position and
     facing; then unlocks the city, activates props (two in one slot) and shoots the Market, Cathedral and
     Manufacturing Plant with their props.
+Fog over effects, sounds and travellers (world/fog_of_war.gd current, hides; view/aoe_particles.gd _spawn; core/sfx.gd play_at; view/effects.gd cannonball, _puff; world/trade_routes.gd _process)
+    FogOfWar.current is the match's fog; hides(point) is true while the fog is on and the player's units and
+    buildings do not see that point. Particle effects spawned into the world (musket and cannon smoke,
+    impacts, dust from hooves and wheels, death and collapse dust) are skipped there (reported as played so
+    no fallback effect is drawn), positional sounds are not played there, and cannonballs and puffs are not
+    drawn when both ends are hidden. Effects attached to a unit or building already hide with it. The trade
+    route's travellers kept being made visible every frame by the route code, which overrode the fog; the
+    route now shows a traveller only while it is on the route and its spot is in sight (it keeps moving while
+    hidden).
+Heroes animate every frame (view/unit_visual.gd _anim_step)
+    The animation level of detail skips frames for far or off-screen units; a hero always animates at full
+    rate. In first person the hero's body is outside the camera's view, so it had been animated every sixth
+    frame, which made the first-person view and arms choppy; in the RTS view it is far from the camera.
+dev/autotest.gd fog_effects (runs with fog on)
+    Counts shown and hidden travellers, plays musket smoke and a shot sound at the farthest traveller (in the
+    dark) and beside the hero, and prints the hero's animation step in first person.
 

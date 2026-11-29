@@ -155,6 +155,8 @@ static func _spawn(scene: Node, key: String, where: Transform3D, linger: float) 
 	var definition: Dictionary = data().get("particles", {}).get(key, {})
 	if definition.is_empty():
 		return false
+	if FogOfWar.hides(where.origin):
+		return true
 	if not _templates.has(key):
 		_templates[key] = _build(definition)
 	var template: GPUParticles3D = _templates[key]
