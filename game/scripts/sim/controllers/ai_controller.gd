@@ -6,7 +6,6 @@ const FOLLOW_DISTANCE := 2.5
 const SLOT_ARRIVE := 0.7
 const FOLLOW_RUN_DISTANCE := 4.0
 const FOLLOW_ENGAGE_DISTANCE := 3.0
-const LEADER_RUNNING_FACTOR := 1.1
 const CHARGE_STEER_DISTANCE := 3.0
 const SQUARE_CORNER := 1.42
 const STUCK_RADIUS := 3.0
@@ -38,6 +37,12 @@ var _gather_short := 0.0
 var _working_at: ResourceSite = null
 var _gather_fresh := false
 const PATH_FOR_GOAL := 0.3
+const DANCE_PULL := 1.5
+const BUILD_SEARCH := 40.0
+const FOLLOW_PULL := 0.8
+const FOLLOW_MOVING := 0.3
+const FOLLOW_CORRECTION := 0.35
+const FOLLOW_CORRECTION_MIN := 0.6
 var _avoid_site: ResourceSite = null
 var _avoid_spots: Dictionary = {}
 
@@ -148,7 +153,11 @@ func intent(delta: float) -> UnitIntent:
 			elif building and building.is_complete() and building.is_targetable() and queue.size() == 1 and unit.can_gather() 					and building.player == unit.player and is_instance_valid(building.field_site) and unit.gather_rate_for(building.field_site) > 0.0:
 				queue[0] = Command.gather(building.field_site)
 			elif building == null or building.is_complete() or not building.is_targetable():
-				queue.pop_front()
+				var unfinished := _next_unfinished(order.position) if queue.size() == 1 and building and building.is_complete() else null
+				if unfinished:
+					queue[0] = Command.build(unfinished)
+				else:
+					queue.pop_front()
 			else:
 				_work_intent(building, building.radius * SQUARE_CORNER, GameConfig.BUILD_ANIM, result)
 		Command.Kind.HEAL:
@@ -246,7 +255,8 @@ func _raze_intent(structure: Building, result: UnitIntent) -> void:
 func _work_intent(target: Node3D, radius: float, anim_name: String, result: UnitIntent) -> void:
 	var offset := target.global_position - unit.global_position
 	offset.y = 0.0
-	if offset.length() - radius > GameConfig.WORK_REACH:
+	var gap := offset.length() - radius
+	if gap > GameConfig.WORK_REACH and (gap > GameConfig.WORK_REACH + WORK_SLACK or unit.naval or not unit.agent.is_navigation_finished()):
 		var side := -offset.normalized() if offset.length() > 0.01 else Vector3.FORWARD
 		result.move = unit.steer_towards(target.global_position + side * (radius + GameConfig.WORK_APPROACH))
 		return
@@ -298,6 +308,11 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 		_gather_short = 0.0
 		if field:
 			result.face = field.slot_facing(slot)
+			if field.is_dance():
+				var chase := field.slot_position(slot) - unit.global_position
+				chase.y = 0.0
+				var pace := field.slot_speed(slot) + chase.length() * DANCE_PULL
+				result.move = chase.normalized() * clampf(pace / maxf(unit.walk_speed, 0.1), 0.0, 1.0) if chase.length() > 0.05 else Vector3.ZERO
 		elif offset.length() > 0.01:
 			result.face = offset.normalized()
 		result.work_target = site
@@ -323,7 +338,8 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 		_gather_stalled = 0.0
 	else:
 		_gather_stalled += delta
-	var short := _path_falls_short(stand, 0.0, SLOT_ARRIVE, goal) if stand != Vector3.INF else _path_falls_short(spot, edge, reach, goal)
+	var moving := field != null and field.is_dance()
+	var short := false if moving else (_path_falls_short(stand, 0.0, SLOT_ARRIVE, goal) if stand != Vector3.INF else _path_falls_short(spot, edge, reach, goal))
 	if short:
 		_gather_short += delta
 		if _gather_short >= GATHER_SHORT_TIME:
@@ -400,6 +416,22 @@ func _next_site(order: Command) -> ResourceSite:
 	return best
 
 
+func _next_unfinished(from: Vector3) -> Building:
+	if not unit.can_build() or unit.is_wagon():
+		return null
+	var best: Building = null
+	var best_distance := BUILD_SEARCH
+	for node in unit.get_tree().get_nodes_in_group("buildings"):
+		var other := node as Building
+		if other == null or other.player != unit.player or other.is_complete() or not other.is_targetable():
+			continue
+		var distance := other.global_position.distance_to(from)
+		if distance < best_distance:
+			best = other
+			best_distance = distance
+	return best
+
+
 func _can_reach(site: ResourceSite) -> bool:
 	if unit.gather_rate_for(site) <= 0.0:
 		return false
@@ -426,11 +458,22 @@ func _follow_intent(order: Command, result: UnitIntent) -> void:
 		if _spotted.global_position.distance_to(unit.global_position) <= unit.combat.ranged.reach:
 			_attack_intent(_spotted, false, result)
 			return
-	if distance > arrive:
-		result.move = unit.steer_towards(goal)
-		var leader_unit := leader as Unit
-		var leader_running := leader_unit != null and leader_unit.horizontal_speed() > leader_unit.walk_speed * LEADER_RUNNING_FACTOR
-		result.run = distance > FOLLOW_RUN_DISTANCE or leader_running
+	var leader_unit := leader as Unit
+	var leader_velocity := Vector3(leader_unit.velocity.x, 0.0, leader_unit.velocity.z) if leader_unit else Vector3.ZERO
+	var leader_moving := leader_velocity.length() > FOLLOW_MOVING
+	if order.use_offset and leader_moving and distance <= FOLLOW_RUN_DISTANCE:
+		var correction := (offset * FOLLOW_PULL).limit_length(maxf(leader_velocity.length() * FOLLOW_CORRECTION, FOLLOW_CORRECTION_MIN))
+		var desired := leader_velocity + correction
+		var top := unit.run_speed if desired.length() > unit.walk_speed else unit.walk_speed
+		result.move = desired.normalized() * clampf(desired.length() / maxf(top, 0.1), 0.0, 1.0)
+		result.run = top > unit.walk_speed
+	elif distance > arrive:
+		var slack := 0.0 if order.use_offset else arrive
+		var pace := leader_velocity.length() + maxf(distance - slack, 0.0) * FOLLOW_PULL
+		var running := distance > FOLLOW_RUN_DISTANCE or pace > unit.walk_speed
+		var top := unit.run_speed if running else unit.walk_speed
+		result.move = unit.steer_towards(goal) * clampf(pace / maxf(top, 0.1), 0.0, 1.0) if not running else unit.steer_towards(goal)
+		result.run = running
 	elif order.use_offset:
 		result.face = -yaw.z
 

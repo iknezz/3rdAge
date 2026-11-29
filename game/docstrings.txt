@@ -3157,3 +3157,184 @@ dev/autotest.gd gather_spots, round9
     works after 15 s. round9 drops a villager into deep water, measures treasure distance to starts,
     shows the building health bar, checks gun smoke per unit, the Artillery Foundry meshes, and that a
     batch of 5 leaves the Town Center in one frame.
+Fire Pit dance circles (sim/field_site.gd is_dance, _spin, _local_slot, slot_position, slot_speed, slot_facing, DANCE_SPIN, DANCE_CLEARANCE; sim/controllers/ai_controller.gd dance branch; sim/building.gd round collider)
+    The dance spots are the "dancer" bones of the Fire Pit's dance_circles model (two rings, 3.1 m and
+    5.9 m out). The original game moves the dancers along those rings; the data has no animation for the
+    model, so the spots now turn around the pit at 0.25 rad/s (a lap in about 25 s). A dancer at its spot
+    keeps dancing and follows the spot directly (speed of the spot plus a pull of 1.5 per metre behind),
+    facing along the circle. Spots closer than the pit's radius plus 0.5 m are dropped, dance buildings
+    get a round collider so the corners of a box no longer block the inner ring, and the unreachable-spot
+    check is skipped for these moving spots.
+Props block building spots (sim/placement.gd problem, CHECK_HITS, PROP_GROUP)
+    A prop with a collision body (obstruction radius 0.8 m or more, group "props") now counts as something
+    in the way, so starting houses and other buildings are not placed inside rock formations; the check
+    collects up to 16 hits, since the terrain itself can fill several on a slope.
+dev/autotest.gd firepit_check, start_props
+    firepit_check places a Fire Pit, prints its dancer bones and spots, sends six villagers and measures
+    how far each turns around the pit in 4 s. start_props reports any player building that overlaps a
+    prop body.
+Travel model (view/unit_visual.gd _build_travel, _show_travel, is_travelling, _travel, _travel_player, TRAVEL_FADE; _refresh_attachments, _process, _swap_to_death_model)
+    Some units stand and walk as a different model than they work as. The Settler Wagon's Idle, Walk and
+    Death name the component "settlerwagon" (settler_wagon.gr2: man, cart and mule in one model), while its
+    gather, build and attack anims use the body component ModelComp (the man alone) plus a "donkey"
+    attachment (the parked cart and mule). The game only loaded the body, so a live wagon was a man on foot
+    and the cart appeared with the death model. _build_travel: when the idle anim's components do not
+    include manifest.body_component, the model listed in anim_models for that anim is used, or the one of
+    any anim with the same components (the cache records these for Death only, so no new import is needed).
+    It is added as the child "Travel" with its own AnimationPlayer (manual, advanced in _process) holding
+    the locomotion clips built against its skeleton; the variant's attachments (the hat) go on its head.
+    _show_travel shows it and hides the body whenever _refresh_attachments would show the locomotion
+    attachments (alive, not working, aiming or in an action) and cross-fades idle/walk by the locomotion
+    state; otherwise the body shows. The death swap hides it for good.
+Attachments on the root (view/unit_visual.gd _attach, ROOT_BONE, _add_attachment_model)
+    An attachment whose to_bone is "MASTER" on a model without such a bone was dropped (the Settler Wagon's
+    donkey_gather_wood / _mine / _farm carts on the man's skeleton). It now hangs on a plain Node3D at the
+    skeleton's origin (key suffix |-1), so the cart with its cargo stands beside the working settler.
+Builders go on to the next foundation (sim/controllers/ai_controller.gd BUILD branch, _next_unfinished, BUILD_SEARCH)
+    When the building of a build order is finished and nothing else is queued, the builder takes the
+    nearest unfinished building of its player within 40 m of the finished one and builds that; with none
+    left the order ends as before. A finished field building (Mill, Plantation) is still gathered first,
+    and wagons do not do this.
+Work reach at corners (sim/controllers/ai_controller.gd _work_intent, WORK_SLACK)
+    A builder arriving at a building's corner ended 1.13 m from the work radius (reach is 1.0) with its
+    path finished, since the approach point lies inside the building's hole in the navmesh, and stood
+    there for good. A land unit whose path has ended within reach plus WORK_SLACK (0.6 m) now starts working.
+dev/autotest.gd settler_wagon, build_chain
+    settler_wagon spawns a Settler Wagon and reports which model shows when idle, walking and chopping
+    (wagon_walk and wagon_work freeze the unit and set the state on the visual). build_chain places three
+    House foundations, orders one settler to the first and reports how many are finished.
+Wagons resume their building (sim/unit.gd can_work_on; view/rts_controls.gd right click on an own building, order_build)
+    A wagon has no general build rate, only rates per building (build_rates), so can_build() is false for
+    it and a right click on its own unfinished Fort was ignored once the wagon had been sent elsewhere.
+    can_work_on(building) says whether a unit may be ordered onto a building: for an unfinished one, any
+    unit with a build rate for it (settlers, heroes, the wagon that builds that type); for a finished one
+    (repair), can_build() as before, so wagons still do not repair. The right click and order_build use it.
+dev/autotest.gd wagon_resume
+    Places a Fort with a Fort Wagon, walks the wagon away once the build has started, orders it back with
+    order_build and reports whether the Fort is finished and the wagon used up.
+Starting villagers open the crates (main.gd _place_starting_units, _collect_crates)
+    The starting crates placed in front of the Town Center are handed to the nation's starting gatherers
+    (Settlers, Settler Wagons, and any other starting unit that can gather crates) as queued gather orders.
+    Each gatherer gets every crate it can gather, starting at a different crate so they spread out instead
+    of all walking to the first one; when a crate is empty the order moves on to the next in its queue.
+    This runs for every player, the bots included, as in AoE3 where the villagers start on the crates.
+dev/autotest.gd start_crates
+    Reports the crates near the local Town Center, how many villagers are gathering and the stockpile at
+    the start and 20 s later.
+sim/victory.gd (class Victory): how a skirmish is won or lost
+    One Victory node per skirmish (main.gd _finish_ready, not in campaigns, which end through their own
+    triggers). Only the simulating side (host or single player) decides; clients follow its events.
+    Every TICK (2 s):
+    - Supremacy. standing(player) is true while the player has a production building (counts_building:
+      complete, not dying, and trains something or is a Town Center) or a unit that counts (counts_unit:
+      alive or recovering, not a training dummy, and can gather, build, is a wagon, or has an attack). So
+      houses, walls, mills, markets, unfinished foundations and knocked-out heroes do not keep a player
+      in the game, but an army alone does. This follows the description of Supremacy the user gave
+      (eliminate the military, Town Centers and production buildings); the game data has no rule of its
+      own, it is in the original engine.
+    - A player who is not standing is defeated: _eliminate marks them in "out", kills their remaining
+      units (Unit.perish) and collapses their buildings (Building.collapse_now), stops their bot and tells
+      everyone ("You have been Defeated!" / "<name> has been defeated.", the game's own wording).
+      Clearing the remains is my reading of the original, where a beaten player's town falls.
+    - Bots resign (_check_bots, _hopeless_now): with no Town Center (finished or not), no villager or
+      wagon and fewer than RESIGN_ARMY (5) fighting units for RESIGN_DELAY (20 s), the bot resigns.
+    - The match is decided when no two remaining players are enemies; the local player's result goes to
+      main.finish_local (Victory/Defeat notice and Home City XP), as before.
+    resign(player) is the same as being defeated, with "has resigned". GameMenu shows "Resign" while
+    main.can_resign() and asks "Are you sure you want to resign?" first; a client sends Net.request_resign
+    and the host resigns that player.
+    Trade Monopoly (MONOPOLY_TECH "TradeMonopoly", from the game data: 500 food, wood and coin, needs the
+    Industrial Age). The sites are all Trading Post sockets on the map (TradeRoutes.sockets: trade route
+    and native village sockets). control(player) counts finished Trading Posts of the player and allies.
+    While a team holds more than half of the sites and no monopoly runs, the tech is made obtainable for
+    them (Techs.set_status) and Building.techs_offered adds it to their Trading Posts (no building lists
+    it in the data, the original engine adds it). When it is researched, a 5-minute countdown starts
+    (MONOPOLY_SECONDS) and everybody is told; reminders at 4, 3, 2 and 1 minute, 30 and 10 s; the RTS
+    ribbon shows "Trade Monopoly m:ss". If the team's control drops to half or less, the monopoly is
+    broken: the tech is taken back (Techs.deactivate) so it can be researched again later. If the
+    countdown ends, every enemy of that team is out ("monopoly", their towns are left standing) and the
+    team wins. Counting allies' posts and treating it as a team win is my reading. Treaty and "classic"
+    rules do not exist in this game, so nothing disables it.
+    Network events (Net.world_event "victory", applied in apply_event): ["out", player, how],
+    ["offer", player, on], ["monopoly", player, seconds or -1].
+Techs.deactivate(player, name)
+    Takes an active tech back: removes it from the active list and order and makes it unobtainable. Its
+    effects are not undone, so it is only for techs without effects (Trade Monopoly).
+Unit.perish(), Building.collapse_now()
+    Kill a unit (heroes too, no knockout) or collapse a building at once, ignoring a ceasefire; used for a
+    defeated player's remains.
+main.gd finish_local, can_resign, resign_local
+    finish_local(result, text) sets the local outcome once and shows the notice with the Home City XP.
+    The old _still_standing check (any building or any gatherer kept a player in) is gone.
+dev/autotest.gd win_rules, lose_rules, bot_resign, trade_monopoly
+    win_rules leaves the enemy one House: it is defeated (houses do not count) and its House collapses.
+    lose_rules leaves the local player only the army (still in the game), then resigns through the Game
+    Menu's Resign and confirm buttons (screenshot resign_confirm). bot_resign leaves the bot a Barracks
+    (paused, as it trains free soldiers) and two fighters with no resources, trims a shipment that
+    arrives later, and waits for it to resign. trade_monopoly (--map=rm_new_england, 6 sites) builds 4
+    posts in the Industrial Age, researches the monopoly at a post, breaks it by losing one post,
+    rebuilds, researches again, shortens the countdown and checks the victory.
+Units stuck on terrain (sim/unit.gd steer_towards, NAV_FLOAT, WAYPOINT_OVERHEAD, _passed_waypoint; _unstick, UNSTICK_*, _glide_to, _glide_left)
+    Two causes, found by sending settlers across whole maps (autotest stuck_hunt):
+    - The baked navmesh floats above the ground: 0.15 to 0.5 m on Pampas and New England (median about
+      0.38 m), rarely up to 2.3 m. The NavigationAgent only moves on to the next path point when it is
+      within path_desired_distance (0.6 m) in 3D, so a point about 0.6 m straight above the unit was never
+      "reached", while steer_towards, which looks only sideways, saw no distance to it and returned no
+      direction: the unit stood still until something pushed it. Now agent.path_height_offset is NAV_FLOAT
+      (0.4 m, close to the median), and a path point closer than WAYPOINT_OVERHEAD (0.3 m) sideways counts
+      as passed: the unit heads for the point after it, and keeps doing so (_passed_waypoint) until the
+      agent moves on, so it does not turn back to it.
+    - A unit inside the edge of a forest or against a prop or a cliff stands off the navmesh, and trunks
+      or rock can wedge it so that it cannot walk back. _unstick checks every UNSTICK_CHECK (0.5 s) while
+      the unit wants to move: if it has not got UNSTICK_PROGRESS (0.6 m) closer to its destination
+      (agent.target_position; sideways jostling in a crowd does not count) for UNSTICK_AFTER (1.5 s), it
+      looks where it is:
+      - more than UNSTICK_OFF_MESH (0.4 m) to the side of the navmesh, or more than UNSTICK_OFF_HEIGHT
+        (1.5 m) above or below it less NAV_FLOAT (inside a cliff, where WorldMap.height lies below the
+        cliff's top): it glides to the point of its path about UNSTICK_AHEAD (1 m) past the nearest
+        navmesh point (_path_point_ahead), at most UNSTICK_HOP (3 m) away, so it does not land on an edge
+        it slides off again; with no path, to the nearest navmesh point;
+      - on the navmesh, but a short test move (UNSTICK_PROBE, 0.3 m) hits terrain or a static body rather
+        than a unit (a rock face steeper than the physics allows where the coarser navmesh says it is
+        walkable): it glides along its path to the first point UNSTICK_AHEAD or more away, again at most
+        UNSTICK_HOP.
+      The glide (_start_glide) moves the unit at walking speed for at most UNSTICK_MAX (2.5 s), rising
+      from the ground under it to the target's surface (the higher of WorldMap.height there and the
+      point less NAV_FLOAT; _glide_span gives the share of the way) and ends exactly on it; physics moves
+      are skipped meanwhile, as the colliders would push it back.
+      - on the navmesh and the test move hits a friendly unit: that unit is asked to make way.
+Idle units make way (sim/unit.gd make_way, _nudge_blockers, MAKE_WAY_TIME, MAKE_WAY_SPEED, MAKE_WAY_STILL)
+    As in the original, an idle friendly unit (alive, standing still, no orders or holding, not working,
+    not on a wall or a ship) steps aside when a moving unit pushes into it (_nudge_blockers, from the
+    slide collisions after a move) or is held up by it for 1.5 s (_unstick): for MAKE_WAY_TIME (0.6 s) it
+    walks at MAKE_WAY_SPEED of its walking speed sideways to the pusher's heading, away from the pusher's
+    line, ignoring the avoidance's safe velocity (which would hold it in place against the pusher). Found
+    on the campaign map age312a, where a settler could not get past the player's own idle horse.
+    - Several path points in a row can lie almost straight above the unit on a steep slope: steering
+      skips to the first one at least WAYPOINT_OVERHEAD to the side (or the last one).
+Passable scenery (main.gd _place_prop, PASSABLE_FLAG)
+    Props whose proto has the flag NonCollideable (grass, underbrush, small shore and river rocks: 123 of
+    the 195 embellishments) get no collision body and no hole in the navmesh, as in the original, where
+    units walk through them; before, every prop with an obstruction radius of 0.8 m or more was solid
+    and units snagged on bushes. Big rock formations (BigPropNewEngland, BigPropTexas...) stay solid and
+    still keep buildings out (Placement.problem).
+Following without stop-and-go (sim/controllers/ai_controller.gd _follow_intent, FOLLOW_PULL, FOLLOW_MOVING, FOLLOW_CORRECTION, FOLLOW_CORRECTION_MIN)
+    Followers used to move at full walk or run speed until they were inside their slot and then stop, so
+    behind a walking leader they kept switching between standing, walking and galloping; horses showed
+    it most (13 to 31 gait changes in 6 s). Now, in formation and while the leader moves and the slot is
+    within FOLLOW_RUN_DISTANCE, a follower takes the leader's velocity plus a correction toward its slot
+    (FOLLOW_PULL per metre, at most FOLLOW_CORRECTION of the leader's speed or FOLLOW_CORRECTION_MIN), so it
+    slows down instead of turning around when it is ahead. Farther away it paths to the slot at the
+    leader's speed plus the pull, running only when that is above its walking speed. Measured: 1 to 3
+    gait changes in 6 s behind a walking leader, none behind a running one (speed within 0.2 m/s).
+dev/autotest.gd stuck_hunt, follow_gait
+    stuck_hunt (--map=<id>) spawns settlers every 10 m on land in batches of 200, sends each 18 m in a
+    random direction and lists those that moved less than 1 m in 5 s although the target can be reached
+    (units that died or were hurt, by a campaign's enemies for example, are left out),
+    with the navmesh distance, the path, the steering and what blocks them. It also prints how high the
+    navmesh lies above the ground (--floats-only stops after that). stuck_probe (--map=<id>
+    --probe=<x>,<z>, --all-directions) starts a settler at one spot towards four (or eight) directions and
+    logs every half second its distance, height, speed, glide, blocked time, steering, navmesh distance,
+    order, hit points and combat. follow_gait sends a leader 30 m at a
+    walk and 45 m at a run with two Hussars, two Dragoons, a Musketeer and a Pikeman following in
+    formation, and counts their gait changes and speed spread.

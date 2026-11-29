@@ -552,6 +552,9 @@ func _process(_delta: float) -> void:
 	var progress := Economy.age_progress(player)
 	var sky: SkyCycle = get_tree().current_scene.get("sky") if get_tree().current_scene else null
 	var clock := "  -  %s %s" % [sky.clock_text(), sky.weather_name()] if sky else ""
+	var victory: Victory = get_tree().current_scene.get("victory") if get_tree().current_scene else null
+	if victory and victory.monopoly_player >= 0:
+		clock += "  -  Trade Monopoly %s" % Victory.clock_text(victory.monopoly_left)
 	if progress < 0.0:
 		_fit_bar_text("%s  -  %s%s" % [Economy.age_name(player), MatchSetup.map_title(MatchSetup.map_id), clock])
 	else:

@@ -157,6 +157,18 @@ func set_status(player: int, name: String, status: String) -> void:
 	call_deferred("_flush")
 
 
+func deactivate(player: int, name: String) -> void:
+	var state: Dictionary = _state.get(player, {})
+	var key := name.to_lower()
+	if state.is_empty() or not state["active"].has(key):
+		return
+	state["active"].erase(key)
+	state["order"].erase(canonical(name))
+	state["status"][key] = "unobtainable"
+	_dirty[player] = true
+	call_deferred("_flush")
+
+
 func set_enabled(player: int, unit_name: String, on: bool) -> void:
 	var state: Dictionary = _state.get(player, {})
 	if state.is_empty() or unit_name == "":

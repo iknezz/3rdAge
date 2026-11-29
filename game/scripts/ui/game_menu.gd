@@ -38,6 +38,9 @@ func _ready() -> void:
 		options.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(options))
 	_button("Help & Credits", func() -> void: add_child(CreditsScreen.new()))
+	var world := get_tree().current_scene
+	if world and world.has_method("can_resign") and world.call("can_resign"):
+		_button("Resign", _ask_resign)
 	_button("Quit to Main Menu", _quit_to_menu)
 	_button("Exit Game", func() -> void: get_tree().quit())
 
@@ -61,6 +64,22 @@ func _button(text: String, action: Callable) -> void:
 	button.custom_minimum_size = Vector2(300, 38)
 	button.pressed.connect(action)
 	_column.add_child(button)
+
+
+func _ask_resign() -> void:
+	for child in _column.get_children():
+		child.queue_free()
+	_column.add_child(UiArt.title_label("Resign", 30))
+	var question := Label.new()
+	question.text = "Are you sure you want to resign?"
+	question.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_column.add_child(question)
+	_button("Resign", func() -> void:
+		var world := get_tree().current_scene
+		close()
+		if world and world.has_method("resign_local"):
+			world.call("resign_local"))
+	_button("Cancel", close)
 
 
 func _quit_to_menu() -> void:

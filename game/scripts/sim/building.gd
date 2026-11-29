@@ -110,10 +110,16 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 		visual.show_ground()
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	collision_mask = 0
-	var shape := BoxShape3D.new()
-	shape.size = Vector3(radius * 2.0, height, Placement.footprint_depth(unit_name) * 2.0)
 	var collider := CollisionShape3D.new()
-	collider.shape = shape
+	if Modes.is_dance_building(unit_name):
+		var round := CylinderShape3D.new()
+		round.radius = radius
+		round.height = height
+		collider.shape = round
+	else:
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(radius * 2.0, height, Placement.footprint_depth(unit_name) * 2.0)
+		collider.shape = shape
 	collider.position.y = height * 0.5
 	add_child(collider)
 	add_to_group("buildings")
@@ -330,6 +336,13 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		if killer > 0 and GameConfig.is_enemy(killer, player):
 			HomeCity.add_xp(killer, float(Techs.proto(player, unit_name).get("bounty", 0.0)) * (Modes.current.bounty_factor(killer) if Modes.current else 1.0))
 		_destroy()
+
+
+func collapse_now() -> void:
+	if dying:
+		return
+	hp = 0.0
+	_destroy()
 
 
 func _destroy() -> void:
@@ -663,6 +676,8 @@ func techs_offered() -> Array[String]:
 	var tribe := Techs.tribe_techs(str(get_meta("socket_subciv", "")))
 	var tribal := Techs.all_tribe_techs()
 	var result: Array[String] = []
+	if Techs.status(player, Victory.MONOPOLY_TECH) == "obtainable" and not Techs.is_active(player, Victory.MONOPOLY_TECH):
+		result.append(Techs.canonical(Victory.MONOPOLY_TECH))
 	for tech: String in offered:
 		if Techs.upgrades_route(tech):
 			if on_route:

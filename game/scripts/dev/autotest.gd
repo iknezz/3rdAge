@@ -843,6 +843,71 @@ const SCENARIOS := {
 		[3.0, "round9_test", null],
 		[0.0, "quit", null],
 	],
+	"wagon_resume": [
+		[3.0, "wagon_resume", null],
+		[0.0, "quit", null],
+	],
+	"start_crates": [
+		[1.0, "start_crates", "start"],
+		[20.0, "start_crates", "after 20 s"],
+		[0.0, "quit", null],
+	],
+	"win_rules": [
+		[3.0, "win_rules", "spare_house"],
+		[5.0, "win_rules", "report"],
+		[0.0, "quit", null],
+	],
+	"lose_rules": [
+		[3.0, "win_rules", "army_only"],
+		[5.0, "win_rules", "report"],
+		[0.0, "win_rules", "menu_resign"],
+		[3.0, "win_rules", "report"],
+		[0.0, "quit", null],
+	],
+	"bot_resign": [
+		[3.0, "win_rules", "beaten_bot"],
+		[8.0, "win_rules", "trim_bot"],
+		[10.0, "win_rules", "report"],
+		[14.0, "win_rules", "report"],
+		[0.0, "quit", null],
+	],
+	"trade_monopoly": [
+		[3.0, "monopoly", "posts"],
+		[3.0, "monopoly", "research"],
+		[3.0, "monopoly", "report"],
+		[0.0, "monopoly", "break"],
+		[3.0, "monopoly", "report"],
+		[12.0, "monopoly", "posts"],
+		[3.0, "monopoly", "research"],
+		[2.0, "monopoly", "shorten"],
+		[8.0, "monopoly", "report"],
+		[0.0, "win_rules", "report"],
+		[0.0, "quit", null],
+	],
+	"stuck_hunt": [
+		[6.0, "stuck_hunt", null],
+		[0.0, "quit", null],
+	],
+	"follow_gait": [
+		[3.0, "follow_gait", null],
+		[0.0, "quit", null],
+	],
+	"stuck_probe": [
+		[6.0, "stuck_probe", null],
+		[0.0, "quit", null],
+	],
+	"build_chain": [
+		[3.0, "build_chain", null],
+		[0.0, "quit", null],
+	],
+	"firepit_check": [
+		[3.0, "firepit_check", null],
+		[0.0, "quit", null],
+	],
+	"start_props": [
+		[3.0, "start_props", null],
+		[0.0, "quit", null],
+	],
 	"cliff_seams": [
 		[1.5, "cliff_seams", null],
 		[0.0, "quit", null],
@@ -1083,6 +1148,18 @@ const SCENARIOS := {
 		[0.0, "coach_probe", null],
 		[0.0, "train_shot", ["coach_01", "engine"]],
 		[0.0, "train_shot", ["coach_02", "side"]],
+		[0.0, "quit", null],
+	],
+	"settler_wagon": [
+		[1.0, "wagon_row", ["SettlerWagon"]],
+		[2.0, "camera_shot", ["settler_wagon_01_idle", Vector3(-4, 3, -17), Vector3(0, 1, -22), 50.0]],
+		[0.0, "wagon_state", "idle"],
+		[0.0, "wagon_walk", 4.0],
+		[1.5, "wagon_state", "walk"],
+		[0.0, "wagon_follow_shot", "settler_wagon_03_walk"],
+		[0.0, "wagon_work", "GatherChop"],
+		[0.6, "wagon_state", "work"],
+		[0.0, "wagon_follow_shot", "settler_wagon_02_work"],
 		[0.0, "quit", null],
 	],
 	"wagons": [
@@ -2128,6 +2205,218 @@ func _run() -> void:
 				await _gather_spots_test()
 			"round9_test":
 				await _round9_test()
+			"firepit_check":
+				await _firepit_test()
+			"wagon_resume":
+				await _wagon_resume_test()
+			"start_crates":
+				var me := GameConfig.local_player
+				var home: Vector3 = main.town_center.global_position
+				var crates: Array[String] = []
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.types.has("AbstractResourceCrate") and site.global_position.distance_to(home) < 20.0:
+						crates.append("%s %.0f" % [site.unit_name, site.amount])
+				var busy := 0
+				var villagers := 0
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.can_gather() and unit.is_alive():
+						villagers += 1
+						var ai := unit.controller as AIController
+						if ai and ai.current() and ai.current().kind == Command.Kind.GATHER:
+							busy += 1
+				print("AUTOTEST start crates %s: crates %s, villagers gathering %d of %d, food %.0f wood %.0f gold %.0f" % [step[2], str(crates), busy, villagers, Economy.amount(me, "Food"), Economy.amount(me, "Wood"), Economy.amount(me, "Gold")])
+			"win_rules":
+				var me := GameConfig.local_player
+				match str(step[2]):
+					"spare_house":
+						var foe := -1
+						for player: int in MatchSetup.players():
+							if GameConfig.is_enemy(me, player):
+								foe = player
+						var spared: Building = null
+						for node in get_tree().get_nodes_in_group("buildings"):
+							var building := node as Building
+							if building and building.player == foe and building.is_targetable() and building.unit_name == "House" and spared == null:
+								spared = building
+						if spared == null:
+							var spot: Variant = Placement.find_spot(main, "House", main.starts[foe], 0.0, foe, 14.0, 40.0, RandomNumberGenerator.new())
+							spared = main.place_building("House", spot, foe, true, 0.0)
+						for node in get_tree().get_nodes_in_group("buildings"):
+							var building := node as Building
+							if building and GameConfig.is_enemy(me, building.player) and building.is_targetable() and building != spared:
+								building.take_damage(building.hp + 1.0, "Siege", null)
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and GameConfig.is_enemy(me, unit.player) and unit.is_targetable():
+								unit.is_hero = false
+								unit.take_damage(unit.hp + 1.0, "Siege", null)
+						print("AUTOTEST win rules: enemy p%d left with one %s" % [foe, spared.unit_name])
+					"trim_bot":
+						var kept_now := 0
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and GameConfig.is_enemy(me, unit.player) and Victory.counts_unit(unit):
+								if kept_now < 2:
+									kept_now += 1
+								else:
+									unit.perish()
+						print("AUTOTEST win rules: bot army trimmed to %d" % kept_now)
+					"menu_resign":
+						main.hud.open_menu()
+						await _wait(0.2)
+						var menu: GameMenu = main.hud.find_children("*", "GameMenu", true, false)[0]
+						var labels: Array[String] = []
+						for child in menu.find_children("*", "Button", true, false):
+							labels.append((child as Button).text)
+						menu.call("_ask_resign")
+						await _wait(0.2)
+						await _shot("resign_confirm")
+						var confirm: Button = null
+						for child in menu.find_children("*", "Button", true, false):
+							if (child as Button).text == "Resign" and not child.is_queued_for_deletion():
+								confirm = child
+						print("AUTOTEST win rules menu: buttons %s, confirm found %s" % [str(labels), str(confirm != null)])
+						if confirm:
+							confirm.pressed.emit()
+					"resign":
+						main.resign_local()
+						print("AUTOTEST win rules: resigned, can resign now %s" % str(main.can_resign()))
+					"beaten_bot":
+						var foe := -1
+						for player: int in MatchSetup.players():
+							if GameConfig.is_enemy(me, player):
+								foe = player
+						for node in get_tree().get_nodes_in_group("buildings"):
+							var building := node as Building
+							if building and building.player == foe and building.is_targetable():
+								building.collapse_now()
+						var kept := 0
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and unit.player == foe and unit.life != Unit.Life.DEAD:
+								if unit.is_targetable() and Victory.fights(unit) and not unit.can_gather() and not unit.is_wagon() and kept < 2:
+									kept += 1
+								else:
+									unit.perish()
+						for kind: String in ["Food", "Wood", "Gold"]:
+							Economy.add(foe, kind, -Economy.amount(foe, kind))
+						var spot: Variant = Placement.find_spot(main, "Barracks", main.starts[foe], 0.0, foe, 14.0, 50.0, RandomNumberGenerator.new())
+						var barracks: Building = main.place_building("Barracks", spot, foe, true, 0.0)
+						barracks.set_physics_process(false)
+						for bot: EnemyAI in main.bots:
+							if bot.player == foe:
+								bot.set_physics_process(false)
+						print("AUTOTEST win rules: enemy p%d left with a Barracks and %d fighters, standing %s" % [foe, kept, str(main.victory.standing(foe))])
+						var after: Array[String] = []
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and unit.player == foe:
+								after.append("%s(life %d, targetable %s, visible %s)" % [unit.unit_name, unit.life, str(unit.is_targetable()), str(unit.visible)])
+						print("AUTOTEST win rules enemy units right after: %s" % str(after))
+					"army_only":
+						for node in get_tree().get_nodes_in_group("buildings"):
+							var building := node as Building
+							if building and building.player == me and building.is_targetable():
+								building.take_damage(building.hp + 1.0, "Siege", null)
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and unit.player == me and unit.is_targetable() and unit.can_gather():
+								unit.take_damage(unit.hp + 1.0, "Siege", null)
+					"report":
+						var army := 0
+						var enemy_left: Array[String] = []
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and unit.player == me and unit.is_alive() and not unit.can_gather():
+								army += 1
+						for node in get_tree().get_nodes_in_group("buildings"):
+							var building := node as Building
+							if building and GameConfig.is_enemy(me, building.player) and building.is_targetable():
+								enemy_left.append(building.unit_name)
+						print("AUTOTEST win rules report: outcome '%s', my fighting units alive %d, enemy buildings left %s, out %s, decided %s" % [main.outcome, army, str(enemy_left), str(main.victory.out), str(main.victory.decided)])
+						var enemy_units: Array[String] = []
+						for node in get_tree().get_nodes_in_group("units"):
+							var unit := node as Unit
+							if unit and GameConfig.is_enemy(me, unit.player) and Victory.counts_unit(unit):
+								enemy_units.append("%s(life %d, gathers %s)" % [unit.unit_name, unit.life, str(unit.can_gather())])
+						print("AUTOTEST win rules enemy units: %s" % str(enemy_units))
+			"monopoly":
+				var me := GameConfig.local_player
+				var routes: TradeRoutes = main.trade_routes
+				match str(step[2]):
+					"posts":
+						Economy.ages[me] = 3
+						Economy.age_reached.emit(me, 3)
+						var needed := floori(routes.sockets.size() / 2.0) + 1
+						var built := 0
+						for socket: Dictionary in routes.sockets:
+							var held: Variant = socket.get("post")
+							var post := held as Building if is_instance_valid(held) else null
+							if post and not post.dying:
+								built += 1
+								continue
+							if built >= needed:
+								break
+							main.place_building(TradeRoutes.POST, socket["at"], me, true, float(socket["yaw"]))
+							built += 1
+						print("AUTOTEST monopoly posts: %d sites, need %d, I hold %d" % [routes.sockets.size(), needed, main.victory.control(me)])
+					"research":
+						var post: Building = null
+						for socket: Dictionary in routes.sockets:
+							var held: Variant = socket.get("post")
+							var found := held as Building if is_instance_valid(held) else null
+							if found and found.player == me and not found.dying:
+								post = found
+						for kind: String in ["Food", "Wood", "Gold"]:
+							Economy.add(me, kind, 600.0)
+						Economy.cheat_speed[me] = 50.0
+						var offered := post.techs_offered().has(Victory.MONOPOLY_TECH) if post else false
+						var problem := post.research(Victory.MONOPOLY_TECH) if post else "no post"
+						print("AUTOTEST monopoly research: status '%s', offered at the post %s, research '%s'" % [Techs.status(me, Victory.MONOPOLY_TECH), str(offered), problem])
+					"break":
+						var destroyed := 0
+						for socket: Dictionary in routes.sockets:
+							var held: Variant = socket.get("post")
+							var found := held as Building if is_instance_valid(held) else null
+							if found and found.player == me and not found.dying and main.victory.control(me) * 2 > routes.sockets.size():
+								found.collapse_now()
+								destroyed += 1
+						print("AUTOTEST monopoly break: destroyed %d posts, I hold %d of %d" % [destroyed, main.victory.control(me), routes.sockets.size()])
+					"shorten":
+						main.victory.monopoly_left = minf(main.victory.monopoly_left, 4.0)
+					"report":
+						Economy.cheat_speed[me] = 1.0
+						print("AUTOTEST monopoly report: running by p%d, %.1f s left, tech active %s, status '%s', outcome '%s', out %s" % [main.victory.monopoly_player, main.victory.monopoly_left, str(Techs.is_active(me, Victory.MONOPOLY_TECH)), Techs.status(me, Victory.MONOPOLY_TECH), main.outcome, str(main.victory.out)])
+			"stuck_hunt":
+				await _stuck_hunt()
+			"follow_gait":
+				await _follow_gait_test()
+			"stuck_probe":
+				await _stuck_probe()
+			"build_chain":
+				await _build_chain_test()
+			"start_props":
+				var overlaps: Array[String] = []
+				var checked := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building == null or building.player <= 0:
+						continue
+					checked += 1
+					for prop_node in get_tree().get_nodes_in_group("props"):
+						var body := prop_node as StaticBody3D
+						if body == null:
+							continue
+						var shape_node := body.get_child(0) as CollisionShape3D
+						var cylinder := shape_node.shape as CylinderShape3D if shape_node else null
+						if cylinder == null:
+							continue
+						var gap := Vector2(body.global_position.x - building.global_position.x, body.global_position.z - building.global_position.z).length()
+						if gap < building.radius + cylinder.radius:
+							overlaps.append("%s(p%d) x %s %.1f m" % [building.unit_name, building.player, str(body.name), gap])
+				print("AUTOTEST start props: %d player buildings checked, overlaps %s" % [checked, str(overlaps)])
 			"cliff_seams":
 				var cliffs: Cliffs = main.field.cliffs
 				var side := Cliffs.SUBDIVIDE + 1
@@ -2483,6 +2772,24 @@ func _run() -> void:
 				var foot := _cavalry[0].visual.sounds._step_set("") if not _cavalry.is_empty() else ""
 				print("AUTOTEST cavalry voices missing: %s; hoof step set %s (files %d), foot step set %s" % [str(silent), hoof,
 					(AssetCache.soundset(hoof).get("files", []) as Array).size(), foot])
+			"wagon_walk":
+				for unit: Unit in _cavalry:
+					unit.set_physics_process(false)
+					unit.visual.set_locomotion_speed(step[2])
+			"wagon_work":
+				for unit: Unit in _cavalry:
+					unit.set_physics_process(step[2] == "")
+					unit.visual.set_work(step[2])
+			"wagon_state":
+				for unit: Unit in _cavalry:
+					var shown: Array[String] = []
+					for child in unit.visual.get_children():
+						if child is Node3D and (child as Node3D).visible and not (child as Node3D).find_children("*", "MeshInstance3D", true, false).is_empty():
+							shown.append(str(child.name))
+					print("AUTOTEST settler wagon %s: travelling %s, shown %s, attachments %s, loco %s" % [step[2], str(unit.visual.is_travelling()), str(shown), str(unit.visual.visible_attachments()), unit.visual.loco_state()])
+			"wagon_follow_shot":
+				var at: Vector3 = _cavalry[0].global_position
+				await _camera_shot(step[2], at + Vector3(-4, 3, 5), at + Vector3.UP, 50.0)
 			"wagon_row":
 				var placed: Array[String] = []
 				_cavalry.clear()
@@ -6266,3 +6573,331 @@ func _round9_test() -> void:
 	town.trained.disconnect(record)
 	Economy.cheat_speed[me] = 1.0
 	print("AUTOTEST round9 batch: %d units out after %.1f s, in frames %s, units %d -> %d" % [trained_frames.size(), waited, str(trained_frames), before, get_tree().get_nodes_in_group("units").size()])
+
+func _firepit_test() -> void:
+	var me := GameConfig.local_player
+	var home: Vector3 = main.town_center.global_position
+	var pit_name := "FirePit"
+	var spot: Variant = Placement.find_spot(main, pit_name, home, 0.0, me, 16.0, 50.0, RandomNumberGenerator.new())
+	if not spot is Vector3:
+		print("AUTOTEST firepit: no spot")
+		return
+	var pit: Building = main.place_building(pit_name, spot, me, true, 0.0)
+	await _wait(1.0)
+	var field: FieldSite = pit.field_site
+	print("AUTOTEST firepit: %s dance %s at %s, slots %d" % [pit_name, str(Modes.is_dance_building(pit_name)), str(pit.global_position.snapped(Vector3.ONE * 0.1)), field.slots.size() if field else -1])
+	for skeleton: Skeleton3D in pit.visual.model.find_children("*", "Skeleton3D", true, false):
+		var dancers: Array[int] = []
+		for bone in skeleton.get_bone_count():
+			if skeleton.get_bone_name(bone).to_lower().contains("dancer"):
+				dancers.append(bone)
+		if dancers.is_empty():
+			continue
+		var rest_points: Array[String] = []
+		var pose_points: Array[String] = []
+		for bone: int in dancers.slice(0, 4):
+			rest_points.append(str(((skeleton.global_transform * skeleton.get_bone_global_rest(bone)).origin - pit.global_position).snapped(Vector3.ONE * 0.1)))
+			pose_points.append(str(((skeleton.global_transform * skeleton.get_bone_global_pose(bone)).origin - pit.global_position).snapped(Vector3.ONE * 0.1)))
+		var players := skeleton.get_parent().find_children("*", "AnimationPlayer", true, false).size()
+		print("AUTOTEST firepit skeleton %s: %d dancer bones, animators %d, rest %s, pose %s" % [str(skeleton.get_path()).right(60), dancers.size(), players, str(rest_points), str(pose_points)])
+		await _wait(1.0)
+		var later: Array[String] = []
+		for bone: int in dancers.slice(0, 4):
+			later.append(str(((skeleton.global_transform * skeleton.get_bone_global_pose(bone)).origin - pit.global_position).snapped(Vector3.ONE * 0.1)))
+		print("AUTOTEST firepit skeleton pose 1 s later %s" % str(later))
+	if field:
+		var slot_points: Array[String] = []
+		for index in mini(field.slots.size(), 6):
+			slot_points.append(str((field.slot_position(index) - pit.global_position).snapped(Vector3.ONE * 0.1)))
+		print("AUTOTEST firepit slots relative to the pit: %s" % str(slot_points))
+		print("AUTOTEST firepit collider: radius %.1f, depth %.1f" % [pit.radius, Placement.footprint_depth(pit_name)])
+		var dancers_now: Array[Unit] = []
+		for index in 6:
+			var dancer: Unit = main.spawn_settler(pit.global_position + Vector3(8.0 + index, 0.0, 6.0), me)
+			dancers_now.append(dancer)
+		await _wait(0.3)
+		for dancer: Unit in dancers_now:
+			(dancer.controller as AIController).command(Command.gather(field))
+		await _wait(9.0)
+		var angles_before: Array[float] = []
+		for dancer: Unit in dancers_now:
+			angles_before.append(atan2(dancer.global_position.z - pit.global_position.z, dancer.global_position.x - pit.global_position.x))
+		var worst_gap := 0.0
+		for tick in 16:
+			await _wait(0.25)
+			for dancer: Unit in dancers_now:
+				var ai := dancer.controller as AIController
+				var slot := int(ai.get("_gather_slot"))
+				if slot >= 0:
+					worst_gap = maxf(worst_gap, Vector2(dancer.global_position.x - field.slot_position(slot).x, dancer.global_position.z - field.slot_position(slot).z).length())
+		var turned: Array[String] = []
+		var dancing := 0
+		for index in dancers_now.size():
+			var dancer := dancers_now[index]
+			var now_angle := atan2(dancer.global_position.z - pit.global_position.z, dancer.global_position.x - pit.global_position.x)
+			turned.append("%.0f deg at %.1f m" % [rad_to_deg(angle_difference(angles_before[index], now_angle)), Vector2(dancer.global_position.x - pit.global_position.x, dancer.global_position.z - pit.global_position.z).length()])
+			if str(dancer.visual.get("_work_anim")) != "":
+				dancing += 1
+		print("AUTOTEST firepit dancers: %d of %d dancing, turned in 4 s: %s, farthest from its spot %.2f m" % [dancing, dancers_now.size(), str(turned), worst_gap])
+		main.session.toggle_rts()
+		await _wait(0.6)
+		await _shot("firepit_dance")
+
+
+func _build_chain_test() -> void:
+	var me := GameConfig.local_player
+	var home: Vector3 = main.town_center.global_position
+	var random := RandomNumberGenerator.new()
+	var houses: Array[Building] = []
+	for index in 3:
+		var spot: Variant = Placement.find_spot(main, "House", home, 0.0, me, 14.0, 40.0, random)
+		if not spot is Vector3:
+			print("AUTOTEST build chain: no spot for house %d" % index)
+			return
+		houses.append(main.place_building("House", spot, me, false, 0.0))
+	var builder: Unit = main.spawn_settler(houses[0].global_position + Vector3(6.0, 0.0, 6.0), me)
+	await _wait(0.3)
+	Economy.cheat_speed[me] = 20.0
+	(builder.controller as AIController).command(Command.build(houses[0]))
+	var waited := 0.0
+	while waited < 60.0 and houses.any(func(house: Building) -> bool: return not house.is_complete()):
+		await _wait(0.5)
+		waited += 0.5
+	for house: Building in houses:
+		var gap := builder.global_position - house.global_position
+		print("AUTOTEST build chain house: progress %.1f / %.1f, builder %.1f m away flat (%.1f, %.1f) height %.1f, house radius %.1f depth %.1f, builder moving %.1f" % [house.progress, house.build_points, Vector2(gap.x, gap.z).length(), gap.x, gap.z, gap.y, house.radius, Placement.footprint_depth("House"), builder.velocity.length()])
+	Economy.cheat_speed[me] = 1.0
+	var done := houses.filter(func(house: Building) -> bool: return house.is_complete()).size()
+	print("AUTOTEST build chain: %d of %d houses finished by one builder after %.1f s, orders left %d" % [done, houses.size(), waited, (builder.controller as AIController).queue.size()])
+
+
+func _wagon_resume_test() -> void:
+	var me := GameConfig.local_player
+	var home: Vector3 = main.town_center.global_position
+	var wagon: Unit = main.spawn("FortWagon", home + Vector3(14.0, 0.0, 14.0), {"Civ": "british"}, me)
+	wagon.set_controller(AIController.new())
+	await _wait(0.3)
+	var names := wagon.special_buildings()
+	if names.is_empty():
+		print("AUTOTEST wagon resume: the wagon builds nothing")
+		return
+	var spot: Variant = Placement.find_spot(main, names[0], wagon.global_position, 0.0, me, 20.0, 60.0, RandomNumberGenerator.new())
+	if not spot is Vector3:
+		print("AUTOTEST wagon resume: no spot")
+		return
+	main.rts.select([wagon])
+	main.session.placer.begin(names[0], wagon)
+	main.session.placer.update(spot, 0.0)
+	var fort: Building = main.session.placer.confirm([wagon])
+	if fort == null:
+		print("AUTOTEST wagon resume: not placed, '%s'" % main.session.placer.reason)
+		return
+	var waited := 0.0
+	while waited < 40.0 and fort.progress <= 0.0:
+		await _wait(0.5)
+		waited += 0.5
+	var ai := wagon.controller as AIController
+	ai.command(Command.move_to(wagon.global_position + (wagon.global_position - fort.global_position).normalized() * 12.0))
+	await _wait(4.0)
+	var left_at := fort.progress
+	var away := wagon.global_position.distance_to(fort.global_position)
+	main.rts.select([wagon])
+	main.rts.order_build(fort)
+	var resumed := ai.queue.size()
+	Economy.cheat_speed[me] = 30.0
+	waited = 0.0
+	while waited < 60.0 and not fort.is_complete():
+		await _wait(0.5)
+		waited += 0.5
+	Economy.cheat_speed[me] = 1.0
+	print("AUTOTEST wagon resume: %s started after first order (%.1f), wagon walked %.1f m away, orders after the second click %d, finished %s, wagon used up %s" % [names[0], left_at, away, resumed, str(fort.is_complete()), str(not is_instance_valid(wagon) or not wagon.is_alive())])
+
+
+func _stuck_hunt() -> void:
+	var me := GameConfig.local_player
+	var half := WorldMap.half_extents()
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var points: Array[Vector3] = []
+	var step := 10.0
+	var x := -half.x + step
+	while x < half.x - step:
+		var z := -half.y + step
+		while z < half.y - step:
+			if not WorldMap.is_water(x, z):
+				points.append(Vector3(x, WorldMap.height(x, z), z))
+			z += step
+		x += step
+	var map_rid: RID = main.get_world_3d().navigation_map
+	var floats: Array[float] = []
+	for point: Vector3 in points:
+		var closest := NavigationServer3D.map_get_closest_point(map_rid, point)
+		if Vector2(closest.x - point.x, closest.z - point.z).length() < 0.1:
+			floats.append(closest.y - WorldMap.height(point.x, point.z))
+	floats.sort()
+	if not floats.is_empty():
+		print("AUTOTEST navmesh height above ground: %d samples, min %.2f, 10%% %.2f, median %.2f, 90%% %.2f, max %.2f" % [floats.size(), floats[0], floats[floats.size() / 10], floats[floats.size() / 2], floats[floats.size() * 9 / 10], floats[floats.size() - 1]])
+	if OS.get_cmdline_user_args().has("--floats-only"):
+		return
+	var stuck: Array[String] = []
+	var tested := 0
+	var batch := 200
+	for start in range(0, points.size(), batch):
+		var group: Array[Array] = []
+		for point: Vector3 in points.slice(start, start + batch):
+			var unit: Unit = main.spawn_settler(point, me)
+			unit.population = 0
+			group.append([unit, point])
+		await _wait(0.4)
+		for entry: Array in group:
+			var unit: Unit = entry[0]
+			var target := Vector3.INF
+			for attempt in 8:
+				var angle := random.randf() * TAU
+				var probe: Vector3 = unit.global_position + Vector3(cos(angle), 0.0, sin(angle)) * 18.0
+				if absf(probe.x) < half.x - 4.0 and absf(probe.z) < half.y - 4.0 and not WorldMap.is_water(probe.x, probe.z):
+					target = probe
+					break
+			entry.append(target)
+			entry.append(unit.global_position)
+			if target != Vector3.INF:
+				(unit.controller as AIController).command(Command.move_to(target))
+		await _wait(5.0)
+		for entry: Array in group:
+			var unit: Unit = entry[0]
+			var target: Vector3 = entry[2]
+			var began: Vector3 = entry[3]
+			if target == Vector3.INF or not is_instance_valid(unit) or not unit.is_alive() or unit.hp < unit.max_hp:
+				continue
+			tested += 1
+			var moved := Vector2(unit.global_position.x - began.x, unit.global_position.z - began.z).length()
+			var left := Vector2(unit.global_position.x - target.x, unit.global_position.z - target.z).length()
+			var path := NavigationServer3D.map_get_path(map_rid, unit.global_position, target, true)
+			var path_end: Vector3 = path[path.size() - 1] if not path.is_empty() else unit.global_position
+			var reachable := Vector2(path_end.x - target.x, path_end.z - target.z).length() < 2.0
+			if moved < 1.0 and left > 3.0 and reachable:
+				var closest := NavigationServer3D.map_get_closest_point(map_rid, unit.global_position)
+				var steer := unit.steer_towards(target)
+				var next := unit.agent.get_next_path_position()
+				var own_path := unit.agent.get_current_navigation_path()
+				var bump := unit.move_and_collide(steer * 0.3, true) if steer != Vector3.ZERO else null
+				var bumped := "none"
+				if bump:
+					var hit := bump.get_collider() as Node
+					bumped = "%s (%s, groups %s) normal %s" % [str(hit.name) if hit else "?", hit.get_class() if hit else "?", str(hit.get_groups()) if hit else "", str(bump.get_normal().snapped(Vector3.ONE * 0.01))]
+					var other := hit as Unit
+					if other:
+						bumped += " [unit %s player %d life %d speed %.1f physics %s controller %s avoidance %s dummy %s puppet %s]" % [other.unit_name, other.player, other.life, other.horizontal_speed(), str(other.is_physics_processing()), other.controller.get_class() if other.controller else "none", str(other.agent.avoidance_enabled) if other.agent else "-", str(other.is_dummy), str(other.puppet)]
+						var other_ai := other.controller as AIController
+						bumped += " [idle %s queue %s working %s perch %s naval %s make-way %.1f]" % [str(other_ai.is_idle()) if other_ai else "-", str(other_ai.queue.map(func(order: Command) -> int: return order.kind)) if other_ai else "-", str(other.visual.is_working()) if other.visual else "-", str(other.perch != null), str(other.naval), float(other.get("_make_way_left"))]
+				var east := WorldMap.height(unit.global_position.x + 0.5, unit.global_position.z) - WorldMap.height(unit.global_position.x - 0.5, unit.global_position.z)
+				var north := WorldMap.height(unit.global_position.x, unit.global_position.z + 0.5) - WorldMap.height(unit.global_position.x, unit.global_position.z - 0.5)
+				stuck.append("    next point offset %s (index %d of %d), terrain slope %.0f deg, ground %.2f vs unit %.2f, blocked by %s" % [str((next - unit.global_position).snapped(Vector3.ONE * 0.01)), unit.agent.get_current_navigation_path_index(), own_path.size(),
+					rad_to_deg(atan(Vector2(east, north).length())), WorldMap.height(unit.global_position.x, unit.global_position.z), unit.global_position.y, bumped])
+				stuck.append("    started at %s, target %s" % [str(began.snapped(Vector3.ONE * 0.01)), str(target.snapped(Vector3.ONE * 0.01))])
+				stuck.append("at (%.0f, %.0f) h %.1f: off mesh %.2f m, path %d points, steer %s, finished %s, on floor %s, intent queue %d" % [unit.global_position.x, unit.global_position.z, unit.global_position.y,
+					Vector2(closest.x - unit.global_position.x, closest.z - unit.global_position.z).length(), path.size(), str(steer.snapped(Vector3.ONE * 0.01)), str(unit.agent.is_navigation_finished()), str(unit.is_on_floor()), (unit.controller as AIController).queue.size()])
+		for entry: Array in group:
+			if is_instance_valid(entry[0]):
+				(entry[0] as Unit).queue_free()
+		await _wait(0.2)
+	print("AUTOTEST stuck hunt: %d units sent, %d stuck" % [tested, stuck.size()])
+	for line: String in stuck.slice(0, 40):
+		print("AUTOTEST stuck: %s" % line)
+
+
+func _follow_gait_test() -> void:
+	var me := GameConfig.local_player
+	var home: Vector3 = main.town_center.global_position + Vector3(25.0, 0.0, 25.0)
+	var leader: Unit = main.spawn("Musketeer", home, {"Civ": "british"}, me)
+	leader.set_controller(AIController.new())
+	var riders: Array[Unit] = []
+	var names := ["Hussar", "Dragoon", "Hussar", "Dragoon", "Musketeer", "Pikeman"]
+	for index in names.size():
+		var rider: Unit = main.spawn(names[index], home + Vector3(-3.0 - index * 2.0, 0.0, 3.0), {"Civ": "british"}, me)
+		rider.set_controller(AIController.new())
+		riders.append(rider)
+	await _wait(0.5)
+	for index in riders.size():
+		var slot := Vector3((index % 3 - 1) * 2.5, 0.0, 3.0 + floori(index / 3.0) * 2.5)
+		(riders[index].controller as AIController).command(Command.follow(leader, slot, true))
+	await _wait(2.0)
+	for leg in 2:
+		(leader.controller as AIController).command(Command.move_to(leader.global_position + Vector3(0.0, 0.0, -30.0 if leg == 0 else -45.0), leg == 1))
+		var changes: Array[int] = []
+		var speeds: Array[Array] = []
+		var last: Array[String] = []
+		for rider: Unit in riders:
+			changes.append(0)
+			speeds.append([])
+			last.append(rider.visual.loco_state())
+		for tick in 60:
+			await get_tree().create_timer(0.1).timeout
+			for index in riders.size():
+				var state: String = riders[index].visual.loco_state()
+				if state != last[index]:
+					changes[index] += 1
+					last[index] = state
+				speeds[index].append(riders[index].horizontal_speed())
+		var lines: Array[String] = []
+		for index in riders.size():
+			var values: Array = speeds[index]
+			var mean := 0.0
+			for value: float in values:
+				mean += value
+			mean /= values.size()
+			var spread := 0.0
+			for value: float in values:
+				spread += (value - mean) * (value - mean)
+			lines.append("%s (walk %.1f run %.1f): %d gait changes, speed %.1f +- %.1f" % [riders[index].unit_name, riders[index].walk_speed, riders[index].run_speed, changes[index], mean, sqrt(spread / values.size())])
+		print("AUTOTEST follow gait %s (leader %.1f m/s): %s" % ["walking" if leg == 0 else "running", leader.horizontal_speed(), ", ".join(lines)])
+
+
+func _stuck_probe() -> void:
+	var me := GameConfig.local_player
+	var map_rid: RID = main.get_world_3d().navigation_map
+	var spot := Vector3.ZERO
+	var only_angle := INF
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--probe="):
+			var parts := argument.substr(8).split(",")
+			spot = Vector3(float(parts[0]), 0.0, float(parts[1]))
+			if parts.size() > 2:
+				only_angle = deg_to_rad(float(parts[2]))
+	spot.y = WorldMap.height(spot.x, spot.z)
+	print("AUTOTEST probe at %s: ground %.2f, water %s, deep %s, closest mesh %s" % [str(spot), spot.y, str(WorldMap.is_water(spot.x, spot.z)), str(WorldMap.is_deep_water(spot.x, spot.z)), str(NavigationServer3D.map_get_closest_point(map_rid, spot).snapped(Vector3.ONE * 0.01))])
+	var fixed_target := Vector3.INF
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--probe-target="):
+			var parts := argument.substr(15).split(",")
+			fixed_target = Vector3(float(parts[0]), 0.0, float(parts[1]))
+	for direction in (8 if only_angle == INF and fixed_target == Vector3.INF else 1):
+		var angle := direction * TAU / 8.0 if only_angle == INF else only_angle
+		var target := spot + Vector3(cos(angle), 0.0, sin(angle)) * 18.0 if fixed_target == Vector3.INF else fixed_target
+		var path := NavigationServer3D.map_get_path(map_rid, spot, target, true)
+		if direction % 2 == 1 and only_angle == INF and not OS.get_cmdline_user_args().has("--all-directions"):
+			continue
+		var unit: Unit = main.spawn_settler(spot, me)
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--probe-height="):
+				unit.global_position.y = float(argument.substr(15))
+		await _wait(0.4)
+		var began := unit.global_position
+		(unit.controller as AIController).command(Command.move_to(target))
+		var notes: Array[String] = []
+		for tick in 10:
+			await _wait(0.5)
+			var steer := unit.steer_towards(target)
+			var ahead := unit.global_position + steer * Unit.DEEP_WATER_LOOKAHEAD
+			var near := NavigationServer3D.map_get_closest_point(map_rid, unit.global_position)
+			var ai_now := unit.controller as AIController
+			var own := unit.agent.get_current_navigation_path()
+			var fresh := NavigationServer3D.map_get_path(map_rid, unit.global_position, target, true)
+			notes.append("order %s finished %s path %d idx %d next %s end %s fresh %d end %s" % [str(ai_now.current().kind) if ai_now and ai_now.current() else "none", str(unit.agent.is_navigation_finished()), own.size(), unit.agent.get_current_navigation_path_index(),
+				str((unit.agent.get_next_path_position() - unit.global_position).snapped(Vector3.ONE * 0.1)), str((own[own.size() - 1] - target).snapped(Vector3.ONE * 0.1)) if not own.is_empty() else "-", fresh.size(), str((fresh[fresh.size() - 1] - target).snapped(Vector3.ONE * 0.1)) if not fresh.is_empty() else "-"])
+			notes.append("%.1f m y %.2f/%.2f v %.1f floor %s glide %.1f blocked %.1f steer %s mesh %.1f" % [Vector2(unit.global_position.x - began.x, unit.global_position.z - began.z).length(), unit.global_position.y, WorldMap.height(unit.global_position.x, unit.global_position.z),
+				unit.horizontal_speed(), str(unit.is_on_floor()), float(unit.get("_glide_left")), float(unit.get("_blocked_time")), str(steer.snapped(Vector3.ONE * 0.1)), Vector2(near.x - unit.global_position.x, near.z - unit.global_position.z).length()])
+		var moved := Vector2(unit.global_position.x - began.x, unit.global_position.z - began.z).length()
+		print("AUTOTEST probe dir %d: moved %.1f m%s" % [direction, moved, "" if moved > 3.0 and only_angle == INF else " | " + " ; ".join(notes)])
+		unit.queue_free()
+		await _wait(0.2)

@@ -11,6 +11,8 @@ const ANGLE_STEPS := 16
 const MAX_STEP := 1.2
 const SETTLE_SAMPLES := 4
 const TRAIL_GAP := 2.0
+const CHECK_HITS := 16
+const PROP_GROUP := "props"
 
 
 static func slope(point: Vector3, radius: float) -> float:
@@ -92,7 +94,7 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 	query.shape = shape
 	query.transform = Transform3D(Basis(Vector3.UP, yaw), point + Vector3.UP * (CHECK_LIFT + CHECK_HEIGHT * 0.5))
 	query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
-	var hits: Array[Dictionary] = world.get_world_3d().direct_space_state.intersect_shape(query, 4)
+	var hits: Array[Dictionary] = world.get_world_3d().direct_space_state.intersect_shape(query, CHECK_HITS)
 	for hit: Dictionary in hits:
 		var collider: Object = hit.get("collider")
 		if wall and collider is Building and is_wall((collider as Building).unit_name):
@@ -101,6 +103,8 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 			return "something is in the way"
 		if collider is Unit:
 			return "units are in the way"
+		if collider is Node and (collider as Node).is_in_group(PROP_GROUP):
+			return "something is in the way"
 	return ""
 
 

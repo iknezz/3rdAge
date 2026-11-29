@@ -36,13 +36,13 @@ const ENEMY_BERRY_BUSHES := [Vector3(26.0, 0.0, -106.0), Vector3(23.5, 0.0, -108
 const ENEMY_GOLD_MINE_AT := Vector3(52.0, 0.0, -76.0)
 const ENEMY_FOREST_CENTER := Vector3(80.0, 0.0, -98.0)
 const ENEMY_WORLD_SEED := 11
-const OUTCOME_INTERVAL := 2.0
 const ATTACK_NOTICE_COOLDOWN := 15.0
 const HERO_OFFSET := Vector3(6.0, 0.0, 6.0)
 const SQUAD_OFFSET := Vector3(10.0, 0.0, 2.0)
 const START_CLEARANCE := 14.0
 const TRAIL_CLEARANCE := 3.5
 const SOLID_RADIUS := 1.5
+const PASSABLE_FLAG := "NonCollideable"
 const CLEAR_STEP := 1.0
 const CLEAR_REACH := 14.0
 const CLEAR_DIRECTIONS := 16
@@ -74,13 +74,13 @@ var starts := {}
 var practice := false
 var map_load_ms := 0
 var outcome := ""
-var _outcome_timer := OUTCOME_INTERVAL
 var _attack_notice := {}
 var sky: SkyCycle = null
 var fog: FogOfWar = null
 var treasures: Treasures = null
 var campaign: Campaign = null
 var trade_routes: TradeRoutes = null
+var victory: Victory = null
 var modes: Modes = null
 var powers: Powers = null
 var _autotest_dir := ""
@@ -353,6 +353,10 @@ func _place_treasures() -> void:
 
 func _finish_ready() -> void:
 	Economy.start_economy()
+	if campaign == null:
+		victory = Victory.new()
+		victory.setup(self)
+		add_child(victory)
 	if rig and rig.camera and (_autotest_dir == "" or OS.get_cmdline_user_args().has("--warmup")):
 		var started := Time.get_ticks_msec()
 		var warmup := ShaderWarmup.run(self, rig.camera)
@@ -691,6 +695,7 @@ func _place_starting_units(home: Building, owner_player: int, yaw: float) -> voi
 			names.append(str(extra))
 	var crates: Array = names.filter(func(name: Variant) -> bool: return Techs.types_of(str(name)).has(CRATE_TYPE))
 	var people: Array = names.filter(func(name: Variant) -> bool: return not crates.has(name))
+	var gatherers: Array[Unit] = []
 	for index in people.size():
 		var unit_name := str(people[index])
 		if AssetCache.unit(unit_name).is_empty():
@@ -701,47 +706,62 @@ func _place_starting_units(home: Building, owner_player: int, yaw: float) -> voi
 				animal.claim_herd(owner_player)
 			continue
 		if unit_name == Economy.villager_for(owner_player):
-			spawn_settler(home.spawn_point(index), owner_player)
+			gatherers.append(spawn_settler(home.spawn_point(index), owner_player))
 		else:
 			var unit := spawn(unit_name, home.spawn_point(index), _civ(owner_player), owner_player)
 			unit.set_controller(AIController.new())
+			gatherers.append(unit)
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var sites: Array[ResourceSite] = []
 	for index in crates.size():
 		var angle := (index - (crates.size() - 1) * 0.5) * CRATE_ARC
 		var at := home.global_position + forward.rotated(Vector3.UP, angle + PI) * (home.radius + CRATE_DISTANCE)
-		place_resource(str(crates[index]), at, yaw)
+		var crate := place_resource(str(crates[index]), at, yaw)
+		if crate:
+			sites.append(crate)
+	_collect_crates(gatherers, sites)
+
+
+func _collect_crates(gatherers: Array[Unit], sites: Array[ResourceSite]) -> void:
+	var turn := 0
+	for unit: Unit in gatherers:
+		var ai := unit.controller as AIController if unit else null
+		var wanted := sites.filter(func(site: ResourceSite) -> bool: return unit != null and unit.can_gather() and unit.gather_rate_for(site) > 0.0)
+		if ai == null or wanted.is_empty():
+			continue
+		for index in wanted.size():
+			ai.command(Command.gather(wanted[(turn + index) % wanted.size()]), index > 0)
+		turn += 1
 
 
 func _process(delta: float) -> void:
 	for player: int in _attack_notice.keys():
 		_attack_notice[player] = maxf(0.0, float(_attack_notice[player]) - delta)
-	_outcome_timer -= delta
-	if outcome != "" or _outcome_timer > 0.0 or session == null or campaign != null:
+
+
+
+func finish_local(result: String, text: String) -> void:
+	if outcome != "" or session == null:
 		return
-	_outcome_timer = OUTCOME_INTERVAL
-	var enemies_left := MatchSetup.players().any(func(player: int) -> bool:
-		return GameConfig.is_enemy(GameConfig.local_player, player) and _still_standing(player))
-	if not enemies_left:
-		outcome = "victory"
-		session.notice.emit("Victory! The enemy town has fallen.  +%d Home City XP" % roundi(HomeCity.finish_match(GameConfig.local_player)))
+	outcome = result
+	session.notice.emit("%s  +%d Home City XP" % [text, roundi(HomeCity.finish_match(GameConfig.local_player))])
+	if result == "victory":
 		for bot in bots:
 			if GameConfig.is_enemy(GameConfig.local_player, bot.player):
 				bot.set_physics_process(false)
-	elif not _still_standing(GameConfig.local_player):
-		outcome = "defeat"
-		session.notice.emit("Defeat. Your town has fallen.  +%d Home City XP" % roundi(HomeCity.finish_match(GameConfig.local_player)))
 
 
-func _still_standing(owner_player: int) -> bool:
-	for node in get_tree().get_nodes_in_group("buildings"):
-		var building := node as Building
-		if building and building.player == owner_player and building.is_targetable():
-			return true
-	for node in get_tree().get_nodes_in_group("units"):
-		var unit := node as Unit
-		if unit and unit.player == owner_player and unit.is_alive() and unit.can_gather():
-			return true
-	return false
+func can_resign() -> bool:
+	return victory != null and outcome == "" and victory.can_resign(GameConfig.local_player)
+
+
+func resign_local() -> void:
+	if not can_resign():
+		return
+	if Net.is_client():
+		Net.request_resign()
+	else:
+		victory.resign(GameConfig.local_player)
 
 
 func _on_building_damaged(building: Building, _amount: float, source: Node) -> void:
@@ -913,6 +933,9 @@ func apply_world_event(kind: String, args: Array) -> void:
 		"power":
 			if powers and args.size() >= 3:
 				powers.remote_cast(int(args[0]), str(args[1]), Net.entities.get(int(args[2])) as Building)
+		Victory.EVENT:
+			if victory:
+				victory.apply_event(args)
 
 
 func _on_age_started(player: int, age: int) -> void:
@@ -1170,8 +1193,10 @@ func _place_map_objects(props_only := false) -> void:
 
 func _place_prop(unit_name: String, manifest: Dictionary, at: Vector3, yaw: float) -> Node3D:
 	var radius := float(manifest.get("proto", {}).get("obstructionradiusx", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+	var flags: Variant = manifest.get("proto", {}).get("flag", [])
+	var passable := (flags as Array).has(PASSABLE_FLAG) if flags is Array else str(flags) == PASSABLE_FLAG
 	var holder: Node3D = null
-	if radius >= PROP_COLLIDER_RADIUS:
+	if radius >= PROP_COLLIDER_RADIUS and not passable:
 		var body := StaticBody3D.new()
 		body.collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 		body.collision_mask = 0

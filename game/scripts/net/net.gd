@@ -263,6 +263,10 @@ func request_research(building: Building, tech: String) -> void:
 	_research.rpc_id(1, id_of(building), tech)
 
 
+func request_resign() -> void:
+	_resign.rpc_id(1)
+
+
 func request_card(card: String) -> void:
 	_card.rpc_id(1, card)
 
@@ -776,6 +780,14 @@ func _card(card: String) -> void:
 	var problem := HomeCity.send(player, card)
 	if problem != "":
 		notify(player, "Can't send %s: %s" % [Techs.display(card), problem])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _resign() -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	var victory: Victory = world.get("victory") if world else null
+	if is_host() and player > 0 and victory:
+		victory.resign(player)
 
 
 @rpc("any_peer", "call_remote", "reliable")

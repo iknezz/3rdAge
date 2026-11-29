@@ -9,6 +9,8 @@ const SLOT_ALPHA := 0.5
 const SLOT_REACH := 0.6
 const FALLBACK_RING := 2.5
 const FALLBACK_SLOTS := 12
+const DANCE_SPIN := 0.25
+const DANCE_CLEARANCE := 0.5
 
 var building: Building = null
 var limit := DEFAULT_LIMIT
@@ -46,6 +48,8 @@ func _build_slots() -> void:
 		var inverse := building.global_transform.affine_inverse()
 		for point: Vector3 in visual.dancer_points():
 			var local := inverse * point
+			if Vector2(local.x, local.z).length() < building.radius + DANCE_CLEARANCE:
+				continue
 			slots.append(Vector3(local.x, 0.0, local.z))
 			half_size = half_size.max(Vector2(absf(local.x), absf(local.z)) + Vector2.ONE * SLOT_EDGE)
 		if not slots.is_empty():
@@ -101,12 +105,33 @@ func covers(point: Vector3) -> bool:
 	return absf(local.x) <= half_size.x and absf(local.z) <= half_size.y
 
 
+func is_dance() -> bool:
+	return kind == Modes.DANCE
+
+
+func _spin() -> float:
+	return fmod(Time.get_ticks_msec() * 0.001 * DANCE_SPIN, TAU) if is_dance() else 0.0
+
+
+func _local_slot(index: int) -> Vector3:
+	return slots[index].rotated(Vector3.UP, _spin()) if is_dance() else slots[index]
+
+
 func slot_position(index: int) -> Vector3:
-	var at := building.global_transform * slots[index]
+	var at := building.global_transform * _local_slot(index)
 	return Vector3(at.x, WorldMap.height(at.x, at.z), at.z)
 
 
+func slot_speed(index: int) -> float:
+	return DANCE_SPIN * Vector2(slots[index].x, slots[index].z).length() if is_dance() else 0.0
+
+
 func slot_facing(index: int) -> Vector3:
+	if is_dance():
+		var along := building.global_basis * Vector3.UP.cross(_local_slot(index))
+		along.y = 0.0
+		if along.length() > 0.01:
+			return along.normalized()
 	var inward := building.global_position - slot_position(index)
 	inward.y = 0.0
 	return inward.normalized() if inward.length() > 0.01 else -building.global_basis.z

@@ -118,6 +118,30 @@ const REST_DELAY := 0.5
 const REST_CHECK := 0.5
 var _rest_time := 0.0
 var _rest_check := 0.0
+const NAV_FLOAT := 0.4
+const WAYPOINT_OVERHEAD := 0.3
+const UNSTICK_CHECK := 0.5
+const UNSTICK_PROGRESS := 0.6
+const UNSTICK_AFTER := 1.5
+const UNSTICK_OFF_MESH := 0.4
+const UNSTICK_OFF_HEIGHT := 1.5
+const UNSTICK_PROBE := 0.3
+const UNSTICK_AHEAD := 1.0
+const UNSTICK_HOP := 3.0
+const UNSTICK_ARRIVE := 0.1
+const UNSTICK_MAX := 2.5
+var _passed_waypoint := Vector3.INF
+var _unstick_clock := 0.0
+var _unstick_best := INF
+var _blocked_time := 0.0
+var _glide_to := Vector3.INF
+var _glide_left := 0.0
+var _glide_span := 0.0
+const MAKE_WAY_TIME := 0.6
+const MAKE_WAY_SPEED := 0.6
+const MAKE_WAY_STILL := 0.3
+var _make_way := Vector3.ZERO
+var _make_way_left := 0.0
 var stunned_left := 0.0
 var _last_intent: UnitIntent = null
 var _intent_wait := 0.0
@@ -176,6 +200,7 @@ func _ready() -> void:
 	agent.time_horizon_agents = AVOIDANCE_TIME_HORIZON
 	agent.path_desired_distance = 0.6
 	agent.target_desired_distance = 0.3
+	agent.path_height_offset = NAV_FLOAT
 	add_child(agent)
 	agent.velocity_computed.connect(_on_velocity_computed)
 	if puppet:
@@ -578,14 +603,128 @@ func steer_towards(point: Vector3) -> Vector3:
 	var shift := agent.target_position.distance_to(flat)
 	if shift > maxf(REPATH_MIN, global_position.distance_to(flat) * REPATH_SHARE) or (shift > 0.1 and agent.is_navigation_finished()):
 		agent.target_position = flat
-	var direction := agent.get_next_path_position() - global_position
+	var next := agent.get_next_path_position()
+	var direction := next - global_position
 	direction.y = 0.0
+	if not agent.is_navigation_finished() and (next.is_equal_approx(_passed_waypoint) or direction.length() < WAYPOINT_OVERHEAD):
+		var path := agent.get_current_navigation_path()
+		for ahead in range(agent.get_current_navigation_path_index() + 1, path.size()):
+			var step := path[ahead] - global_position
+			step.y = 0.0
+			if step.length() >= WAYPOINT_OVERHEAD or ahead == path.size() - 1:
+				_passed_waypoint = next
+				direction = step
+				break
 	if direction.length() < 0.05:
 		var straight := flat - global_position
 		straight.y = 0.0
 		var mapped := NavigationServer3D.map_get_iteration_id(agent.get_navigation_map()) > 0
 		direction = straight if not mapped or straight.length() <= BEELINE_REACH else Vector3.ZERO
 	return direction.normalized() if direction.length() > 0.001 else Vector3.ZERO
+
+
+func _unstick(delta: float, move_dir: Vector3) -> void:
+	var wants_to_move := move_dir.length() > 0.01
+	if _glide_left > 0.0:
+		_glide_left -= delta
+		var gap := _glide_to - global_position
+		gap.y = 0.0
+		var landing := maxf(WorldMap.height(_glide_to.x, _glide_to.z), _glide_to.y - NAV_FLOAT)
+		if gap.length() <= UNSTICK_ARRIVE or _glide_left <= 0.0:
+			global_position = Vector3(_glide_to.x, maxf(global_position.y, landing), _glide_to.z)
+			velocity = Vector3.ZERO
+			_glide_left = 0.0
+			_glide_to = Vector3.INF
+			return
+		var stride := gap.normalized() * minf(gap.length(), walk_speed * delta)
+		var at := Vector3(global_position.x + stride.x, 0.0, global_position.z + stride.z)
+		var share := 1.0 - clampf((gap.length() - stride.length()) / maxf(_glide_span, 0.01), 0.0, 1.0)
+		at.y = lerpf(WorldMap.height(at.x, at.z), landing, share)
+		global_position = at
+		return
+	if not wants_to_move or puppet:
+		_blocked_time = 0.0
+		_unstick_best = INF
+		return
+	_unstick_clock -= delta
+	if _unstick_clock > 0.0:
+		return
+	_unstick_clock = UNSTICK_CHECK
+	var remaining := Vector2(agent.target_position.x - global_position.x, agent.target_position.z - global_position.z).length()
+	if remaining < _unstick_best - UNSTICK_PROGRESS:
+		_unstick_best = remaining
+		_blocked_time = 0.0
+	else:
+		_blocked_time += UNSTICK_CHECK
+	if _blocked_time < UNSTICK_AFTER:
+		return
+	_blocked_time = 0.0
+	_unstick_best = INF
+	var closest := NavigationServer3D.map_get_closest_point(agent.get_navigation_map(), global_position)
+	var aside := Vector2(closest.x - global_position.x, closest.z - global_position.z).length()
+	if aside > UNSTICK_OFF_MESH or absf(closest.y - NAV_FLOAT - global_position.y) > UNSTICK_OFF_HEIGHT:
+		var beyond := _path_point_ahead(closest)
+		_start_glide(beyond if beyond != Vector3.INF else closest)
+		return
+	var bump := move_and_collide(Vector3(move_dir.x, 0.0, move_dir.z).normalized() * UNSTICK_PROBE, true)
+	if bump == null:
+		return
+	var blocker := bump.get_collider() as Unit
+	if blocker:
+		if not GameConfig.is_enemy(player, blocker.player):
+			blocker.make_way(self, move_dir)
+		return
+	var ahead := _path_point_ahead(global_position)
+	if ahead != Vector3.INF:
+		_start_glide(ahead)
+
+
+func _nudge_blockers(heading: Vector3) -> void:
+	for index in get_slide_collision_count():
+		var other := get_slide_collision(index).get_collider() as Unit
+		if other and other != self and not GameConfig.is_enemy(player, other.player):
+			other.make_way(self, heading)
+
+
+func make_way(pusher: Unit, heading: Vector3) -> void:
+	if _make_way_left > 0.0 or puppet or naval or perch or life != Life.ALIVE or horizontal_speed() > MAKE_WAY_STILL:
+		return
+	var ai := controller as AIController
+	if ai == null or not ai.is_idle() or (visual and visual.is_working()):
+		return
+	var flat := Vector3(heading.x, 0.0, heading.z)
+	if flat.length() < 0.01:
+		return
+	var side := Vector3(-flat.z, 0.0, flat.x).normalized()
+	var apart := global_position - pusher.global_position
+	if side.dot(apart) < 0.0:
+		side = -side
+	_make_way = side * walk_speed * MAKE_WAY_SPEED
+	_make_way_left = MAKE_WAY_TIME
+	_rest_time = 0.0
+	_rest_check = 0.0
+
+
+func _start_glide(point: Vector3) -> void:
+	_glide_to = point
+	_glide_left = UNSTICK_MAX
+	_glide_span = Vector2(point.x - global_position.x, point.z - global_position.z).length()
+
+
+func _path_point_ahead(origin: Vector3) -> Vector3:
+	var path := agent.get_current_navigation_path()
+	for index in range(agent.get_current_navigation_path_index(), path.size()):
+		var past := path[index] - origin
+		past.y = 0.0
+		if past.length() < UNSTICK_AHEAD and index < path.size() - 1:
+			continue
+		var step := path[index] - global_position
+		step.y = 0.0
+		if step.length() <= UNSTICK_HOP:
+			return path[index]
+		var hop := global_position + step.normalized() * UNSTICK_HOP
+		return NavigationServer3D.map_get_closest_point(agent.get_navigation_map(), hop)
+	return Vector3.INF
 
 
 func _die(damage_type: String) -> void:
@@ -601,6 +740,14 @@ func _die(damage_type: String) -> void:
 		ship_visual.sink()
 	Net.unit_event(self, "death", [damage_type])
 	died.emit(self)
+
+
+func perish() -> void:
+	if life == Life.DEAD:
+		return
+	is_hero = false
+	hp = 0.0
+	_die("Siege")
 
 
 func _knock_out() -> void:
@@ -817,10 +964,14 @@ func _physics_process(delta: float) -> void:
 		top_speed *= RELOAD_SPEED_FACTOR
 	top_speed *= intent.slow * boost_of("speed")
 	var desired := intent.move * top_speed
+	if _make_way_left > 0.0:
+		_make_way_left -= delta
+		if intent.move.length() <= 0.01:
+			desired = _make_way
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z).move_toward(desired, ACCELERATION * delta)
 	var wants_to_move := intent.move.length() > 0.01
 	agent.velocity = horizontal
-	if _has_safe_velocity and not (controller is DirectController):
+	if _has_safe_velocity and not (controller is DirectController) and _make_way_left <= 0.0:
 		horizontal = _safe_velocity.limit_length(top_speed if wants_to_move else walk_speed * IDLE_NUDGE_FACTOR)
 	if horizontal.length() > 0.01:
 		var ahead := global_position + horizontal.normalized() * DEEP_WATER_LOOKAHEAD
@@ -832,7 +983,7 @@ func _physics_process(delta: float) -> void:
 	var still := not wants_to_move and horizontal.length() < REST_SPEED and is_on_floor() and not (controller is DirectController)
 	_rest_time = _rest_time + delta if still else 0.0
 	_rest_check -= delta
-	if _rest_time < REST_DELAY or _rest_check <= 0.0:
+	if _glide_left <= 0.0 and (_rest_time < REST_DELAY or _rest_check <= 0.0):
 		_rest_check = REST_CHECK
 		var stride := 1 if controller is DirectController else MOVE_STRIDE
 		if (Engine.get_physics_frames() + get_instance_id()) % stride == 0:
@@ -843,8 +994,11 @@ func _physics_process(delta: float) -> void:
 			var below := _unit_below()
 			if below:
 				_step_off(below)
+			if wants_to_move:
+				_nudge_blockers(horizontal)
 	else:
 		velocity = Vector3.ZERO
+	_unstick(delta, intent.move)
 	var face := intent.face
 	if face == Vector3.ZERO and horizontal.length() > FACE_MIN_SPEED and intent.move.length() > 0.1:
 		face = horizontal
@@ -1153,6 +1307,10 @@ func _runs_away() -> bool:
 
 func can_build() -> bool:
 	return build_rate > 0.0 or is_hero
+
+
+func can_work_on(building: Building) -> bool:
+	return can_build() if building.is_complete() else build_rate_for(building) > 0.0
 
 
 func gather_rate_for(site: ResourceSite) -> float:

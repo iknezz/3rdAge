@@ -132,6 +132,10 @@ var _head_anchor := Vector3.ZERO
 var _attach_timer := 0.0
 var _hit_cooldown := 0.0
 var _random := RandomNumberGenerator.new()
+var _travel: Node3D = null
+var _travel_player: AnimationPlayer = null
+const TRAVEL_FADE := 0.2
+const ROOT_BONE := "master"
 
 
 func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.LOCAL_PLAYER) -> bool:
@@ -194,7 +198,77 @@ func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.
 			_library.add_animation(state, animation)
 		else:
 			locomotion_names.erase(state)
+	_build_travel()
 	return true
+
+
+func _build_travel() -> void:
+	var anims: Dictionary = manifest.get("anims", {})
+	var idle_name := str(locomotion_names.get("idle", ""))
+	var parts: Array = anims.get(idle_name, {}).get("components", [])
+	var body_part := str(manifest.get("body_component", ""))
+	if parts.is_empty() or body_part == "" or parts.has(body_part):
+		return
+	var listed: Dictionary = manifest.get("anim_models", {})
+	var variants: Array = listed.get(idle_name, [])
+	if variants.is_empty():
+		for other: String in listed:
+			if anims.get(other, {}).get("components", []) == parts:
+				variants = listed[other]
+				break
+	if variants.is_empty():
+		return
+	var chosen := pick_variant(variants)
+	var files: Array = chosen.get("models", [])
+	var info: Dictionary = manifest.get("models", {}).get(files[0], {}) if not files.is_empty() else {}
+	var made := AssetCache.instantiate(info.get("gltf", "")) if not info.is_empty() else null
+	if made == null:
+		return
+	var found := made.find_children("*", "Skeleton3D", true, false)
+	var library := AnimationLibrary.new()
+	if not found.is_empty():
+		for state: String in locomotion_names:
+			var definition: Dictionary = anims.get(locomotion_names[state], {})
+			var clips: Array = definition.get("variants", [])
+			if clips.is_empty() or definition.get("components", []) != parts:
+				continue
+			var clip := build_animation(made, found[0] as Skeleton3D, manifest.get("clips", {}), _heaviest(clips).get("layers", []), true)
+			if clip:
+				library.add_animation(state, clip)
+	if not library.has_animation("idle"):
+		made.free()
+		return
+	made.name = "Travel"
+	made.scale = model.scale
+	made.rotation = model.rotation
+	add_child(made)
+	apply_team_color(made, player)
+	_travel = made
+	_travel_player = AnimationPlayer.new()
+	_travel_player.name = "Animator"
+	made.add_child(_travel_player)
+	_travel_player.root_node = NodePath("..")
+	_travel_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_travel_player.add_animation_library("", library)
+	for spec: Dictionary in chosen.get("attach", []):
+		_body_keys.append_array(_attach(spec, found[0] as Skeleton3D, manifest.get("attachments", {}), "travel>"))
+	_show_travel(true)
+
+
+func _show_travel(on: bool) -> void:
+	if _travel == null:
+		return
+	_travel.visible = on
+	model.visible = not on
+	if not on:
+		return
+	var state := _loco_state if _travel_player.has_animation(_loco_state) else "idle"
+	if _travel_player.current_animation != state:
+		_travel_player.play(state, TRAVEL_FADE)
+
+
+func is_travelling() -> bool:
+	return _travel != null and _travel.visible
 
 
 func prepare_combat(combat: Combat) -> void:
@@ -510,6 +584,9 @@ func _swap_to_death_model(anim_name: String) -> bool:
 	wreck.rotation = model.rotation
 	add_child(wreck)
 	apply_team_color(wreck, player)
+	if _travel:
+		_travel.visible = false
+		_travel = null
 	model.visible = false
 	if tree:
 		tree.active = false
@@ -683,6 +760,8 @@ func _process(frame_delta: float) -> void:
 	if aim_offset:
 		_update_aim_offset()
 	_refresh_attachments()
+	if _travel and _travel.visible:
+		_travel_player.advance(delta)
 	_push_weapons(delta)
 	_ground_auras()
 
@@ -862,6 +941,7 @@ func _anim_specs(definition: Dictionary) -> Array:
 
 func _refresh_attachments() -> void:
 	var keys: Array
+	var travelling := false
 	if _attach_timer > 0.0:
 		keys = _action_keys
 	elif _life != "alive":
@@ -872,6 +952,8 @@ func _refresh_attachments() -> void:
 		keys = _ready_keys.get("ranged" if _aim_ranged else "melee", [])
 	else:
 		keys = _loco_keys.get(_loco_state, _loco_keys.get("idle", []))
+		travelling = true
+	_show_travel(travelling)
 	if keys == _shown:
 		return
 	_shown = keys.duplicate()
@@ -996,20 +1078,21 @@ func _attach(spec: Dictionary, target: Skeleton3D = null, definitions: Dictionar
 	var attachment_name: String = spec.get("attachment", "")
 	var to_bone := find_bone(bones, spec.get("to_bone", ""))
 	var definition: Dictionary = source.get(attachment_name, {})
-	if definition.is_empty() or to_bone < 0:
+	if definition.is_empty() or (to_bone < 0 and str(spec.get("to_bone", "")).to_lower() != ROOT_BONE):
 		return keys
 	var key := "%s%s|%d" % [tag, attachment_name, to_bone]
 	keys.append(key)
 	if _attachments.has(key):
 		return keys
-	var holder := BoneAttachment3D.new()
-	holder.name = "Attach_%s%s_%d" % [tag.validate_node_name(), attachment_name.validate_node_name(), to_bone]
+	var holder: Node3D = BoneAttachment3D.new() if to_bone >= 0 else Node3D.new()
+	holder.name = "Attach_%s%s_%d" % [tag.validate_node_name(), attachment_name.validate_node_name(), maxi(to_bone, 0)]
 	bones.add_child(holder)
-	holder.bone_name = bones.get_bone_name(to_bone)
+	if to_bone >= 0:
+		(holder as BoneAttachment3D).bone_name = bones.get_bone_name(to_bone)
 	holder.visible = false
 	_attachments[key] = holder
 	_attach_models[key] = []
-	var on_head := target == null and _is_under(to_bone, head_bone)
+	var on_head := target == null and to_bone >= 0 and _is_under(to_bone, head_bone)
 	for component: Dictionary in definition.get("components", {}).values():
 		var chosen := pick_variant(component.get("variants", []))
 		for asset: Dictionary in chosen.get("assets", []):
@@ -1155,7 +1238,7 @@ static func _path_transform(root_node: Node3D, node: Node3D) -> Transform3D:
 	return result
 
 
-func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_name: String, on_head: bool) -> Node3D:
+func _add_attachment_model(holder: Node3D, file: String, from_bone_name: String, on_head: bool) -> Node3D:
 	var info: Dictionary = manifest.get("models", {}).get(file, {})
 	if info.is_empty():
 		return null
