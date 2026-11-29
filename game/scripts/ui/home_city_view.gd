@@ -204,7 +204,7 @@ func _load_city() -> void:
 			continue
 		var node := _visual(unit)
 		if node:
-			node.global_transform = at
+			node.global_transform = _attached(at)
 			_buildings.append({"entry": building, "node": node})
 	_apply_props()
 	_spawn_walkers()
@@ -423,6 +423,10 @@ func _visual(unit: String) -> ObjectVisual:
 	return node
 
 
+static func _attached(at: Transform3D) -> Transform3D:
+	return at * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+
+
 func _bone_transform(owner: ObjectVisual, bone_name: String) -> Variant:
 	if owner == null or owner.model == null or bone_name == "":
 		return null
@@ -471,8 +475,22 @@ func _apply_props() -> void:
 			node.queue_free()
 	_props.clear()
 	var active := HomeCity.props_active(_civ)
+	var by_name := {}
 	for prop: Dictionary in HomeCity.props_of(_civ):
-		if not active.has(str(prop["name"])) or str(prop.get("unit", "")) == "":
+		by_name[str(prop.get("name", ""))] = prop
+	var taken := {}
+	var shown: Array[Dictionary] = []
+	for index in range(active.size() - 1, -1, -1):
+		var entry: Variant = by_name.get(str(active[index]))
+		if not entry is Dictionary:
+			continue
+		var slot := HomeCity.prop_slot(entry)
+		if taken.has(slot):
+			continue
+		taken[slot] = true
+		shown.append(entry)
+	for prop: Dictionary in shown:
+		if str(prop.get("unit", "")) == "":
 			continue
 		var owner := _city
 		for building: Dictionary in _buildings:
@@ -485,7 +503,7 @@ func _apply_props() -> void:
 			continue
 		var node := _visual(str(prop["unit"]))
 		if node:
-			node.global_transform = at
+			node.global_transform = _attached(at)
 			_props.append(node)
 	_apply_light()
 

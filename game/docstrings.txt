@@ -2949,4 +2949,20 @@ world/world_map.gd RAMP_CENTER (Twin Fords)
 dev/autotest.gd berry_check
     Sends two settlers to the berry bush nearest the Town Center and prints after 15 s where they are,
     their order, whether they work, and the food gained.
+Home City buildings and props at bones (ui/home_city_view.gd _attached, _apply_props; core/home_city.gd prop_slot, set_prop_active)
+    Buildings and customization props are placed at bones of the city (or of their building). A bone's world
+    transform already contains its owner model's half turn (ObjectVisual turns every model by PI), and the
+    attached object's own model turned by PI again, so every attached object stood back to front (obvious on
+    the London Cathedral, whose facade faced away from the street, and on props hanging off building fronts).
+    _attached() turns the attachment frame by PI to cancel the second turn; the building cameras (.cam) now
+    look at the fronts.
+    Props are grouped in slots (prop_slot): one object per building and bone, one ReplaceVisual per building,
+    one LightSet. Showing a prop hides the others of its slot; _apply_props shows only the most recently
+    activated prop of each slot even for careers saved before this rule.
+    Not done: ReplaceVisual (the building colour variations) needs AoE3's per-variation <replacetexture> swaps,
+    which the importer does not carry yet; the building keeps its own textures.
+dev/deck_shots.gd --deck-only=facing
+    Flies to every London building's own camera and shoots it, prints each building's bone, position and
+    facing; then unlocks the city, activates props (two in one slot) and shoots the Market, Cathedral and
+    Manufacturing Plant with their props.
 

@@ -236,12 +236,23 @@ func add_prop(civ: String, prop: Dictionary) -> bool:
 	return true
 
 
+static func prop_slot(prop: Dictionary) -> String:
+	var building := str(prop.get("building", ""))
+	match str(prop.get("type", "")):
+		"LightSet":
+			return "light"
+		"ReplaceVisual":
+			return "visual|" + building
+	return "object|%s|%s" % [building, str(prop.get("bone", ""))]
+
+
 func set_prop_active(civ: String, prop: Dictionary, on: bool) -> void:
 	var name := str(prop.get("name", ""))
 	var active := props_active(civ)
-	if on and str(prop.get("type", "")) == "LightSet":
+	if on:
+		var slot := prop_slot(prop)
 		for other: Dictionary in props_of(civ):
-			if str(other.get("type", "")) == "LightSet":
+			if str(other.get("name", "")) != name and prop_slot(other) == slot:
 				active.erase(str(other["name"]))
 	if on and not active.has(name) and props_owned(civ).has(name):
 		active.append(name)

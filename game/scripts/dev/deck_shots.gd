@@ -139,6 +139,8 @@ func _ready() -> void:
 	for nation: String in NATIONS:
 		if only.is_empty():
 			await _nation(nation)
+	if only.has("facing"):
+		await _facing("British")
 	if only.is_empty() or only.has("unlock"):
 		await _unlock_all("XPAztec")
 		await _unlock_all("British")
@@ -148,6 +150,52 @@ func _ready() -> void:
 	_check_shipping()
 	print("DECK done")
 	get_tree().quit()
+
+
+func _facing(nation: String) -> void:
+	var civ := nation.to_lower()
+	HomeCity.career["nation"] = nation
+	var view := HomeCityView.new()
+	menu.add_child(view)
+	await _wait(1.5)
+	for building: Dictionary in view.get("_buildings"):
+		var entry: Dictionary = building["entry"]
+		var cam: Dictionary = entry.get("camera", {})
+		if cam.is_empty():
+			continue
+		view.call("_fly_to", cam, Callable())
+		await _wait(1.2)
+		var node := building["node"] as Node3D
+		var raw: Variant = null
+		for skeleton: Skeleton3D in (view.get("_city") as ObjectVisual).model.find_children("*", "Skeleton3D", true, false):
+			var bone := UnitVisual.find_bone(skeleton, str(entry.get("bone", "")))
+			if bone >= 0:
+				raw = skeleton.global_transform * skeleton.get_bone_global_pose(bone)
+				break
+		var raw_basis: Basis = (raw as Transform3D).basis if raw is Transform3D else Basis.IDENTITY
+		print("DECK facing %s %s: bone %s at %s, facing %s, bone determinant %.2f scale %s" % [civ, str(entry.get("name", "")), str(entry.get("bone", "")), str(node.global_position.snapped(Vector3.ONE * 0.1)),
+			str((-node.global_basis.z).snapped(Vector3.ONE * 0.01)), raw_basis.determinant(), str(raw_basis.get_scale().snapped(Vector3.ONE * 0.01))])
+		_shot("facing_%s_%s" % [civ, str(entry.get("name", "")).to_lower()])
+	HomeCity.unlock_all(civ)
+	for prop_name: String in ["British_NWTCProp05", "British_NWTCProp06", "British_NWTCProp02", "British_CathProp02", "British_CathProp01", "British_AcadProp04", "British_DockProp04", "British_PlantProp05"]:
+		for prop: Dictionary in HomeCity.props_of(civ):
+			if str(prop.get("name", "")) == prop_name:
+				HomeCity.set_prop_active(civ, prop, true)
+	view.call("_apply_props")
+	var props: Array = view.get("_props")
+	var names: Array[String] = []
+	for node: Variant in props:
+		if node is ObjectVisual:
+			names.append(str((node as ObjectVisual).manifest.get("unit", "")))
+	print("DECK facing %s props: active %s, shown %s" % [civ, str(HomeCity.props_active(civ)), str(names)])
+	for building: Dictionary in view.get("_buildings"):
+		var entry: Dictionary = building["entry"]
+		if str(entry.get("name", "")) in ["Market", "Cathedral", "ManufacturingPlant"]:
+			view.call("_fly_to", entry.get("camera", {}), Callable())
+			await _wait(1.2)
+			_shot("props_%s_%s" % [civ, str(entry.get("name", "")).to_lower()])
+	view.queue_free()
+	await _wait(0.3)
 
 
 func _unlock_all(nation: String) -> void:
