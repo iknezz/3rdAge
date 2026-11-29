@@ -25,6 +25,7 @@ const BOT_LEADERS := {"British": "Queen Elizabeth", "French": "Napoleon", "Spani
 const NUMERALS := ["", "", "II", "III", "IV", "V", "VI", "VII", "VIII"]
 const RANDOM_MAP_GROUP := "Random Maps"
 const RANDOM_MAP_PREFIX := "rm_"
+const CUSTOM_GROUP := "Custom"
 
 var map_id := HANDMADE_MAP
 var lan := false
@@ -235,6 +236,10 @@ func maps() -> Array[Dictionary]:
 		_titles[str(entry["id"])] = str(entry["title"])
 		_entries[str(entry["id"])] = entry
 	return result
+
+
+func skirmish_map(entry: Dictionary) -> bool:
+	return bool(entry.get("random", false)) or str(entry.get("id", "")) == HANDMADE_MAP or str(entry.get("group", "")) == CUSTOM_GROUP
 
 
 func map_title(id: String) -> String:

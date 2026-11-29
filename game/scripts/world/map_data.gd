@@ -131,6 +131,18 @@ func texture_path(index: int) -> String:
 	return local if FileAccess.file_exists(local) else AssetCache.cache_path(relative)
 
 
+func water_tint(vertex: int, least_alpha := 0) -> Color:
+	var offset := vertex * 4
+	if vertex < 0 or offset + 3 >= water_color.size():
+		return Color.TRANSPARENT
+	var red := water_color[offset]
+	var green := water_color[offset + 1]
+	var blue := water_color[offset + 2]
+	if blue > green and red > green:
+		red = green
+	return Color8(red, green, blue, maxi(water_color[offset + 3], least_alpha))
+
+
 func to_world(at: Array) -> Vector3:
 	return Vector3((float(at[0]) - width * tile_size * 0.5) * unit_scale, float(at[1]) * unit_scale, (depth * tile_size * 0.5 - float(at[2])) * unit_scale)
 

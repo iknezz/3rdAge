@@ -62,7 +62,7 @@ func torch_target() -> Building:
 
 func build_target() -> Building:
 	var structure := crosshair_building
-	if unit == null or not is_instance_valid(structure) or structure.player != unit.player or structure.is_complete() or structure.dying:
+	if unit == null or not is_instance_valid(structure) or structure.player != unit.player or not structure.needs_work() or structure.dying:
 		return null
 	var offset := structure.global_position - unit.global_position
 	offset.y = 0.0

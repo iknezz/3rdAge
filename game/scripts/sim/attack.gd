@@ -13,6 +13,7 @@ const MELEE_WEAPONS := [["naginata", "Naginata"], ["katana", "Katana"], ["sword"
 const ARROW_WORD := "arrow"
 const GUN_IMPACT := "gun"
 const BARE_IMPACT := "melee_no_weapon"
+const SWING_TAG := "specificsoundset"
 
 var name := ""
 var ranged := false
@@ -33,6 +34,9 @@ var proc_chance := 0.0
 var proc_kind := ""
 var proc_factor := 1.0
 var damage_cap := 0.0
+var extra_hits: Array[float] = []
+var wanted_anim := ""
+var wanted_reload := ""
 
 
 static func weapon_name(manifest: Dictionary, attack: Attack) -> String:
@@ -118,9 +122,13 @@ static func _build(manifest: Dictionary, chosen: Dictionary, protos: Array, want
 	attack.reach = reach_units * GameConfig.AOE3_UNIT_SCALE
 	attack.rate = _number(proto_action.get("rof", chosen.get("rof")), 3.0 if want_ranged else 1.5)
 	var anims: Dictionary = manifest.get("anims", {})
-	attack.anim = _anim_name(anims, _text(chosen.get("anim")))
-	attack.reload_anim = _anim_name(anims, _text(chosen.get("reloadanim")))
+	attack.wanted_anim = _text(chosen.get("anim"))
+	attack.wanted_reload = _text(chosen.get("reloadanim"))
+	attack.anim = _anim_name(anims, attack.wanted_anim)
+	attack.reload_anim = _anim_name(anims, attack.wanted_reload)
 	attack.hit_time = _attack_tag(anims.get(attack.anim, {}))
+	if not want_ranged:
+		attack.extra_hits = _follow_hits(anims.get(attack.anim, {}), attack.hit_time)
 	return attack
 
 
@@ -159,6 +167,43 @@ static func _attack_tag(definition: Dictionary) -> float:
 		if str(tag.get("type", "")).to_lower() == "attack" and tag.get("time") != null:
 			return clampf(float(tag["time"]), 0.05, 0.95)
 	return DEFAULT_HIT_TIME
+
+
+func adopt_anims(anims: Dictionary) -> void:
+	if anim == "" and wanted_anim != "":
+		anim = _anim_name(anims, wanted_anim)
+		if anim != "":
+			hit_time = _attack_tag(anims.get(anim, {}))
+			if not ranged:
+				extra_hits = _follow_hits(anims.get(anim, {}), hit_time)
+	if reload_anim == "" and wanted_reload != "":
+		reload_anim = _anim_name(anims, wanted_reload)
+
+
+static func _follow_hits(definition: Dictionary, first: float) -> Array[float]:
+	var result: Array[float] = []
+	var variants: Array = definition.get("variants", [])
+	if variants.is_empty():
+		return result
+	var strikes: Array[float] = []
+	var swings: Array[float] = []
+	for tag: Dictionary in variants[0].get("tags", []):
+		if tag.get("time") == null:
+			continue
+		var kind := str(tag.get("type", "")).to_lower()
+		if kind == "attack":
+			strikes.append(float(tag["time"]))
+		elif kind == SWING_TAG:
+			swings.append(float(tag["time"]))
+	strikes.sort()
+	swings.sort()
+	if strikes.size() > 1:
+		for index in range(1, strikes.size()):
+			result.append(clampf(strikes[index], 0.05, 0.95))
+	elif swings.size() > 1:
+		for index in range(1, swings.size()):
+			result.append(clampf(first + swings[index] - swings[0], 0.05, 0.95))
+	return result
 
 
 static func _as_array(value: Variant) -> Array:

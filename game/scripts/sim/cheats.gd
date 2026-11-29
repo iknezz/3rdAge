@@ -2,37 +2,48 @@ class_name Cheats
 extends RefCounted
 
 const RESOURCES := {
-	"medium rare please": ["Food", 10000.0],
-	"<insert cheesy line about wood>": ["Wood", 10000.0],
-	"nova & orion": ["Gold", 10000.0],
-	"give me liberty or give me coin": ["Gold", 1000.0],
+	"medium rare please": {"Food": 10000.0},
+	"<censored>": {"Wood": 10000.0},
+	"give me liberty or give me coin": {"Gold": 10000.0},
+	"a whole lot of love": {"Food": 10000.0, "Wood": 10000.0, "Gold": 10000.0, "Trade": 10000.0},
 }
+const XP := {"nova & orion": 10000.0}
 const SPEED := "speed always wins"
-const REVEAL := "x marks the spot"
-const WIN := "this is too hard"
+const REVEALS := ["x marks the spot", "no fog"]
+const WINS := ["this is too hard", "blah blah blah"]
 const SPEED_FACTOR := 100.0
 
 
 static func is_cheat(text: String) -> bool:
 	var line := text.strip_edges().to_lower()
-	return RESOURCES.has(line) or line in [SPEED, REVEAL, WIN]
+	return RESOURCES.has(line) or XP.has(line) or line == SPEED or REVEALS.has(line) or WINS.has(line)
+
+
+static func reveals(text: String) -> bool:
+	return REVEALS.has(text.strip_edges().to_lower())
 
 
 static func apply(text: String, player: int, world: Node) -> String:
 	var line := text.strip_edges().to_lower()
 	if RESOURCES.has(line):
-		var entry: Array = RESOURCES[line]
-		Economy.add(player, entry[0], entry[1])
-		return "+%d %s" % [int(entry[1]), Economy.LABELS.get(entry[0], entry[0])]
+		var grants: Dictionary = RESOURCES[line]
+		var parts: Array[String] = []
+		for kind: String in grants:
+			Economy.add(player, kind, float(grants[kind]))
+			parts.append("+%d %s" % [int(grants[kind]), Economy.LABELS.get(kind, kind)])
+		return ", ".join(parts)
+	if XP.has(line):
+		HomeCity.add_xp(player, float(XP[line]))
+		return "+%d XP" % int(XP[line])
 	if line == SPEED:
 		var fast := Economy.speed_factor(player) <= 1.0
 		Economy.cheat_speed[player] = SPEED_FACTOR if fast else 1.0
 		return "fast building, training and ages %s" % ("on" if fast else "off")
-	if line == REVEAL:
+	if REVEALS.has(line):
 		if world and world.get("fog") and player == GameConfig.local_player:
 			(world.get("fog") as FogOfWar).reveal()
-		return "map revealed"
-	if line == WIN:
+		return "map and enemy units revealed"
+	if WINS.has(line):
 		if world and world.has_method("cheat_victory"):
 			world.cheat_victory(player)
 		return "victory"

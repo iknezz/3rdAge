@@ -221,7 +221,7 @@ func _rejoin() -> void:
 
 func _client_techs(main: Node) -> void:
 	var player := GameConfig.local_player
-	for line: String in ["medium rare please", "<insert cheesy line about wood>", "nova & orion", "speed always wins"]:
+	for line: String in ["medium rare please", "<censored>", "nova & orion", "speed always wins"]:
 		Net.request_cheat(line)
 	await _wait(1.0)
 	var town: Building = null

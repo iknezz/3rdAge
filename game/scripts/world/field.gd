@@ -24,6 +24,7 @@ const DIRT_RADIUS := 16.0
 const HANDMADE_CLIFF_CELLS := 2.0
 const CLIFF_TEXTURE_METERS := 6.0
 const HILL_ROCK_MIX := 0.85
+const DEEP_BLOCK_HEIGHT := 120.0
 const LAYERS := {
 	"grass_tex": "terrain/new_england/ground1_ne", "grass2_tex": "terrain/new_england/ground3_ne", "dirt_tex": "terrain/new_england/ground2_ne",
 	"forest_tex": "terrain/new_england/groundforest_ne", "cliff_tex": "terrain/new_england/cliff_side_ne",
@@ -100,6 +101,7 @@ func build(towns: Array) -> void:
 			(land as ShaderMaterial).set_shader_parameter("tile_map", ImageTexture.create_from_image(single))
 			(land as ShaderMaterial).set_shader_parameter("tiles", Vector2.ONE)
 	outskirts.build(land, water.material_override if water else (water_material(true) if WorldMap.data else null))
+	_deep_water_blocks(floor_y)
 	var navigation := NavigationMesh.new()
 	navigation.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
@@ -118,6 +120,44 @@ func build(towns: Array) -> void:
 	region.bake_finished.connect(func() -> void: bakes += 1)
 	add_child(region)
 	add_to_group(GameConfig.NAVIGATION_GROUP)
+
+
+func _deep_water_blocks(floor_y: float) -> void:
+	var map := WorldMap.data
+	if map == null:
+		return
+	var holder := Node3D.new()
+	holder.name = "DeepWater"
+	add_child(holder)
+	for row in map.depth:
+		var start := -1
+		for column in map.width + 1:
+			var deep := false
+			if column < map.width:
+				var center := map.to_world([(column + 0.5) * map.tile_size, 0.0, (row + 0.5) * map.tile_size])
+				deep = WorldMap.is_deep_water(center.x, center.z)
+			if deep and start < 0:
+				start = column
+			elif not deep and start >= 0:
+				holder.add_child(_water_block(map, start, column, row, floor_y))
+				start = -1
+
+
+func _water_block(map: MapData, first: int, past: int, row: int, floor_y: float) -> NavigationObstacle3D:
+	var near_corner := map.to_world([first * map.tile_size, 0.0, row * map.tile_size])
+	var far_corner := map.to_world([past * map.tile_size, 0.0, (row + 1) * map.tile_size])
+	var left := minf(near_corner.x, far_corner.x)
+	var right := maxf(near_corner.x, far_corner.x)
+	var back := minf(near_corner.z, far_corner.z)
+	var front := maxf(near_corner.z, far_corner.z)
+	var block := NavigationObstacle3D.new()
+	block.avoidance_enabled = false
+	block.affect_navigation_mesh = true
+	block.carve_navigation_mesh = true
+	block.height = DEEP_BLOCK_HEIGHT
+	block.position = Vector3(0.0, floor_y, 0.0)
+	block.vertices = PackedVector3Array([Vector3(left, 0.0, back), Vector3(left, 0.0, front), Vector3(right, 0.0, front), Vector3(right, 0.0, back)])
+	return block
 
 
 func fog_materials() -> Array[ShaderMaterial]:
@@ -428,8 +468,7 @@ func _water() -> MeshInstance3D:
 						var key := (i + di) * (map.depth + 1) + (j + dj)
 						if map.water_heights[key] < level:
 							level = map.water_heights[key]
-							var offset := key * 4
-							tint = Color8(map.water_color[offset], map.water_color[offset + 1], map.water_color[offset + 2], maxi(map.water_color[offset + 3], 160))
+							tint = map.water_tint(key, 160)
 			if level == INF:
 				continue
 			var base := vertices.size()
@@ -447,8 +486,7 @@ func _water() -> MeshInstance3D:
 				if not lookup.has(key):
 					lookup[key] = vertices.size()
 					vertices.append(map.to_world([corner.x * map.tile_size, map.water_heights[key], corner.y * map.tile_size]))
-					var offset := key * 4
-					colors.append(Color8(map.water_color[offset], map.water_color[offset + 1], map.water_color[offset + 2], maxi(map.water_color[offset + 3], 160)))
+					colors.append(map.water_tint(key, 160))
 				corners.append(lookup[key])
 			indices.append_array([corners[0], corners[2], corners[1], corners[1], corners[2], corners[3]])
 	if indices.is_empty():

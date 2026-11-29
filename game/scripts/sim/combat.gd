@@ -15,6 +15,7 @@ const DISCIPLE := "ypMonkDisciple"
 const SWEEP_POWER := "ypPowerSweep"
 const SWEEP_RADIUS := 4.0
 const SWEEP_SECONDS := 0.75
+const SHOT_PASSES := 4
 
 var unit: Unit = null
 var ranged: Attack = null
@@ -37,6 +38,7 @@ var _target: Unit = null
 var _building: Building = null
 var _spread := 0.0
 var _random := RandomNumberGenerator.new()
+var _followups: Array[float] = []
 var artillery := false
 const CANNON_MUZZLE_HEIGHT := 1.1
 const CANNON_MUZZLE_FORWARD := 1.6
@@ -69,6 +71,12 @@ func setup(owner_unit: Unit, manifest: Dictionary) -> void:
 		melee = null
 	use_ranged = ranged != null
 	_random.seed = hash(owner_unit.name)
+
+
+func adopt_anims(anims: Dictionary) -> void:
+	for attack: Attack in [ranged, melee, siege, long_range, mortar, broadside]:
+		if attack:
+			attack.adopt_anims(anims)
 
 
 func refresh(manifest: Dictionary) -> void:
@@ -134,10 +142,14 @@ func start(attack: Attack, aim_point: Vector3, target: Unit, spread_degrees: flo
 	_target = target
 	_building = building
 	_spread = spread_degrees
+	_followups.clear()
 	if attack.ranged:
 		cooldown = maxf(attack.rate, delay + RELOAD_GAP)
 	else:
 		melee_cooldown = maxf(attack.rate, delay + RELOAD_GAP)
+		if attack != siege:
+			for fraction: float in attack.extra_hits:
+				_followups.append(maxf(delay + 0.05, length * fraction - lead))
 	busy = delay + 0.15
 	var upper := attack.ranged and unit.horizontal_speed() > 0.3
 	if unit.visual:
@@ -160,11 +172,18 @@ func tick(delta: float) -> void:
 		_pending -= delta
 		if _pending < 0.0:
 			_resolve()
+	for index in range(_followups.size() - 1, -1, -1):
+		_followups[index] -= delta
+		if _followups[index] < 0.0:
+			_followups.remove_at(index)
+			if unit.is_alive() and _attack and not _attack.ranged and _attack != siege:
+				_strike()
 
 
 func cancel() -> void:
 	_pending = -1.0
 	busy = 0.0
+	_followups.clear()
 
 
 func _resolve() -> void:
@@ -207,20 +226,37 @@ func _fire() -> void:
 	direction = _with_spread(direction.normalized(), _spread)
 	var max_range := ranged.reach * GameConfig.MUSKET_MAX_RANGE_FACTOR
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * max_range,
-		GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS))
-	query.exclude = [unit.get_rid(), unit.perch.get_rid()] if is_instance_valid(unit.perch) else [unit.get_rid()]
-	var hit := unit.get_world_3d().direct_space_state.intersect_ray(query)
+		GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
+	var skipped: Array[RID] = [unit.get_rid()]
+	if is_instance_valid(unit.perch):
+		skipped.append(unit.perch.get_rid())
+	query.exclude = skipped
+	var hit := {}
+	for pass_index in SHOT_PASSES:
+		hit = unit.get_world_3d().direct_space_state.intersect_ray(query)
+		var passed := hit.get("collider") as ResourceSite if not hit.is_empty() else null
+		if passed == null or passed.collision_layer != GameConfig.layer_bit(GameConfig.PHYSICS_PICK) or passed.needs_kill():
+			break
+		skipped.append(passed.get_rid())
+		query.exclude = skipped
+		hit = {}
 	var end := origin + direction * max_range
 	var victim: Unit = null
+	var prey: ResourceSite = null
 	if not hit.is_empty():
 		end = hit["position"]
 		victim = hit["collider"] as Unit
+		prey = hit["collider"] as ResourceSite
 	if victim and GameConfig.is_enemy(unit.player, victim.player) and victim.is_targetable():
 		var amount := _attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier(_attack, victim)
 		_land(victim, amount)
+	if prey and prey.needs_kill():
+		prey.hurt(_attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier_against(_attack, prey.types), unit.global_position)
+	else:
+		prey = null
 	if unit.visual:
-		unit.visual.show_shot(direction, end, victim != null)
-	Net.unit_event(unit, "shot", [direction, end, victim != null])
+		unit.visual.show_shot(direction, end, victim != null or prey != null)
+	Net.unit_event(unit, "shot", [direction, end, victim != null or prey != null])
 
 
 func _fire_cannon() -> void:

@@ -11,10 +11,21 @@ const MIN_HEIGHT := 2.0
 const HEAL_INTERVAL := 0.5
 const GATHER_CHOICE := "gather_choice"
 const QUEUE_LIMIT := 5
+const STACK_SIZE := 5
+const QUEUE_UNITS := QUEUE_LIMIT * STACK_SIZE
+const STACK_MARK := "#"
+const STACK_TIME_SHARE := 0.8
 const FOUNDATION_HP_FACTOR := 0.1
 const RUBBLE_SECONDS := 2.0
 const RUBBLE_SINK := 0.4
 const LAUNCH_WORD := "launchpoint"
+const REPAIR_SHARE := 0.5
+const GARRISON_OPTION := "garrison"
+const GARRISON_RING := "ring"
+const GARRISON_RELEASE := "release"
+const BELL_REACH := 60.0
+const ENTER_REACH := 1.5
+const DOOR_GAP := 0.6
 
 var unit_name := ""
 var player := GameConfig.LOCAL_PLAYER
@@ -68,6 +79,12 @@ var heal_rate := 0.0
 var heal_range := 0.0
 var _heal_wait := 0.0
 var maintain_elapsed := 0.0
+var garrison: Array[Unit] = []
+var _called: Array[Unit] = []
+var _calls: Dictionary = {}
+var _before: Dictionary = {}
+var _contain: Array[String] = []
+var _capacity := 0
 var _maintain_check := 0.0
 var _maintained := ""
 
@@ -181,6 +198,11 @@ func set_option(key: String, value: String) -> void:
 		_resolve_gather_point(value)
 	if key == Powers.CAST_OPTION and Powers.current:
 		Powers.current.cast(self, value.get_slice(Powers.SEPARATOR, 0))
+	if key == GARRISON_OPTION:
+		if value == GARRISON_RING:
+			ring_bell()
+		elif value == GARRISON_RELEASE:
+			release_all()
 	if key == TACTIC_OPTION and Modes.applies_to_all(unit_name, value):
 		for node in get_tree().get_nodes_in_group("buildings"):
 			var other := node as Building
@@ -311,6 +333,7 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 
 
 func _destroy() -> void:
+	release_all()
 	dying = true
 	Net.unit_event(self, "destroyed")
 	queue.clear()
@@ -344,6 +367,110 @@ func demolish() -> void:
 
 func is_complete() -> bool:
 	return progress >= build_points
+
+
+func can_garrison() -> bool:
+	if _capacity == 0 and _contain.is_empty():
+		var proto := Techs.proto(player, unit_name)
+		_capacity = int(float(proto.get("maxcontained", 0)))
+		var listed: Variant = proto.get("contain", [])
+		for entry: Variant in (listed if listed is Array else [listed]):
+			if str(entry) != "":
+				_contain.append(str(entry))
+		if _contain.is_empty():
+			_capacity = -1
+	return _capacity > 0 and is_complete() and not dying
+
+
+func holds(unit: Unit) -> bool:
+	if not can_garrison():
+		return false
+	for kind: String in _contain:
+		if unit.unit_types.has(kind) or unit.unit_name == kind:
+			return true
+	return false
+
+
+func ring_bell() -> void:
+	if not can_garrison():
+		return
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if garrison.size() + _called.size() >= _capacity:
+			break
+		if unit == null or unit.player != player or not unit.is_targetable() or unit.garrisoned_in != null or _called.has(unit) or not holds(unit):
+			continue
+		var ai := unit.controller as AIController
+		if ai == null or unit.global_position.distance_to(global_position) > BELL_REACH:
+			continue
+		var away := unit.global_position - global_position
+		away.y = 0.0
+		var door := global_position + (away.normalized() if away.length() > 0.01 else Vector3.FORWARD) * (radius * GameConfig.SQUARE_CORNER + DOOR_GAP)
+		var order := Command.move_to(door, true)
+		_before[unit.get_instance_id()] = ai.queue.duplicate()
+		_calls[unit.get_instance_id()] = order
+		ai.command(order)
+		_called.append(unit)
+
+
+func release_all() -> void:
+	var index := 0
+	for unit: Unit in garrison:
+		if not is_instance_valid(unit):
+			continue
+		var spot := spawn_point(index)
+		index += 1
+		unit.leave_garrison(Vector3(spot.x, WorldMap.height(spot.x, spot.z), spot.z))
+		_restore(unit)
+	for unit: Unit in _called:
+		if is_instance_valid(unit):
+			_restore(unit)
+	garrison.clear()
+	_called.clear()
+	_calls.clear()
+	_before.clear()
+
+
+func _restore(unit: Unit) -> void:
+	var ai := unit.controller as AIController
+	if ai == null:
+		return
+	var previous: Array = _before.get(unit.get_instance_id(), [])
+	ai.queue.assign(previous)
+
+
+func _gather_in() -> void:
+	for unit: Unit in _called.duplicate():
+		var id := unit.get_instance_id() if is_instance_valid(unit) else 0
+		var ai := unit.controller as AIController if is_instance_valid(unit) else null
+		if ai == null or not unit.is_targetable() or (ai.current() != null and ai.current() != _calls.get(id)):
+			_called.erase(unit)
+			_calls.erase(id)
+			_before.erase(id)
+			continue
+		var gap := unit.global_position - global_position
+		gap.y = 0.0
+		if gap.length() <= radius * GameConfig.SQUARE_CORNER + ENTER_REACH:
+			_called.erase(unit)
+			_calls.erase(id)
+			ai.queue.clear()
+			unit.enter_garrison(self)
+			garrison.append(unit)
+
+
+func needs_repair() -> bool:
+	return is_complete() and not dying and hp > 0.0 and hp < max_hp - 0.01
+
+
+func needs_work() -> bool:
+	return not is_complete() or needs_repair()
+
+
+func repair(points: float) -> void:
+	if not needs_repair():
+		return
+	hp = minf(max_hp, hp + points * Economy.speed_factor(player) / build_points * max_hp * REPAIR_SHARE)
+	visual.set_health(hp / maxf(max_hp, 1.0))
 
 
 func percent() -> float:
@@ -408,7 +535,26 @@ static func tech_of(entry: String) -> String:
 
 
 func batch(trained_name: String) -> int:
-	return 1 if is_tech_entry(trained_name) else Techs.batch_size(player, unit_name, trained_name)
+	return 1 if is_tech_entry(trained_name) else Techs.batch_size(player, unit_name, entry_name(trained_name))
+
+
+static func entry_name(entry: String) -> String:
+	return entry.get_slice(STACK_MARK, 0) if entry.contains(STACK_MARK) else entry
+
+
+static func entry_stack(entry: String) -> int:
+	return maxi(int(entry.get_slice(STACK_MARK, 1)), 1) if entry.contains(STACK_MARK) else 1
+
+
+func entry_units(entry: String) -> int:
+	return batch(entry) * entry_stack(entry)
+
+
+func queued_units() -> int:
+	var total := 0
+	for entry: String in queue:
+		total += entry_units(entry)
+	return total
 
 
 func train_cost(trained_name: String) -> Dictionary:
@@ -427,14 +573,16 @@ func train_cost(trained_name: String) -> Dictionary:
 func train_time(trained_name: String) -> float:
 	if is_tech_entry(trained_name):
 		return Techs.points(player, tech_of(trained_name))
-	return maxf(float(Techs.proto(player, trained_name).get("trainpoints", 20.0)), 1.0)
+	var single := maxf(float(Techs.proto(player, entry_name(trained_name)).get("trainpoints", 20.0)), 1.0)
+	var stack := entry_stack(trained_name)
+	return single if stack <= 1 else single * stack * STACK_TIME_SHARE
 
 
 func queued_count(trained_name: String) -> int:
 	var total := 0
 	for entry: String in queue:
-		if entry == trained_name:
-			total += batch(entry)
+		if entry_name(entry) == trained_name:
+			total += entry_units(entry)
 	return total
 
 
@@ -470,18 +618,19 @@ func apply_event(kind: String, args: Array) -> void:
 				_apply_gather_choice()
 
 
-func train(trained_name: String) -> String:
+func train(trained_name: String, stack := 1) -> String:
+	stack = clampi(stack, 1, STACK_SIZE)
 	if puppet:
-		Net.request_train(self, trained_name)
+		Net.request_train(self, trained_name, stack)
 		return ""
 	if not is_complete() or not trains.has(trained_name):
 		return "cannot train here"
-	if queue.size() >= QUEUE_LIMIT:
+	var count := batch(trained_name) * stack
+	if queued_units() + count > QUEUE_UNITS:
 		return "the queue is full"
 	var too_early := Economy.age_problem(player, trained_name)
 	if too_early != "":
 		return too_early
-	var count := batch(trained_name)
 	var limited := Economy.limit_problem(player, trained_name, count)
 	if limited != "":
 		return limited
@@ -489,12 +638,21 @@ func train(trained_name: String) -> String:
 	var needed := int(float(proto.get("populationcount", 1))) * count
 	if Economy.population(player) + needed > Economy.population_cap(player):
 		return "build more houses (population %d/%d)" % [Economy.population(player), Economy.population_cap(player)]
-	var price := train_cost(trained_name)
+	var price := _times(train_cost(trained_name), stack)
 	if not Economy.spend(player, price):
 		return "need %s" % Economy.missing(player, price)
-	queue.append(trained_name)
+	queue.append(trained_name if stack == 1 else "%s%s%d" % [trained_name, STACK_MARK, stack])
 	Economy.invalidate_counts()
 	return ""
+
+
+static func _times(price: Dictionary, count: int) -> Dictionary:
+	if count == 1:
+		return price
+	var total := {}
+	for kind: String in price:
+		total[kind] = float(price[kind]) * count
+	return total
 
 
 func techs_offered() -> Array[String]:
@@ -520,7 +678,7 @@ func research(tech: String) -> String:
 		return ""
 	if not is_complete() or not techs_offered().has(Techs.canonical(tech)):
 		return "cannot be researched here"
-	if queue.size() >= QUEUE_LIMIT:
+	if queued_units() >= QUEUE_UNITS:
 		return "the queue is full"
 	var reason := Techs.problem(player, tech)
 	if reason != "":
@@ -539,7 +697,7 @@ func cancel_last() -> void:
 	if queue.is_empty():
 		return
 	var name_removed: String = queue.pop_back()
-	Economy.refund(player, train_cost(name_removed))
+	Economy.refund(player, _times(train_cost(entry_name(name_removed)), entry_stack(name_removed)))
 	if queue.is_empty():
 		train_elapsed = 0.0
 
@@ -548,7 +706,7 @@ func queued_population() -> int:
 	var total := 0
 	for queued: String in queue:
 		if not is_tech_entry(queued):
-			total += int(float(Techs.proto(player, queued).get("populationcount", 1))) * batch(queued)
+			total += int(float(Techs.proto(player, entry_name(queued)).get("populationcount", 1))) * entry_units(queued)
 	return total
 
 
@@ -577,6 +735,8 @@ func _physics_process(delta: float) -> void:
 	if heal_rate > 0.0 and heal_range > 0.0:
 		_heal_area(delta)
 	_maintain(delta)
+	if not _called.is_empty():
+		_gather_in()
 	if queue.is_empty():
 		return
 	train_elapsed += delta * Economy.speed_factor(player) * (Modes.current.train_factor(player) if Modes.current else 1.0)
@@ -589,8 +749,8 @@ func _physics_process(delta: float) -> void:
 			_route_upgrade(tech_of(finished))
 			researched_here.emit(self, tech_of(finished))
 		else:
-			for index in batch(finished):
-				trained.emit(self, finished)
+			for index in entry_units(finished):
+				trained.emit(self, entry_name(finished))
 
 
 func _heal_area(delta: float) -> void:

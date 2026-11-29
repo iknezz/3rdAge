@@ -1060,11 +1060,12 @@ world/fog_of_war.gd (FogOfWar)
     shroud. Applies in every view; the lobby's Fog of war box switches it off for the match.
 
 ui/chat_box.gd (ChatBox), sim/cheats.gd (Cheats)
-    Enter opens a chat line. Online, lines go to everyone; typed cheats (when the lobby allows them) do
-    what they do in AoE3: "medium rare please" +10000 food, "<insert cheesy line about wood>" +10000
-    wood, "nova & orion" +10000 coin, "give me liberty or give me coin" +1000 coin, "speed always wins"
-    builds, trains and advances 100x faster (again to switch off), "x marks the spot" reveals the map,
-    "this is too hard" destroys every enemy. Clients send cheats to the host.
+    Enter opens a chat line. Online, lines go to everyone; typed cheats (when the lobby allows them):
+    "medium rare please" +10000 food, "<censored>" +10000 wood, "give me liberty or give me coin" +10000
+    coin, "nova & orion" +10000 XP, "a whole lot of love" +10000 food, wood, coin and export, "speed always
+    wins" builds, trains and advances 100x faster (again to switch off), "x marks the spot" and "no fog"
+    turn the fog off (map and enemy units shown), "this is too hard" and "blah blah blah" win at once by
+    destroying every enemy. Clients send cheats to the host; the fog cheats act on the typing player's view.
 
 Torch
     Hold T (rebindable) to throw torches at the enemy building under the crosshair when it is in reach;
@@ -2981,4 +2982,122 @@ Heroes animate every frame (view/unit_visual.gd _anim_step)
 dev/autotest.gd fog_effects (runs with fog on)
     Counts shown and hidden travellers, plays musket smoke and a shot sound at the farthest traveller (in the
     dark) and beside the hero, and prints the hero's animation step in first person.
-
+Water colour (world/map_data.gd water_tint; world/field.gd _water; world/outskirts.gd _tint; ui/map_preview.gd _water)
+    water_tint(vertex, least_alpha) reads a map vertex's water colour. The Andes and Pampas rivers carry the
+    colour 76 34 96 in the game's own waterbodies data (purple; the original renders it dark through depth and
+    reflections). Where blue is the strongest channel and red also tops green (a magenta hue no water has),
+    red is lowered to green, so those rivers turn deep blue; every other water colour is unchanged.
+Buildings seated on slopes (sim/placement.gd settled_height; main.gd place_building; view/build_placer.gd update)
+    A new building (and its placement ghost) stands at the lowest ground under its footprint, sampled on a
+    5 x 5 grid over the turned footprint, so no gap opens under the downhill side; the uphill side sits into
+    the slope. Water buildings keep their centre height. The terrain itself is not reshaped.
+Shipment panel (ui/shipment_menu.gd)
+    Closes only with the Home City key (H); right-click, Escape and clicks outside the panel no longer close it.
+Hunting (sim/resource_site.gd; sim/unit.gd _hunting_range, _hunt; sim/controllers/ai_controller.gd _gather_intent; sim/combat.gd _fire)
+    Huntable animals have the hit points of their protounit (maxhitpoints). A gatherer whose tactics have a
+    Hunting action stops at that action's Huntable range (10 for settlers and Coureurs des Bois, 8.5 m) when
+    its target still lives, plays its ranged attack animation and, at 45 % of the clip, shows the shot and
+    kills the animal; then it walks over and butchers it. Musket shots (hero and soldiers) also hit living
+    animals on the pick layer and take hit points off them; carcasses and crates are passed through.
+    _lie_down widens a carcass's pick cylinder to the model's longest side and lowers it, so a body lying on
+    its side can be clicked (inspect, or right-click to gather again).
+Animals roam and flee (sim/resource_site.gd _roam, flee_from, _dry, _head_to; view/object_visual.gd set_walking gait)
+    A living wild animal waits 5 to 14 s, then walks to a dry spot within 7 m of its home. When hurt it runs
+    14 m away from the shooter (trying turned directions until the spot is dry and not steep) with its Run
+    clip, and animals of the same kind within 10 m run with it. It never steps within 0.5 m of water. Moves
+    are sent to clients as "roam" events.
+Missing textures (core/asset_cache.gd _stand_in_texture, _index_textures)
+    Some models name their texture by an artist's path (C:\age3w\art\...\settler_wagon.tga) that the importer
+    could not find, so the material came out white (the dropped food treasure's wheelbarrow). On load, such a
+    material gets the cached texture of the same file name, preferring the one whose folders match best.
+Treasure messages (sim/treasures.gd _text)
+    The first placeholder always names the finder, also when it is written %s without a number ("%s has found
+    two stray sheep."); %d is the amount, %2.2f a percentage value and %% a percent sign.
+Mill and plantation auto-farming (sim/controllers/ai_controller.gd BUILD)
+    When the building a villager builds finishes and has a field (mill, plantation, rice paddy, ...), its
+    builders whose only order was that build start gathering from the field.
+Repair (sim/building.gd needs_repair, needs_work, repair; sim/unit.gd _do_work; ai_controller BUILD; direct_controller build_target; view/rts_controls.gd; view/hud.gd)
+    A finished own building below full hit points can be repaired by villagers (right-click it) and by the
+    explorer (hold the left mouse button at it). Repair is free and restores half as fast as building:
+    hit points per build point = max hit points / build points x 0.5.
+Two-slash sword attacks (sim/attack.gd extra_hits, _follow_hits; sim/combat.gd _followups)
+    A melee attack whose animation has more than one Attack tag hits at each; if it has one Attack tag and
+    several SpecificSoundSet (swing sound) tags, the later swings add hits at the same spacing after the first
+    hit. The explorer's HandAttack swings twice, so it now hits twice per attack.
+Batch training (sim/building.gd train(stack), entry_name, entry_stack, entry_units, queued_units, train_time; view/console.gd; net/net.gd request_train)
+    A click queues one unit; Shift-click queues a stack of 5 as one entry ("Settler#5") that pays for 5 at
+    once, trains in 5 x 0.8 of one unit's time and sends all 5 out together. A building's queue holds up to
+    25 units (5 stacks), limited by resources and houses as before. Cancel refunds the whole last entry.
+Deep water (world/field.gd _deep_water_blocks, _water_block; sim/unit.gd)
+    Water deeper than 0.7 m (WorldMap.DEEP_WATER) is cut out of the walking mesh: each row run of deep tiles
+    becomes a NavigationObstacle3D that carves the navmesh while it bakes, so paths go around or through the
+    shallow fords. A land unit also never steps from shallow ground into deep water.
+Villagers fight back (sim/unit.gd _fight_back)
+    An idle villager that is hurt by an enemy unit attacks it. Villagers can always be ordered to attack.
+Default stance animations (view/unit_visual.gd _choose_locomotion)
+    Units without plain Idle/Walk clips (pikemen, halberdiers, ...) use the idle, walk and run clips named by
+    their first tactic that names a walk (the Melee tactic: Charge_idle, Charge_walk, Charge_run), so they no
+    longer slide in a defend pose.
+Trade routes stay clear (sim/placement.gd problem; main.gd trail_distance)
+    A building may not stand closer to a trade route than its larger half-size plus 2 m (players and AI).
+Weather fog (world/sky_cycle.gd)
+    Fog appears only while it rains (0.008), snows (0.012) or on a foggy night (0.016); clear, cloudy and sunset
+    skies have none. At each nightfall a night turns foggy with a 45 % chance (unless it already rains) and
+    clears at dawn; the weather roll gives Fog only at night.
+Hero abilities (view/console.gd _ability_owner, _show_abilities, _ability_button)
+    The selected hero's abilities sit as buttons under its portrait in the right panel (seconds left on each
+    while it recharges) instead of in the command grid; the HP and stat text moves below them, 10 px right.
+Cliff seams (world/cliffs.gd _seam_distance_at, _level_gradient, _rock_tile)
+    Each cliff tile is a subdivided patch. Its fade toward the plain ground and the direction the rock is
+    pushed used to be worked out from the tile's own neighbours, so two tiles sharing an edge put the edge's
+    points in different places and slits opened (seen on Texas). Both now depend only on the world position:
+    the fade is the distance to the nearest uncovered tile, the push direction blends per-corner gradients.
+First person head (view/head_hider.gd; view/camera_rig.gd)
+    Only the local player's camera hides its own explorer's head (to keep it out of the view), which also
+    removes it from that explorer's shadow on that screen. Other players' screens never hide it.
+dev/autotest.gd round8, cliff_seams
+    round8 checks each of the above on a map (water tint, seated building, H-only panel, musket and settler
+    hunting, carcass picking, treasure texture and texts, mill farming, fog values, sword hits, repair, deep
+    water carving, pikeman clips, trade route refusal, batch training, villager retaliation, roaming and
+    fleeing animals, ability row). cliff_seams rebuilds every pair of neighbouring cliff tiles and reports the
+    widest gap along their shared edge.
+Skirmish maps (core/match_setup.gd skirmish_map; ui/skirmish_lobby.gd)
+    The skirmish lobby lists only the 3rdAge map, random maps and custom maps; campaign and tutorial
+    scenarios (Blood Ice Steel, War Chief, Wonders, Age 3 Tutorial) are left out.
+Villager attack animations (sim/attack.gd wanted_anim, wanted_reload, adopt_anims; sim/combat.gd adopt_anims; sim/unit.gd)
+    An attack keeps the animation names its tactic asks for. Villagers keep their animations in a culture
+    model (one per civ and gender), not in the unit's own data, so those names were not found and their
+    attacks had no animation (no musket raised, no gun shown). After the visual is built, each attack looks
+    its animation, hit time and swings up again in the model that is shown.
+Hunting with real shots (sim/unit.gd _hunt; sim/controllers/ai_controller.gd _gather_intent)
+    A hunter with a ranged attack fires that attack at the animal (aim kept on it while the shot winds up);
+    the musket ball does the attack's damage with its bonuses, for settlers 3 x 4 against Huntable = 12, so a
+    guanaco (20 hit points) takes two shots. Hurt animals run 10 m for 3 s; the hunter chases a living target
+    instead of counting the growing distance as being stuck. Hunters without a ranged attack keep the timed
+    kill.
+Animal heading (sim/resource_site.gd _walk)
+    Walking animals turn like units (rotation from -x, -z of the move), since their model is turned by PI too;
+    they had walked backwards.
+Right panel layout (view/console.gd _apply_rect, _place, _info_nodes, _set_work_rows, _set_queue)
+    The console widens on wide screens by stretching horizontal positions. The right panel's own controls
+    (made in _build_info) now keep fixed offsets from the panel's left edge instead, so the portrait, ability
+    buttons (26 px, 6 px apart), text and bars share one left edge 10 px in; only the name and health bar
+    widen to the panel's right edge. Resource and training rows and the queue are placed below however many
+    lines of text there are, so "Herded by You" no longer runs into the food bar. Every move goes through
+    _place, which keeps the control's base rectangle for the next resize.
+Town Center garrison (sim/building.gd can_garrison, holds, ring_bell, release_all, _gather_in; sim/unit.gd enter_garrison, leave_garrison, visible_outside; view/console.gd garrison entries)
+    A building whose protounit has maxcontained and contain types (the Town Center: 50, villagers and
+    healers) gets Garrison and Release buttons (the town bell icon). Garrison sends every such unit of the
+    player within 60 m running to the building's edge, remembering its orders; on arrival it goes inside:
+    hidden, without collision, not selectable or targetable, not processed. Release puts everyone back
+    around the building (its spawn points) with their remembered orders; a unit given a new order on its way
+    is dropped from the call. A destroyed building releases everyone first. Clients get "garrison" events
+    and send the buttons to the host as building options.
+Cheats (sim/cheats.gd)
+    See ui/chat_box.gd above for the list. "<censored>" replaced the old wood line; "nova & orion" now gives
+    XP (which turns into shipments as usual); "a whole lot of love" gives all four resources.
+dev/autotest.gd cheat_check, animal_facing, hunt_gun, panel_shots, garrison_check
+    cheat_check types every cheat into chat and prints what changed (resources, XP, fog, enemy buildings);
+    animal_facing compares walking animals' model forward with their movement; hunt_gun follows one settler
+    hunt (animation, gun, hits, chase, butchering); panel_shots and garrison_check shoot the right panel
+    and ring and release the Town Center bell with six gathering villagers.

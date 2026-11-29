@@ -264,7 +264,7 @@ func order_at_screen(screen: Vector2, queue := false) -> void:
 	if object is Building and (object as Building).player == player and (object as Building).field_site:
 		order_gather((object as Building).field_site, queue)
 		return
-	if object is Building and (object as Building).player == player and not (object as Building).is_complete():
+	if object is Building and (object as Building).player == player and (object as Building).needs_work() 			and selected.any(func(unit: Unit) -> bool: return unit.can_build()):
 		order_build(object as Building, queue)
 		return
 	if object is Building and GameConfig.is_enemy(player, (object as Building).player) and (object as Building).is_targetable():
@@ -422,7 +422,7 @@ func _ray(screen: Vector2, mask: int) -> Dictionary:
 
 func _prune() -> void:
 	var before := selected.size()
-	selected.assign(selected.filter(func(unit: Unit) -> bool: return is_instance_valid(unit) and unit.life != Unit.Life.DEAD))
+	selected.assign(selected.filter(func(unit: Unit) -> bool: return is_instance_valid(unit) and unit.life != Unit.Life.DEAD and unit.garrisoned_in == null and unit.visible_outside()))
 	if selected.size() != before:
 		selection_changed.emit(selected)
 

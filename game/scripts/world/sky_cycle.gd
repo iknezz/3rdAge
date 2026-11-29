@@ -22,6 +22,11 @@ const SNOW_AMOUNT := 4500
 const PRECIPITATION_BOX := Vector3(46.0, 1.0, 46.0)
 const PRECIPITATION_HEIGHT := 14.0
 const SKY_FOG := 0.2
+const FOGGY_NIGHT_CHANCE := 0.45
+const NIGHT_MARGIN := 0.5
+const WEATHER_FOG := [0.0, 0.0, 0.008, 0.016]
+const SNOW_FOG := 0.012
+const FOG_VISIBLE := 0.0001
 
 var environment: Environment = null
 var sun: DirectionalLight3D = null
@@ -38,8 +43,8 @@ var _cloud := 0.25
 var _fog := 0.0
 var _wet := 0.0
 var _particles: GPUParticles3D = null
-var _base_fog := 0.002
 var rts_view := false
+var _was_night := false
 
 
 func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_value: int, snowy_map: bool) -> void:
@@ -47,7 +52,7 @@ func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_v
 	sun = sun_light
 	snowy = snowy_map
 	_random.seed = seed_value
-	_base_fog = environment.fog_density
+	environment.fog_density = 0.0
 	environment.fog_sky_affect = SKY_FOG
 	sky_material = ShaderMaterial.new()
 	sky_material.shader = SKY_SHADER
@@ -64,6 +69,7 @@ func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_v
 	_weather_timer = _random.randf_range(WEATHER_MIN_SECONDS * 0.5, WEATHER_MAX_SECONDS)
 	if bool(Settings.get_value("weather")):
 		weather = _next_weather()
+	_was_night = is_night()
 	_apply(0.0)
 
 
@@ -87,9 +93,25 @@ func _process(delta: float) -> void:
 		_weather_timer -= delta
 		if _weather_timer <= 0.0:
 			set_weather(_next_weather())
+		_night_fog()
 	elif weather != Weather.CLEAR:
 		weather = Weather.CLEAR
 	_apply(delta)
+
+
+func is_night() -> bool:
+	return hour >= SUNSET + NIGHT_MARGIN or hour < SUNRISE - NIGHT_MARGIN
+
+
+func _night_fog() -> void:
+	var night := is_night()
+	if night == _was_night:
+		return
+	_was_night = night
+	if night and weather != Weather.PRECIPITATION and _random.randf() < FOGGY_NIGHT_CHANCE:
+		weather = Weather.FOG
+	elif not night and weather == Weather.FOG:
+		set_weather(Weather.CLEAR)
 
 
 func _next_weather() -> Weather:
@@ -100,12 +122,12 @@ func _next_weather() -> Weather:
 		return Weather.CLOUDY
 	if roll < 0.88:
 		return Weather.PRECIPITATION
-	return Weather.FOG
+	return Weather.FOG if is_night() else Weather.CLOUDY
 
 
 func _apply(delta: float) -> void:
 	var target_cloud: float = [0.22, 0.6, 0.85, 0.5][weather]
-	var target_fog: float = [0.0, 0.002, 0.006, 0.02][weather]
+	var target_fog: float = SNOW_FOG if weather == Weather.PRECIPITATION and snowy else float(WEATHER_FOG[weather])
 	var target_wet: float = 1.0 if weather == Weather.PRECIPITATION else 0.0
 	var blend := 1.0 if delta <= 0.0 else 1.0 - exp(-BLEND_RATE * 10.0 * delta)
 	_cloud = lerpf(_cloud, target_cloud, blend)
@@ -145,8 +167,8 @@ func _apply(delta: float) -> void:
 		moon.look_at_from_position(Vector3.ZERO, -moon_toward, Vector3.UP if absf(moon_toward.y) < 0.99 else Vector3.FORWARD)
 	environment.ambient_light_energy = lerpf(0.28, 0.85, day) * (1.0 - overcast * 0.25)
 	environment.fog_light_color = horizon
-	environment.fog_density = _base_fog + _fog
-	environment.fog_enabled = not rts_view
+	environment.fog_density = _fog
+	environment.fog_enabled = not rts_view and _fog > FOG_VISIBLE
 	_update_particles()
 
 

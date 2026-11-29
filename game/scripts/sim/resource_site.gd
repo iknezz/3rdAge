@@ -13,6 +13,21 @@ const PEN_REACH := 3.5
 const HERD_THINK := 1.0
 const HERD_ARRIVE := 0.4
 const HOLD_AFTER_GATHER := 1.5
+const PREY_PICK_SHARE := 0.8
+const CARCASS_HEIGHT := 0.9
+const AIM_SHARE := 0.6
+const ROAM_RADIUS := 7.0
+const ROAM_STEP_MIN := 1.5
+const ROAM_WAIT_MIN := 5.0
+const ROAM_WAIT_MAX := 14.0
+const ROAM_TRIES := 6
+const FLEE_DISTANCE := 10.0
+const FLEE_SECONDS := 3.0
+const FLEE_TRIES := 9
+const FLEE_TURN := 0.45
+const HERD_ALARM := 10.0
+const WATER_MARGIN := 1.0
+const RUN_FACTOR := 1.8
 
 var unit_name := ""
 var kind := "Wood"
@@ -36,6 +51,14 @@ var _walking := false
 var _think := 0.0
 var _held := 0.0
 var _pen_angle := 0.0
+var hp := 0.0
+var _pick: CylinderShape3D = null
+var _pick_holder: CollisionShape3D = null
+var run_speed := 0.0
+var _home := Vector3.INF
+var _roam_wait := 0.0
+var _flee_left := 0.0
+var _pace := 0.0
 
 
 func setup(name_in_cache: String) -> bool:
@@ -70,6 +93,8 @@ func setup(name_in_cache: String) -> bool:
 	collider.shape = shape
 	collider.position.y = shape.height * 0.5
 	add_child(collider)
+	_pick = shape
+	_pick_holder = collider
 	add_to_group("resources")
 	huntable = types.has("Huntable")
 	alive = huntable
@@ -80,8 +105,97 @@ func setup(name_in_cache: String) -> bool:
 		add_to_group(GameConfig.NAVIGATION_GROUP)
 	else:
 		collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_PICK)
+		if huntable or herd:
+			var size := visual.bounds().size
+			_pick.radius = maxf(_pick.radius, maxf(size.x, size.z) * 0.5 * PREY_PICK_SHARE)
+	if huntable:
+		hp = float(proto.get("maxhitpoints", 1.0))
+		walk_speed = float(proto.get("maxvelocity", 2.0)) * GameConfig.AOE3_UNIT_SCALE
+		run_speed = float(proto.get("maxrunvelocity", walk_speed * RUN_FACTOR / GameConfig.AOE3_UNIT_SCALE)) * GameConfig.AOE3_UNIT_SCALE
+		_roam_wait = randf_range(0.0, ROAM_WAIT_MAX)
 	_settle()
+	_home = global_position
 	return true
+
+
+func chest_position() -> Vector3:
+	var tall := _pick.height if _pick else 1.0
+	return global_position + Vector3.UP * maxf(tall * (AIM_SHARE if alive else 0.25), 0.2)
+
+
+func hurt(amount: float, from := Vector3.INF) -> void:
+	if not alive:
+		return
+	hp -= amount
+	if hp <= 0.0:
+		kill()
+		return
+	if from == Vector3.INF:
+		return
+	flee_from(from)
+	for node in get_tree().get_nodes_in_group("resources"):
+		var kin := node as ResourceSite
+		if kin and kin != self and kin.alive and kin.unit_name == unit_name and kin.global_position.distance_to(global_position) <= HERD_ALARM:
+			kin.flee_from(from)
+
+
+func flee_from(point: Vector3) -> void:
+	if not alive or not Net.simulates():
+		return
+	var away := global_position - point
+	away.y = 0.0
+	if away.length() < 0.01:
+		away = Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	away = away.normalized()
+	for attempt in FLEE_TRIES:
+		var turn := FLEE_TURN * ceilf(attempt / 2.0) * (1.0 if attempt % 2 == 0 else -1.0)
+		var spot := global_position + away.rotated(Vector3.UP, turn) * FLEE_DISTANCE
+		if _dry(spot):
+			_home = spot
+			_flee_left = FLEE_SECONDS
+			_head_to(spot, run_speed)
+			return
+
+
+func _dry(spot: Vector3) -> bool:
+	var half := WorldMap.half_extents() - Vector2.ONE * 4.0
+	if absf(spot.x) > half.x or absf(spot.z) > half.y:
+		return false
+	return not WorldMap.near_water(spot.x, spot.z, WATER_MARGIN) and Placement.slope(spot, 1.0) < Placement.MAX_STEP
+
+
+func _head_to(spot: Vector3, speed: float) -> void:
+	_goal = Vector3(spot.x, WorldMap.height(spot.x, spot.z), spot.z)
+	_walking = true
+	_pace = speed
+	Net.unit_event(self, "roam", [_goal, speed])
+
+
+func _roam(delta: float) -> void:
+	if _flee_left > 0.0:
+		_flee_left -= delta
+		return
+	if _walking:
+		return
+	_roam_wait -= delta
+	if _roam_wait > 0.0:
+		return
+	_roam_wait = randf_range(ROAM_WAIT_MIN, ROAM_WAIT_MAX)
+	for attempt in ROAM_TRIES:
+		var angle := randf() * TAU
+		var spot := _home + Vector3(cos(angle), 0.0, sin(angle)) * randf_range(ROAM_STEP_MIN, ROAM_RADIUS)
+		if _dry(spot):
+			_head_to(spot, walk_speed)
+			return
+
+
+func _lie_down() -> void:
+	if _pick == null or collision_layer != GameConfig.layer_bit(GameConfig.PHYSICS_PICK):
+		return
+	var size := visual.bounds().size
+	_pick.radius = maxf(_pick.radius, maxf(size.y, maxf(size.x, size.z)) * 0.5)
+	_pick.height = CARCASS_HEIGHT
+	_pick_holder.position.y = CARCASS_HEIGHT * 0.5
 
 
 func _read_herd(proto: Dictionary) -> void:
@@ -112,6 +226,11 @@ func claim_herd(player: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if alive and not herd:
+		if Net.simulates():
+			_roam(delta)
+		_walk(delta)
+		return
 	if not herd or amount <= 0.0:
 		return
 	_held = maxf(0.0, _held - delta)
@@ -152,17 +271,21 @@ func _herd_think() -> void:
 func _walk(delta: float) -> void:
 	var moving := _walking and _held <= 0.0 and _goal != Vector3.INF
 	if visual:
-		visual.set_walking(moving)
+		visual.set_walking(moving, "Run" if moving and not herd and _pace > walk_speed * 1.2 else "Walk")
 	if not moving:
 		return
 	var offset := Vector3(_goal.x - global_position.x, 0.0, _goal.z - global_position.z)
 	if offset.length() <= HERD_ARRIVE:
 		_walking = false
 		return
-	var step := offset.normalized() * minf(walk_speed * delta, offset.length())
+	var speed := _pace if _pace > 0.0 and not herd else walk_speed
+	var step := offset.normalized() * minf(speed * delta, offset.length())
 	var next := global_position + step
+	if not herd and WorldMap.near_water(next.x, next.z, WATER_MARGIN * 0.5):
+		_walking = false
+		return
 	global_position = Vector3(next.x, WorldMap.height(next.x, next.z), next.z)
-	rotation.y = atan2(offset.x, offset.z)
+	rotation.y = atan2(-offset.x, -offset.z)
 
 
 func _converter_near() -> int:
@@ -228,14 +351,25 @@ func kill() -> void:
 	if not alive:
 		return
 	alive = false
+	_walking = false
+	if visual:
+		visual.set_walking(false)
 	visual.play_once("Death")
+	_lie_down()
 	Net.unit_event(self, "killed")
 
 
 func apply_event(kind: String, args: Array) -> void:
 	if kind == "killed" and alive:
 		alive = false
+		_walking = false
+		visual.set_walking(false)
 		visual.play_once("Death")
+		_lie_down()
+	elif kind == "roam" and args.size() >= 2:
+		_goal = args[0]
+		_pace = float(args[1])
+		_walking = true
 	elif kind == "herd" and args.size() >= 3:
 		owner_player = int(args[0])
 		_goal = args[1]

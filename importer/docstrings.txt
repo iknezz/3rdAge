@@ -1563,3 +1563,7 @@ main.py - personalities
     run() calls personalities.read(root, catalog.strings()) (with {} when the string table cannot be
     read) and writes the result as manifest["personalities"].
 main.py DEFAULT_UI: art/ui/command/ransom_explorer*.ddt (the Town Center's ransom button icons).
+gr2.py find_texture / IMAGE_SUFFIXES
+    A material may name its texture by an artist's file (C:\age3w\art\...\name.tga). When that exact path is
+    not in the archives, the same name with .ddt is tried (in its folder, then anywhere when it is unique).
+    Older caches keep the white material until the importer runs again; the game substitutes the texture.

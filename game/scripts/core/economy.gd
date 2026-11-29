@@ -151,7 +151,7 @@ func count_of(player: int, unit_name: String) -> int:
 			_bump(building.player, building.unit_name, 1)
 			for entry: String in building.queue:
 				if not Building.is_tech_entry(entry):
-					_bump(building.player, entry, building.batch(entry))
+					_bump(building.player, Building.entry_name(entry), building.entry_units(entry))
 	return int(_counts.get("%d|%s" % [player, unit_name], 0))
 
 

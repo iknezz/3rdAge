@@ -16,7 +16,7 @@ const SHRINK_SECONDS := 0.6
 const SOLID_REACH := 1.5
 const WALL_HEIGHT := 3.0
 const NUGGET_WORD := "nugget"
-const PLACEHOLDER := "%(\\d?)([ds])"
+const PLACEHOLDER := "%(\\d?)(?:\\.\\d+)?([dsf%])"
 const TREE_MAP_TYPES := {"treenewengland": "newengland", "treegreatplains": "greatplains", "treetexas": "texas", "treesonora": "sonora",
 	"treerockies": "rockies", "treeyukon": "yukon", "treesaguenay": "saguenay", "treeamazon": "amazonia", "treecaribbean": "caribbean",
 	"treebayou": "bayou", "treegreatlakes": "greatlakes", "treepampas": "pampas", "treepatagonia": "patagonia", "treeandes": "andes",
@@ -284,15 +284,20 @@ func _text(nugget: Dictionary, player: int) -> String:
 	var order := 0
 	for found in pattern.search_all(text):
 		result += text.substr(cursor, found.get_start() - cursor)
+		cursor = found.get_end()
+		if found.get_string(2) == "%":
+			result += "%"
+			continue
 		order += 1
 		var position_number := int(found.get_string(1)) if found.get_string(1) != "" else order
 		if found.get_string(2) == "d":
 			result += amount
-		elif position_number == 1 and found.get_string(1) != "":
+		elif found.get_string(2) == "f":
+			result += "%.2f" % float(nugget.get("amount", 0.0))
+		elif position_number == 1:
 			result += who
 		else:
 			result += thing
-		cursor = found.get_end()
 	return result + text.substr(cursor)
 
 

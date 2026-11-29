@@ -47,6 +47,7 @@ var _ring: MeshInstance3D = null
 var animate := false
 var animator: AnimationPlayer = null
 var _walking := false
+var _gait := "Walk"
 var _modes: Dictionary = {}
 var _mode := 1
 var _mode_target := 1
@@ -482,17 +483,20 @@ func play_once(anim_name: String, loop := false) -> float:
 	return animation.length
 
 
-func set_walking(on: bool) -> void:
-	if on == _walking or model == null or _ghost:
+func set_walking(on: bool, gait := "Walk") -> void:
+	if not _scope().get("anims", {}).has(gait):
+		gait = "Walk"
+	if (on == _walking and (not on or gait == _gait)) or model == null or _ghost:
 		return
 	_walking = on
+	_gait = gait
 	if not on:
 		if animator:
 			animator.queue_free()
 			animator = null
 		_start_idle()
 		return
-	var variants: Array = _scope().get("anims", {}).get("Walk", {}).get("variants", [])
+	var variants: Array = _scope().get("anims", {}).get(gait, {}).get("variants", [])
 	var skeletons := model.find_children("*", "Skeleton3D", true, false)
 	if variants.is_empty() or skeletons.is_empty():
 		return

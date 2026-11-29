@@ -165,7 +165,7 @@ func _hide_objects(me: int) -> void:
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit and not _friendly(me, unit.player):
-			_show(unit, not active or visible_cells[cell_of(unit.global_position)] != 0)
+			_show(unit, unit.garrisoned_in == null and unit.visible_outside() and (not active or visible_cells[cell_of(unit.global_position)] != 0))
 	for node in get_tree().get_nodes_in_group(MOVER_GROUP):
 		var mover := node as Node3D
 		if mover:

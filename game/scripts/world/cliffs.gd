@@ -280,26 +280,22 @@ func _smooth_refs(i: int, j: int) -> Vector2:
 	return _ref_blur_cache[key]
 
 
-func _seam_distance(tile: Vector2i, u: float, w: float) -> float:
+func _seam_distance_at(gx: float, gz: float) -> float:
 	var best := NO_SEAM
-	if not covered.has(tile + Vector2i(-1, 0)):
-		best = minf(best, u)
-	if not covered.has(tile + Vector2i(1, 0)):
-		best = minf(best, 1.0 - u)
-	if not covered.has(tile + Vector2i(0, -1)):
-		best = minf(best, w)
-	if not covered.has(tile + Vector2i(0, 1)):
-		best = minf(best, 1.0 - w)
-	for corner: Vector2i in CORNERS:
-		var at := tile + corner
-		var open := false
-		for dj in range(-1, 1):
-			for di in range(-1, 1):
-				if not covered.has(at + Vector2i(di, dj)):
-					open = true
-		if open:
-			best = minf(best, Vector2(u - corner.x, w - corner.y).length())
+	var base := Vector2i(int(floor(gx)), int(floor(gz)))
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var other := base + Vector2i(di, dj)
+			if covered.has(other):
+				continue
+			var dx := maxf(maxf(other.x - gx, 0.0), gx - (other.x + 1))
+			var dz := maxf(maxf(other.y - gz, 0.0), gz - (other.y + 1))
+			best = minf(best, Vector2(dx, dz).length())
 	return best
+
+
+func _level_gradient(i: int, j: int) -> Vector2:
+	return Vector2(_level(i + 1, j) - _level(i - 1, j), (_level(i, j + 1) - _level(i, j - 1)) * z_sign) * 0.5
 
 
 func _rock_tile(chunk: Dictionary, tile: Vector2i) -> void:
@@ -307,7 +303,9 @@ func _rock_tile(chunk: Dictionary, tile: Vector2i) -> void:
 	var levels: Array[float] = []
 	var lows: Array[float] = []
 	var highs: Array[float] = []
+	var slopes: Array[Vector2] = []
 	for corner: Vector2i in CORNERS:
+		slopes.append(_level_gradient(tile.x + corner.x, tile.y + corner.y))
 		values.append(height_at(tile.x + corner.x, tile.y + corner.y))
 		levels.append(_level(tile.x + corner.x, tile.y + corner.y))
 		var refs := _smooth_refs(tile.x + corner.x, tile.y + corner.y)
@@ -332,12 +330,12 @@ func _rock_tile(chunk: Dictionary, tile: Vector2i) -> void:
 			var low := _blend(lows, u, w)
 			var high := _blend(highs, u, w)
 			var rise := smoothstep(0.0, 1.0, clampf((level - 0.5) * STEEP + 0.5, 0.0, 1.0))
-			var weight := smoothstep(0.0, 1.0, clampf(_seam_distance(tile, u, w) / SEAM_FADE, 0.0, 1.0))
+			var weight := smoothstep(0.0, 1.0, clampf(_seam_distance_at(tile.x + u, tile.y + w) / SEAM_FADE, 0.0, 1.0))
 			var height := lerpf(plain, lerpf(low, high, rise), weight)
 			var wall := 4.0 * rise * (1.0 - rise) * weight
 			var x := origin.x + (tile.x + u) * step
 			var z := origin.y + z_sign * (tile.y + w) * step
-			var gradient := Vector2(lerpf(levels[1] - levels[0], levels[2] - levels[3], w), lerpf(levels[3] - levels[0], levels[2] - levels[1], u) * z_sign)
+			var gradient := slopes[0].lerp(slopes[1], u).lerp(slopes[3].lerp(slopes[2], u), w)
 			var downhill := -gradient.normalized() if gradient.length() > 0.001 else Vector2.ZERO
 			var push := _noise.get_noise_3d(x, height, z) * ROCK_SPREAD * step * wall
 			var lift := _noise.get_noise_3d(z + 31.0, x - 17.0, height) * ROCK_LIFT * maxf(high - low, 0.0) * wall

@@ -802,6 +802,10 @@ const SCENARIOS := {
 		[3.0, "fog_effects_test", null],
 		[0.0, "quit", null],
 	],
+	"round8": [
+		[3.0, "round8_test", null],
+		[0.0, "quit", null],
+	],
 	"berry_check": [
 		[1.5, "berry_check_start", null],
 		[15.0, "berry_check_report", null],
@@ -809,6 +813,30 @@ const SCENARIOS := {
 	],
 	"town_debug": [
 		[2.0, "town_debug", null],
+		[0.0, "quit", null],
+	],
+	"cheat_check": [
+		[2.0, "cheat_check", null],
+		[0.0, "quit", null],
+	],
+	"animal_facing": [
+		[2.0, "animal_facing", null],
+		[0.0, "quit", null],
+	],
+	"hunt_gun": [
+		[2.0, "hunt_gun", null],
+		[0.0, "quit", null],
+	],
+	"panel_shots": [
+		[2.0, "panel_shots", null],
+		[0.0, "quit", null],
+	],
+	"garrison_check": [
+		[2.0, "garrison_check", null],
+		[0.0, "quit", null],
+	],
+	"cliff_seams": [
+		[1.5, "cliff_seams", null],
 		[0.0, "quit", null],
 	],
 	"cliff_path": [
@@ -1891,6 +1919,232 @@ func _run() -> void:
 				await _asian_test()
 			"round4_test":
 				await _round4_test()
+			"cheat_check":
+				var me := GameConfig.local_player
+				var kinds := ["Food", "Wood", "Gold", "Trade"]
+				for line: String in ["medium rare please", "<censored>", "<insert cheesy line about wood>", "give me liberty or give me coin", "nova & orion", "a whole lot of love"]:
+					var before: Array = kinds.map(func(kind: String) -> float: return Economy.amount(me, kind))
+					var xp_before := HomeCity.xp(me)
+					main.chat(line)
+					var after: Array = kinds.map(func(kind: String) -> float: return Economy.amount(me, kind))
+					var gained: Array[String] = []
+					for index in kinds.size():
+						if absf(float(after[index]) - float(before[index])) > 0.5:
+							gained.append("%s +%d" % [kinds[index], roundi(float(after[index]) - float(before[index]))])
+					if absf(HomeCity.xp(me) - xp_before) > 0.5:
+						gained.append("XP +%d" % roundi(HomeCity.xp(me) - xp_before))
+					print("AUTOTEST cheat '%s': cheat %s, %s" % [line, str(Cheats.is_cheat(line)), ", ".join(gained) if not gained.is_empty() else "nothing"])
+				var fog: FogOfWar = main.fog
+				var enemies_hidden := 0
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and GameConfig.is_enemy(me, unit.player) and not unit.visible:
+						enemies_hidden += 1
+				print("AUTOTEST cheat fog before: active %s, hidden enemy units %d" % [str(fog.active), enemies_hidden])
+				main.chat("no fog")
+				await _wait(1.0)
+				enemies_hidden = 0
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and GameConfig.is_enemy(me, unit.player) and not unit.visible:
+						enemies_hidden += 1
+				print("AUTOTEST cheat 'no fog': active %s, revealed %s, hidden enemy units %d" % [str(fog.active), str(fog.revealed), enemies_hidden])
+				var enemy_buildings := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and GameConfig.is_enemy(me, building.player) and building.is_targetable():
+						enemy_buildings += 1
+				main.chat("blah blah blah")
+				await _wait(1.0)
+				var left := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and GameConfig.is_enemy(me, building.player) and building.is_targetable():
+						left += 1
+				print("AUTOTEST cheat 'blah blah blah': enemy buildings %d -> %d" % [enemy_buildings, left])
+				await _wait(2.0)
+				await _shot("cheat_victory")
+			"animal_facing":
+				var checked := 0
+				var agree := 0
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site == null or not site.huntable or not site.alive or checked >= 6:
+						continue
+					site.set("_roam_wait", 0.0)
+					await _wait(0.6)
+					var start := site.global_position
+					await _wait(0.4)
+					var moved := site.global_position - start
+					moved.y = 0.0
+					if moved.length() < 0.05:
+						continue
+					var model_forward: Vector3 = (site.visual.get("model") as Node3D).global_basis.z
+					model_forward.y = 0.0
+					var dot := model_forward.normalized().dot(moved.normalized())
+					checked += 1
+					if dot > 0.7:
+						agree += 1
+					print("AUTOTEST animal facing: %s moving %s, model forward %s, agreement %.2f" % [site.unit_name, str(moved.normalized()), str(model_forward.normalized()), dot])
+				print("AUTOTEST animal facing: %d of %d walking animals face their heading" % [agree, checked])
+			"hunt_gun":
+				var home: Vector3 = main.town_center.global_position
+				var prey: ResourceSite = null
+				var best := INF
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.huntable and site.alive and site.global_position.distance_to(home) < best:
+						best = site.global_position.distance_to(home)
+						prey = site
+				var toward: Vector3 = home - prey.global_position
+				toward.y = 0.0
+				var hunter: Unit = main.spawn_settler(prey.global_position + toward.normalized() * 14.0, GameConfig.local_player)
+				await _wait(0.3)
+				var visual_anims: Variant = hunter.visual.manifest.get("anims", {})
+				var stats_anims: Variant = Techs.manifest(hunter.player, hunter.unit_name).get("anims", {})
+				print("AUTOTEST hunt gun setup: ranged %s anim '%s', visual anims has RangedAttack %s (%s), stats anims type %s size %d" % [hunter.combat.ranged.name if hunter.combat.ranged else "-", hunter.combat.ranged.anim if hunter.combat.ranged else "-", str(visual_anims is Dictionary and (visual_anims as Dictionary).has("RangedAttack")), type_string(typeof(visual_anims)), type_string(typeof(stats_anims)), (stats_anims as Dictionary).size() if stats_anims is Dictionary else (stats_anims as Array).size()])
+				(hunter.controller as AIController).command(Command.gather(prey))
+				var seen := {}
+				var frames := 0
+				var hits: Array[String] = []
+				var last_hp := prey.hp
+				var shot_from := -1.0
+				while prey.alive and frames < 2400:
+					await get_tree().process_frame
+					frames += 1
+					if float(hunter.visual.get("_attach_timer")) > 0.0:
+						seen[str(hunter.visual.visible_attachments())] = true
+					if prey.hp < last_hp - 0.01:
+						if shot_from < 0.0:
+							shot_from = Vector2(hunter.global_position.x - prey.global_position.x, hunter.global_position.z - prey.global_position.z).length()
+						hits.append("%.0f->%.0f" % [last_hp, prey.hp])
+						last_hp = prey.hp
+				print("AUTOTEST hunt gun: ranged anim '%s' reload '%s', killed %s after %d frames, hits %s, first hit from %.1f m, props while shooting %s" % [hunter.combat.ranged.anim, hunter.combat.ranged.reload_anim, str(not prey.alive), frames, str(hits), shot_from, str(seen.keys())])
+				await _wait(6.0)
+				print("AUTOTEST hunt gun: gathering, food left %.0f, hunter %.1f m from the carcass" % [prey.amount if is_instance_valid(prey) else 0.0, Vector2(hunter.global_position.x - prey.global_position.x, hunter.global_position.z - prey.global_position.z).length() if is_instance_valid(prey) else -1.0])
+				print("AUTOTEST hunt gun: after the kill %s" % str(hunter.visual.visible_attachments()))
+			"panel_shots":
+				var me := GameConfig.local_player
+				main.session.toggle_rts()
+				await _wait(0.6)
+				var llama: ResourceSite = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.herd:
+						llama = site
+						break
+				if llama:
+					llama.claim_herd(me)
+					main.rig.call("focus_on", llama.global_position) if main.rig.has_method("focus_on") else null
+					main.session.rts.selected = [] as Array[Unit]
+					main.session.rts.selected_building = null
+					main.session.rts.inspected = llama
+					await _wait(0.6)
+					await _shot("panel_01_llama")
+					var console_node: Control = main.hud.get("_console")
+					var rows: Array = console_node.get("_work_rows")
+					var details: Label = console_node.get("_details")
+					var row_root: Control = (rows[0] as Dictionary)["root"]
+					print("AUTOTEST panel debug: console pos %s scale %s; details pos %s global %s; row pos %s global %s parent %s top_level %s anchors %s %s" % [str(console_node.position), str(console_node.scale), str(details.position), str(details.global_position), str(row_root.position), str(row_root.global_position), str(row_root.get_parent().name), str(row_root.top_level), str(row_root.anchor_left), str(row_root.anchor_right)])
+				main.session.rts.inspected = null
+				Economy.add(me, "Food", 5000.0)
+				var home: Building = main.town_center
+				home.train(Economy.villager_for(me), 1)
+				home.train(Economy.villager_for(me), Building.STACK_SIZE)
+				home.train(Economy.villager_for(me), 1)
+				main.session.rts.selected_building = home
+				await _wait(0.6)
+				await _shot("panel_02_town_center")
+				main.session.rts.selected_building = null
+				main.session.rts.selected = [main.hero] as Array[Unit]
+				await _wait(0.6)
+				await _shot("panel_03_explorer")
+			"garrison_check":
+				var me := GameConfig.local_player
+				var home: Building = main.town_center
+				var workers: Array[Unit] = []
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == me and unit.can_gather() and unit.controller is AIController:
+						workers.append(unit)
+				var bush: ResourceSite = null
+				var best := INF
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.family() == "AbstractFruit" and site.global_position.distance_to(home.global_position) < best:
+						best = site.global_position.distance_to(home.global_position)
+						bush = site
+				for unit: Unit in workers:
+					(unit.controller as AIController).command(Command.gather(bush))
+				await _wait(3.0)
+				print("AUTOTEST garrison: %d villagers gathering, town center holds %s, capacity check %s" % [workers.size(), str(home.can_garrison()), str(home.holds(workers[0]) if not workers.is_empty() else false)])
+				home.set_option(Building.GARRISON_OPTION, Building.GARRISON_RING)
+				var waited := 0.0
+				while waited < 15.0 and home.garrison.size() < workers.size():
+					await _wait(0.5)
+					waited += 0.5
+				var hidden := workers.filter(func(unit: Unit) -> bool: return not unit.visible).size()
+				print("AUTOTEST garrison ring: %d inside after %.1f s, %d hidden, targetable %s" % [home.garrison.size(), waited, hidden, str(workers.any(func(unit: Unit) -> bool: return unit.is_targetable()))])
+				main.session.toggle_rts()
+				await _wait(0.5)
+				main.session.rts.selected = [] as Array[Unit]
+				main.session.rts.selected_building = home
+				await _wait(0.6)
+				await _shot("garrison_01_town_center")
+				home.set_option(Building.GARRISON_OPTION, Building.GARRISON_RELEASE)
+				await _wait(1.0)
+				var back := 0
+				for unit: Unit in workers:
+					var order: Command = (unit.controller as AIController).current()
+					if unit.visible and order and order.kind == Command.Kind.GATHER:
+						back += 1
+				print("AUTOTEST garrison release: %d inside, %d of %d visible and gathering again" % [home.garrison.size(), back, workers.size()])
+				main.session.rts.selected_building = null
+				var hero_list: Array[Unit] = [main.hero]
+				main.session.rts.selected = hero_list
+				await _wait(0.6)
+				await _shot("garrison_02_explorer_panel")
+				main.session.rts.selected = [] as Array[Unit]
+				var llama: ResourceSite = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.herd:
+						llama = site
+						break
+				if llama:
+					llama.claim_herd(me)
+					main.session.rts.inspected = llama
+					await _wait(0.6)
+					await _shot("garrison_03_llama_panel")
+			"cliff_seams":
+				var cliffs: Cliffs = main.field.cliffs
+				var side := Cliffs.SUBDIVIDE + 1
+				var worst := 0.0
+				var pairs := 0
+				var cracked := 0
+				for tile: Vector2i in cliffs.covered:
+					for offset: Vector2i in [Vector2i(1, 0), Vector2i(0, 1)]:
+						var other: Vector2i = tile + offset
+						if not cliffs.covered.has(other):
+							continue
+						var mine := {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "indices": PackedInt32Array()}
+						var theirs := {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "indices": PackedInt32Array()}
+						cliffs.call("_rock_tile", mine, tile)
+						cliffs.call("_rock_tile", theirs, other)
+						var a_points: PackedVector3Array = mine["vertices"]
+						var b_points: PackedVector3Array = theirs["vertices"]
+						var gap := 0.0
+						for k in side:
+							var here := a_points[k * side + Cliffs.SUBDIVIDE] if offset.x == 1 else a_points[Cliffs.SUBDIVIDE * side + k]
+							var there := b_points[k * side] if offset.x == 1 else b_points[k]
+							gap = maxf(gap, here.distance_to(there))
+						worst = maxf(worst, gap)
+						pairs += 1
+						if gap > 0.01:
+							cracked += 1
+				print("AUTOTEST cliff seams: %d shared edges, %d open by more than 1 cm, widest gap %.3f m" % [pairs, cracked, worst])
+			"round8_test":
+				await _round8_test()
 			"fog_effects_test":
 				var fog: FogOfWar = main.fog
 				var hero: Unit = main.hero
@@ -5484,3 +5738,300 @@ func _inspect_ransom_test() -> void:
 	await _wait(1.2)
 	print("AUTOTEST ransom tab: view %s, hero controller %s" % [CameraRig.Mode.keys()[main.rig.mode], hero.controller.get_script().get_global_name() if hero.controller else "-"])
 	await _shot("ransom_03_third_person")
+
+
+func _round8_test() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	var map := WorldMap.data
+	if map:
+		for vertex in range(0, map.water_color.size() / 4):
+			if map.water_color[vertex * 4 + 3] > 0:
+				print("AUTOTEST round8 water: raw %d %d %d -> tint %s" % [map.water_color[vertex * 4], map.water_color[vertex * 4 + 1], map.water_color[vertex * 4 + 2], str(map.water_tint(vertex))])
+				break
+	var house := Economy.house_for(player)
+	var slope_spot := Vector3.INF
+	var radius := Placement.footprint(house)
+	for ring in range(4, 40, 2):
+		for step in 16:
+			var angle := TAU * step / 16.0
+			var spot := hero.global_position + Vector3(cos(angle), 0.0, sin(angle)) * float(ring)
+			spot.y = WorldMap.height(spot.x, spot.z)
+			var drop := Placement.slope(spot, radius)
+			if drop > 0.35 and drop < Placement.MAX_STEP and not WorldMap.near_water(spot.x, spot.z, 0.3):
+				slope_spot = spot
+				break
+		if slope_spot != Vector3.INF:
+			break
+	if slope_spot != Vector3.INF:
+		var placed: Building = main.place_building(house, slope_spot, player, true, 0.0)
+		print("AUTOTEST round8 settle: %s on a %.2f m slope, centre ground %.2f, building at %.2f, lowest corner %.2f" % [house, Placement.slope(slope_spot, radius), WorldMap.height(slope_spot.x, slope_spot.z), placed.global_position.y, Placement.settled_height(house, slope_spot, 0.0)])
+		placed.queue_free()
+	else:
+		print("AUTOTEST round8 settle: no sloped spot found")
+	main.hud.toggle_shipment_menu()
+	await _wait(0.3)
+	var menu: ShipmentMenu = main.hud.get("_shipment_menu")
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	if menu:
+		menu.call("_unhandled_input", right)
+	await _wait(0.2)
+	var after_right := is_instance_valid(menu) and not menu.is_queued_for_deletion()
+	var key: InputEvent = null
+	for entry: InputEvent in InputMap.action_get_events("home_city"):
+		if entry is InputEventKey:
+			key = entry.duplicate()
+	if key and is_instance_valid(menu):
+		(key as InputEventKey).pressed = true
+		menu.call("_unhandled_input", key)
+	await _wait(0.2)
+	print("AUTOTEST round8 shipment panel: open after right-click %s, closed after H %s" % [str(after_right), str(not is_instance_valid(menu) or menu.is_queued_for_deletion())])
+	var prey: Array[ResourceSite] = []
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.huntable and site.alive:
+			prey.append(site)
+	var home: Vector3 = main.town_center.global_position
+	prey.sort_custom(func(a: ResourceSite, b: ResourceSite) -> bool: return a.global_position.distance_to(home) < b.global_position.distance_to(home))
+	if prey.size() >= 2:
+		var target := prey[0]
+		var standing := target.get("_pick") as CylinderShape3D
+		print("AUTOTEST round8 prey: %s hp %.0f, pick radius %.2f height %.2f" % [target.unit_name, target.hp, standing.radius, standing.height])
+		var toward_home: Vector3 = (home - target.global_position)
+		toward_home.y = 0.0
+		var shooter_spot: Vector3 = target.global_position + toward_home.normalized() * 6.0
+		var gunner: Unit = main.spawn("Musketeer", shooter_spot, {}, player)
+		await _wait(0.6)
+		var before_hp := target.hp
+		gunner.combat.cooldown = 0.0
+		var started := gunner.combat.start(gunner.combat.ranged, target.chest_position(), null, 0.0)
+		await _wait(2.0)
+		print("AUTOTEST round8 musket shot at prey: started %s, %s hp %.1f -> %.1f, alive %s" % [str(started), target.unit_name, before_hp, target.hp, str(target.alive)])
+		gunner.queue_free()
+		var hunted := prey[1]
+		var approach: Vector3 = hunted.global_position - main.town_center.global_position
+		approach.y = 0.0
+		var settler_spot: Vector3 = hunted.global_position - approach.normalized() * 18.0
+		var settler: Unit = main.spawn_settler(settler_spot, player)
+		await _wait(0.3)
+		print("AUTOTEST round8 settler: hunt reach %.2f m" % settler.hunt_reach)
+		(settler.controller as AIController).command(Command.gather(hunted))
+		await _wait(0.5)
+		var first_order: Command = (settler.controller as AIController).current()
+		print("AUTOTEST round8 settler order target %s (wanted %s)" % [str((first_order.target as Node).name) if first_order and is_instance_valid(first_order.target) else "-", str(hunted.name)])
+		var kill_distance := -1.0
+		var shot_started := false
+		var watch := 0.0
+		while watch < 25.0 and hunted.alive:
+			await get_tree().physics_frame
+			watch += get_physics_process_delta_time()
+			if float(settler.get("_hunt_left")) > 0.0:
+				shot_started = true
+			kill_distance = Vector2(settler.global_position.x - hunted.global_position.x, settler.global_position.z - hunted.global_position.z).length()
+		var carcass := hunted.get("_pick") as CylinderShape3D
+		print("AUTOTEST round8 settler hunt: killed %s after %.1f s at %.1f m, shot animation started %s, carcass pick radius %.2f height %.2f" % [str(not hunted.alive), watch, kill_distance, str(shot_started), carcass.radius, carcass.height])
+		var amount_before := hunted.amount
+		await _wait(8.0)
+		var left := hunted.amount if is_instance_valid(hunted) else 0.0
+		var gap := Vector2(settler.global_position.x - hunted.global_position.x, settler.global_position.z - hunted.global_position.z).length() if is_instance_valid(hunted) else -1.0
+		print("AUTOTEST round8 settler gather: food %.1f -> %.1f, settler at %.1f m" % [amount_before, left, gap])
+		if is_instance_valid(hunted):
+			var view_from := hunted.global_position + Vector3(0.0, 6.0, 3.0)
+			var toward := hunted.global_position + Vector3(0.45, 0.2, 0.0)
+			var query := PhysicsRayQueryParameters3D.create(view_from, view_from + (toward - view_from).normalized() * 20.0, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
+			var hit := get_viewport().world_3d.direct_space_state.intersect_ray(query)
+			print("AUTOTEST round8 carcass click: ray hits %s" % (str((hit["collider"] as Node).name) if not hit.is_empty() else "nothing"))
+	else:
+		print("AUTOTEST round8 prey: fewer than two live animals")
+	var food_cart := ObjectVisual.new()
+	add_child(food_cart)
+	food_cart.build("NuggetDroppedFood", 0)
+	var bare := 0
+	var surfaces := 0
+	for mesh: MeshInstance3D in food_cart.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			surfaces += 1
+			if material and material.albedo_texture == null:
+				bare += 1
+	print("AUTOTEST round8 treasure texture: NuggetDroppedFood %d surfaces, %d without a texture" % [surfaces, bare])
+	var sheep_text: String = main.treasures.call("_text", {"applied": "%s has found two stray sheep.", "unit_type": "Sheep"}, player)
+	var berry_text: String = main.treasures.call("_text", {"applied": "%1s has discovered blueberries worth %2d %3s.", "amount": 100.0, "resource": "Food"}, player)
+	var boots_text: String = main.treasures.call("_text", {"applied": "%s has recovered the boots of El Pollo Guapo, which increases speed by %2.2f%%.", "amount": 10.0}, player)
+	print("AUTOTEST round8 treasure text: '%s' | '%s' | '%s'" % [sheep_text, berry_text, boots_text])
+	food_cart.queue_free()
+	var mill_spot: Variant = Placement.find_spot(main, "Mill", main.town_center.global_position, 0.0, player, 14.0, 40.0, RandomNumberGenerator.new())
+	if mill_spot is Vector3:
+		var mill: Building = main.place_building("Mill", mill_spot, player, false, 0.0)
+		var farmer: Unit = main.spawn_settler((mill_spot as Vector3) + Vector3(5.0, 0.0, 0.0), player)
+		await _wait(0.3)
+		(farmer.controller as AIController).command(Command.build(mill))
+		await _wait(3.0)
+		mill.add_build(mill.build_points)
+		await _wait(1.0)
+		var order: Command = (farmer.controller as AIController).current()
+		print("AUTOTEST round8 mill: complete %s, builder order %s, target is the field %s" % [str(mill.is_complete()), Command.Kind.keys()[order.kind] if order else "none", str(order != null and order.target == mill.field_site)])
+	else:
+		print("AUTOTEST round8 mill: no spot")
+	var sky: SkyCycle = main.sky
+	sky.set_hour(12.0)
+	sky.set_weather(SkyCycle.Weather.CLEAR)
+	sky.call("_apply", 0.0)
+	var clear_fog := sky.environment.fog_density
+	sky.set_weather(SkyCycle.Weather.CLOUDY)
+	sky.call("_apply", 0.0)
+	var cloudy_fog := sky.environment.fog_density
+	sky.set_hour(18.8)
+	sky.set_weather(SkyCycle.Weather.CLEAR)
+	sky.call("_apply", 0.0)
+	var sunset_fog := sky.environment.fog_density
+	sky.set_weather(SkyCycle.Weather.PRECIPITATION)
+	sky.call("_apply", 0.0)
+	var rain_fog := sky.environment.fog_density
+	var foggy_nights := 0
+	var day_fog_rolls := 0
+	for night in 200:
+		sky.set_weather(SkyCycle.Weather.CLEAR)
+		sky.hour = 23.0
+		sky.set("_was_night", false)
+		sky.call("_night_fog")
+		if sky.weather == SkyCycle.Weather.FOG:
+			foggy_nights += 1
+		sky.hour = 12.0
+		if sky.call("_next_weather") == SkyCycle.Weather.FOG:
+			day_fog_rolls += 1
+	sky.hour = 23.0
+	sky.set_weather(SkyCycle.Weather.FOG)
+	sky.call("_apply", 0.0)
+	var night_fog := sky.environment.fog_density
+	sky.set("_was_night", true)
+	sky.hour = 7.0
+	sky.call("_night_fog")
+	print("AUTOTEST round8 fog: clear noon %.4f, cloudy %.4f, sunset %.4f, rain %.4f, foggy night %.4f; foggy nights %d/200, daytime fog rolls %d/200, weather at sunrise %s" % [clear_fog, cloudy_fog, sunset_fog, rain_fog, night_fog, foggy_nights, day_fog_rolls, SkyCycle.Weather.keys()[sky.weather]])
+	await _round8_more()
+	await _round8_extra()
+
+
+func _round8_more() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	print("AUTOTEST round8 sword: melee %s anim %s hit %.2f, extra hits %s" % [hero.combat.melee.name if hero.combat.melee else "-", hero.combat.melee.anim if hero.combat.melee else "-", hero.combat.melee.hit_time if hero.combat.melee else 0.0, str(hero.combat.melee.extra_hits) if hero.combat.melee else "-"])
+	var foe: Unit = main.spawn("Musketeer", hero.global_position + (-hero.global_basis.z) * 1.2, {}, 2)
+	await _wait(0.4)
+	if foe:
+		foe.global_position = hero.global_position + (-hero.global_basis.z) * 1.2
+		var hp_before := foe.hp
+		hero.combat.melee_cooldown = 0.0
+		var landed := [0]
+		var count_hit := func(target: Unit, _amount: float) -> void:
+			if target == foe:
+				landed[0] += 1
+		hero.combat.hit_landed.connect(count_hit)
+		var swung := hero.combat.start(hero.combat.melee, foe.chest_position(), foe, 0.0)
+		await _wait(2.0)
+		hero.combat.hit_landed.disconnect(count_hit)
+		print("AUTOTEST round8 sword swing: started %s, hits on the musketeer %d, hp %.0f -> %.0f" % [str(swung), landed[0], hp_before, foe.hp])
+		foe.queue_free()
+	var house := Economy.house_for(player)
+	var spot: Variant = Placement.find_spot(main, house, main.town_center.global_position, 0.0, player, 12.0, 40.0, RandomNumberGenerator.new())
+	if spot is Vector3:
+		var target: Building = main.place_building(house, spot, player, true, 0.0)
+		target.take_damage(target.max_hp * 0.5, "Siege", null)
+		var damaged := target.hp
+		var mender: Unit = main.spawn_settler((spot as Vector3) + Vector3(6.0, 0.0, 0.0), player)
+		await _wait(0.3)
+		(mender.controller as AIController).command(Command.build(target))
+		await _wait(8.0)
+		var order: Command = (mender.controller as AIController).current()
+		print("AUTOTEST round8 repair: needs repair %s, hp %.0f -> %.0f of %.0f, settler order %s" % [str(target.needs_repair()), damaged, target.hp, target.max_hp, Command.Kind.keys()[order.kind] if order else "none"])
+		var direct: DirectController = main.session.direct
+		target.take_damage(target.max_hp * 0.3, "Siege", null)
+		var beside: Vector3 = target.global_position + Vector3(target.radius * 1.42 + 1.0, 0.0, 0.0)
+		hero.global_position = Vector3(beside.x, WorldMap.height(beside.x, beside.z) + 0.2, beside.z)
+		await _wait(0.3)
+		direct.crosshair_building = target
+		print("AUTOTEST round8 hero repair target: %s" % str(direct.build_target() != null))
+		direct.crosshair_building = null
+
+
+func _round8_extra() -> void:
+	var hero: Unit = main.hero
+	var player := hero.player
+	var map := WorldMap.data
+	var deep_spot := Vector3.INF
+	var shallow_count := 0
+	if map:
+		for row in range(0, map.depth, 2):
+			for column in range(0, map.width, 2):
+				var center := map.to_world([(column + 0.5) * map.tile_size, 0.0, (row + 0.5) * map.tile_size])
+				if WorldMap.is_deep_water(center.x, center.z) and deep_spot == Vector3.INF:
+					deep_spot = center
+				elif map.water_depth(center.x, center.z) > 0.05 and not WorldMap.is_deep_water(center.x, center.z):
+					shallow_count += 1
+	var blocks: Node = main.field.get_node_or_null("DeepWater")
+	if deep_spot != Vector3.INF:
+		deep_spot.y = WorldMap.height(deep_spot.x, deep_spot.z)
+		var nav_map: RID = main.get_world_3d().navigation_map
+		var closest := NavigationServer3D.map_get_closest_point(nav_map, deep_spot)
+		print("AUTOTEST round8 deep water: %d blocks, deep point %s -> nearest walkable %s (%.1f m away, deep there %s), shallow wet samples %d" % [blocks.get_child_count() if blocks else 0, str(deep_spot), str(closest), Vector2(closest.x - deep_spot.x, closest.z - deep_spot.z).length(), str(WorldMap.is_deep_water(closest.x, closest.z)), shallow_count])
+	var pike: Unit = main.spawn("Pikeman", main.town_center.global_position + Vector3(12.0, 0.0, 12.0), {}, player)
+	await _wait(0.5)
+	if pike and pike.visual:
+		print("AUTOTEST round8 pikeman locomotion: %s" % str(pike.visual.get("locomotion_names")))
+		pike.queue_free()
+	var trail_hit := ""
+	if WorldMap.data and not WorldMap.data.trade_routes.is_empty():
+		var route: Dictionary = WorldMap.data.trade_routes[0]
+		var points: Array = route.get("points", [])
+		if points.size() > 4:
+			var on_track: Vector3 = WorldMap.data.to_world(points[points.size() / 2])
+			trail_hit = Placement.problem(main, Economy.house_for(player), on_track, 0.0, player, false)
+	print("AUTOTEST round8 house on the trade route: '%s'" % trail_hit)
+	var home: Building = main.town_center
+	Economy.add(player, "Food", 2000.0)
+	Economy.add(player, "Wood", 2000.0)
+	Economy.add(player, "Gold", 2000.0)
+	var villager := Economy.villager_for(player)
+	var single := home.train(villager, 1)
+	var stacked := home.train(villager, Building.STACK_SIZE)
+	print("AUTOTEST round8 batch training: single '%s', stack '%s', queue %s, queued units %d, stack time %.1f s vs single %.1f s" % [single, stacked, str(home.queue), home.queued_units(), home.train_time(home.queue[-1]) if not home.queue.is_empty() else 0.0, home.train_time(villager)])
+	var before_count := Economy.count_of(player, villager)
+	home.cancel_last()
+	print("AUTOTEST round8 batch cancel: queue %s" % str(home.queue))
+	var worker: Unit = main.spawn_settler(main.town_center.global_position + Vector3(10.0, 0.0, -10.0), player)
+	var raider: Unit = main.spawn("Musketeer", worker.global_position + Vector3(3.0, 0.0, 0.0), {}, 2)
+	await _wait(0.4)
+	worker.take_damage(1.0, "Ranged", raider)
+	var answer: Command = (worker.controller as AIController).current()
+	print("AUTOTEST round8 villager fights back: order %s, target is the attacker %s, has ranged %s melee %s" % [Command.Kind.keys()[answer.kind] if answer else "none", str(answer != null and answer.target == raider), str(worker.combat.ranged != null), str(worker.combat.melee != null)])
+	var raider_hp := raider.hp
+	await _wait(4.0)
+	print("AUTOTEST round8 villager attack: musketeer hp %.0f -> %.0f" % [raider_hp, raider.hp if is_instance_valid(raider) else 0.0])
+	if is_instance_valid(raider):
+		raider.queue_free()
+	var roamer: ResourceSite = null
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.huntable and site.alive:
+			roamer = site
+			break
+	if roamer:
+		var start := roamer.global_position
+		roamer.set("_roam_wait", 0.0)
+		await _wait(6.0)
+		var wandered := Vector2(roamer.global_position.x - start.x, roamer.global_position.z - start.z).length()
+		var before_flee := roamer.global_position
+		roamer.hurt(1.0, roamer.global_position + Vector3(3.0, 0.0, 0.0))
+		await _wait(3.0)
+		var fled := Vector2(roamer.global_position.x - before_flee.x, roamer.global_position.z - before_flee.z).length()
+		print("AUTOTEST round8 animals: %s wandered %.1f m, fled %.1f m away from the shot (moved toward -x %s), near water %s" % [roamer.unit_name, wandered, fled, str(roamer.global_position.x < before_flee.x), str(WorldMap.near_water(roamer.global_position.x, roamer.global_position.z, 0.5))])
+	main.session.toggle_rts()
+	await _wait(0.5)
+	main.session.rts.selected = [hero] as Array[Unit]
+	await _wait(0.5)
+	var console_node: Node = main.hud.get("_console")
+	var row: HBoxContainer = console_node.get("_ability_row") if console_node else null
+	print("AUTOTEST round8 ability row: %s" % ("visible %s with %d buttons" % [str(row.visible), row.get_child_count()] if row else "console not found"))
+	await _shot("round8_ability_panel")

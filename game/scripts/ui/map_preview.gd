@@ -142,9 +142,10 @@ static func _shade(color: Color, level: float, slope: float) -> Color:
 
 static func _water(map: MapData, vertex: int, depth_here: float) -> Color:
 	var tint := DEEP.lerp(SHALLOW, clampf(1.0 - depth_here * 0.3, 0.0, 1.0))
-	var offset := vertex * 4
-	if offset + 2 < map.water_color.size():
-		tint = tint.lerp(Color8(map.water_color[offset], map.water_color[offset + 1], map.water_color[offset + 2]), OWN_WATER)
+	if vertex * 4 + 3 < map.water_color.size():
+		var own := map.water_tint(vertex)
+		own.a = 1.0
+		tint = tint.lerp(own, OWN_WATER)
 	return tint
 
 

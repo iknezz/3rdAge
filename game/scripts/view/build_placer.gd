@@ -92,7 +92,7 @@ func update(at: Vector3, facing_yaw: float) -> void:
 	if wall_mode and _wall_start != Vector3.INF:
 		_layout_wall(point)
 		return
-	_ghost.global_position = point
+	_ghost.global_position = Vector3(point.x, Placement.settled_height(building_name, point, yaw), point.z)
 	_ghost.rotation.y = yaw
 	reason = _problem()
 	valid = reason == ""

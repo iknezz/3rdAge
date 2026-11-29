@@ -57,7 +57,7 @@ const PROP_COLLIDER_RADIUS := 0.8
 const GRASS_CLEARANCE := 1.0
 const OPEN_GROUND_SLOPE := 0.6
 const SNOWY_SHARE := 0.3
-const FOG_SCENARIOS := ["sky", "fog", "fog_compare", "fog_teams", "fog_effects"]
+const FOG_SCENARIOS := ["sky", "fog", "fog_compare", "fog_teams", "fog_effects", "cheat_check"]
 
 var hero: Unit = null
 var rig: CameraRig = null
@@ -506,7 +506,7 @@ func chat(text: String) -> void:
 			return
 		if Net.is_client():
 			Net.request_cheat(text)
-			if text.strip_edges().to_lower() == Cheats.REVEAL and fog:
+			if Cheats.reveals(text) and fog:
 				fog.reveal()
 			return
 		session.notice.emit("Cheat: %s" % Cheats.apply(text, GameConfig.local_player, self))
@@ -584,7 +584,7 @@ func spawn_settler(at: Vector3, owner_player := GameConfig.LOCAL_PLAYER) -> Unit
 func place_building(unit_name: String, at: Vector3, owner_player: int, complete: bool, yaw := 0.0) -> Building:
 	var building := Building.new()
 	building.name = unit_name
-	building.position = Vector3(at.x, WorldMap.height(at.x, at.z), at.z)
+	building.position = Vector3(at.x, Placement.settled_height(unit_name, at, yaw), at.z)
 	building.rotation.y = yaw
 	add_child(building, true)
 	if not building.setup(unit_name, owner_player, complete):
@@ -1061,6 +1061,10 @@ func _read_trails() -> void:
 			box = box.expand(point)
 		_trail_lines.append(line)
 		_trail_boxes.append(box.grow(CLEAR_REACH + TRAIL_CLEARANCE * 2.0))
+
+
+func trail_distance(x: float, z: float) -> float:
+	return _trail_nearest(x, z).x
 
 
 func _trail_nearest(x: float, z: float) -> Vector3:

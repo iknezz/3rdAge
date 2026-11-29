@@ -341,7 +341,7 @@ func _side_panel() -> Control:
 			MatchSetup.map_id = _map_ids[item]
 			MatchSetup.changed.emit())
 	box.add_child(_map_list)
-	_maps = MatchSetup.maps()
+	_maps.assign(MatchSetup.maps().filter(func(entry: Dictionary) -> bool: return MatchSetup.skirmish_map(entry)))
 	var details := HBoxContainer.new()
 	details.add_theme_constant_override("separation", 12)
 	box.add_child(details)

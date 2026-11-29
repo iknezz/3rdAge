@@ -23,9 +23,6 @@ func _ready() -> void:
 	var shade := ColorRect.new()
 	shade.color = Color(0, 0, 0, 0.35)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.gui_input.connect(func(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.pressed:
-			close())
 	add_child(shade)
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -124,7 +121,7 @@ func _refresh() -> void:
 	var status := "%d shipment%s ready" % [ready, "" if ready == 1 else "s"]
 	if not transit.is_empty():
 		status = "%s arriving in %d s  -  %s" % [Techs.display(str(transit["card"])), ceili(float(transit["left"])), status]
-	_footer.text = "%s  -  XP %d / %d  -  H or right-click to close" % [status, floori(HomeCity.xp(player)), roundi(HomeCity.next_cost(player))]
+	_footer.text = "%s  -  XP %d / %d  -  H to close" % [status, floori(HomeCity.xp(player)), roundi(HomeCity.next_cost(player))]
 	for card: String in _cells:
 		var cell: Dictionary = _cells[card]
 		var problem := HomeCity.card_problem(player, card)
@@ -152,9 +149,6 @@ func close() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.is_action("home_city")):
-		get_viewport().set_input_as_handled()
-		close()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+	if event is InputEventKey and event.pressed and not event.echo and event.is_action("home_city"):
 		get_viewport().set_input_as_handled()
 		close()

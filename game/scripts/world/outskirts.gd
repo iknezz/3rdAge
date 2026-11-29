@@ -83,7 +83,7 @@ func _tint(point: Vector2) -> Color:
 	var vertex := clampi(tile.x, 0, map.width) * (map.depth + 1) + clampi(tile.y, 0, map.depth)
 	if vertex * 4 + 3 >= map.water_color.size():
 		return Color.WHITE
-	return Color8(map.water_color[vertex * 4], map.water_color[vertex * 4 + 1], map.water_color[vertex * 4 + 2], map.water_color[vertex * 4 + 3])
+	return map.water_tint(vertex)
 
 
 func _outward(at: Vector2) -> Vector2:

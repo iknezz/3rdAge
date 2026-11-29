@@ -951,6 +951,19 @@ func _choose_locomotion() -> void:
 			if lowered.has(candidate.to_lower()):
 				locomotion_names[state] = lowered[candidate.to_lower()]
 				break
+	if locomotion_names.has("walk"):
+		return
+	var tactics: Variant = manifest.get("tactics")
+	var data: Dictionary = tactics.get("data", {}) if tactics is Dictionary else {}
+	var listed: Variant = data.get("tactic", [])
+	for tactic: Variant in (listed if listed is Array else [listed]):
+		if not tactic is Dictionary or str(tactic.get("walkanim", "")) == "":
+			continue
+		for pair: Array in [["idle", "idleanim"], ["walk", "walkanim"], ["run", "runanim"]]:
+			var wanted := str(tactic.get(pair[1], "")).to_lower()
+			if lowered.has(wanted):
+				locomotion_names[pair[0]] = lowered[wanted]
+		break
 
 
 func _heaviest(variants: Array) -> Dictionary:

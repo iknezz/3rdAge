@@ -39,6 +39,13 @@ const PORTRAIT := 64.0
 const WORK_ROW_TOPS := [90.0, 121.0]
 const WORK_ROW_HEIGHT := 28.0
 const QUEUE_TOP := 153.0
+const ABILITY_SIZE := 26.0
+const TEXT_GAP := 8.0
+const BELL_ICON := "textures/ui/banners/banner_townbell.png"
+const ABILITY_GAP := 6.0
+const DETAILS_INSET := 10.0
+const DETAILS_LINE := 16.0
+const ROW_GAP := 4.0
 const QUEUE_ICON := 28.0
 const BAR_FILL := Color(0.86, 0.68, 0.26)
 const BAR_BACK := Color(0.1, 0.05, 0.03)
@@ -61,6 +68,7 @@ var _art: Control = null
 var _sheet: Image = null
 var _slice_textures: Dictionary = {}
 var _base_rects: Dictionary = {}
+var _info_nodes: Dictionary = {}
 var _extra_left := 0.0
 var _extra_right := 0.0
 var _plate_extra := 0.0
@@ -69,6 +77,7 @@ var _cell_labels: Array[Label] = []
 var _cell_counts: Array[Label] = []
 var _cell_bars: Array[Panel] = []
 var _work_rows: Array[Dictionary] = []
+var _rows_bottom := 0.0
 var _queue_row: HBoxContainer = null
 var _resource_labels: Array[Label] = []
 var _population: Label = null
@@ -79,6 +88,9 @@ var _title: Label = null
 var _health: ProgressBar = null
 var _details: Label = null
 var _group_row: HBoxContainer = null
+var _ability_row: HBoxContainer = null
+var _ability_key := ""
+var _ability_caster: Unit = null
 var _grid_key := ""
 var _started := 0.0
 var _page := 0
@@ -118,7 +130,10 @@ func setup(player_session: PlayerSession) -> void:
 	_build_plates()
 	_build_grid()
 	_build_resources()
+	var before_info := get_child_count()
 	_build_info()
+	for index in range(before_info, get_child_count()):
+		_info_nodes[get_child(index)] = true
 	_bar = _label(Vector2(BAR_RECT.position.x, BAR_RECT.position.y), BAR_RECT.size, BAR_FONT, HORIZONTAL_ALIGNMENT_CENTER)
 	for child in get_children():
 		var control := child as Control
@@ -139,12 +154,31 @@ func _fit() -> void:
 	size = Vector2(BASE_SIZE.x + extra, BASE_SIZE.y)
 	position = Vector2((view.x - size.x * factor) * 0.5, view.y - BASE_SIZE.y * factor)
 	for control: Control in _base_rects:
-		var base: Rect2 = _base_rects[control]
-		var left := map_x(base.position.x)
-		control.position = Vector2(left, base.position.y)
-		control.size = Vector2(map_x(base.end.x) - left, base.size.y)
+		_apply_rect(control, _base_rects[control])
 	_fit_minimap()
 	_build_art()
+
+
+func _place(control: Control, at: Vector2) -> void:
+	var base: Rect2 = _base_rects.get(control, Rect2(at, control.size))
+	base.position = at
+	_base_rects[control] = base
+	_apply_rect(control, base)
+
+
+func _apply_rect(control: Control, base: Rect2) -> void:
+	if _info_nodes.has(control):
+		var panel_left := map_x(INFO_RECT.position.x)
+		var left := panel_left + base.position.x - INFO_RECT.position.x
+		var width := base.size.x
+		if control == _health or control == _title:
+			width = map_x(INFO_RECT.end.x) - left - DETAILS_INSET * 2.0
+		control.position = Vector2(left, base.position.y)
+		control.size = Vector2(width, base.size.y)
+		return
+	var start := map_x(base.position.x)
+	control.position = Vector2(start, base.position.y)
+	control.size = Vector2(map_x(base.end.x) - start, base.size.y)
 
 
 func map_x(x: float) -> float:
@@ -380,18 +414,18 @@ func _build_resources() -> void:
 
 func _build_info() -> void:
 	_portrait = TextureRect.new()
-	_portrait.position = INFO_RECT.position
+	_portrait.position = INFO_RECT.position + Vector2(DETAILS_INSET, 0)
 	_portrait.size = Vector2(PORTRAIT, PORTRAIT)
 	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_portrait)
-	_title = _label(INFO_RECT.position + Vector2(PORTRAIT + 6, 2), Vector2(INFO_RECT.size.x - PORTRAIT - 6, 40), 14, HORIZONTAL_ALIGNMENT_LEFT)
+	_title = _label(INFO_RECT.position + Vector2(DETAILS_INSET + PORTRAIT + TEXT_GAP, 2), Vector2(INFO_RECT.size.x - PORTRAIT - TEXT_GAP - DETAILS_INSET, 40), 14, HORIZONTAL_ALIGNMENT_LEFT)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_title.add_theme_color_override("font_color", UiArt.GOLD)
 	_health = ProgressBar.new()
-	_health.position = INFO_RECT.position + Vector2(PORTRAIT + 6, 44)
-	_health.size = Vector2(INFO_RECT.size.x - PORTRAIT - 8, 10)
+	_health.position = INFO_RECT.position + Vector2(DETAILS_INSET + PORTRAIT + TEXT_GAP, 44)
+	_health.size = Vector2(INFO_RECT.size.x - PORTRAIT - TEXT_GAP - DETAILS_INSET * 2.0, 10)
 	_health.show_percentage = false
 	var fill := StyleBoxFlat.new()
 	fill.bg_color = Color(0.25, 0.75, 0.2)
@@ -401,19 +435,25 @@ func _build_info() -> void:
 	_health.add_theme_stylebox_override("background", back)
 	_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_health)
-	_details = _label(INFO_RECT.position + Vector2(0, PORTRAIT + 6), Vector2(INFO_RECT.size.x, 60), 12, HORIZONTAL_ALIGNMENT_LEFT)
+	_ability_row = HBoxContainer.new()
+	_ability_row.position = INFO_RECT.position + Vector2(DETAILS_INSET, PORTRAIT + 6)
+	_ability_row.size = Vector2(INFO_RECT.size.x, ABILITY_SIZE)
+	_ability_row.add_theme_constant_override("separation", int(ABILITY_GAP))
+	_ability_row.visible = false
+	add_child(_ability_row)
+	_details = _label(INFO_RECT.position + Vector2(DETAILS_INSET, PORTRAIT + 6), Vector2(INFO_RECT.size.x - DETAILS_INSET, 60), 12, HORIZONTAL_ALIGNMENT_LEFT)
 	_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_details.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	for top: float in WORK_ROW_TOPS:
 		_work_rows.append(_work_row(INFO_RECT.position + Vector2(0, top)))
 	_queue_row = HBoxContainer.new()
-	_queue_row.position = INFO_RECT.position + Vector2(0, QUEUE_TOP)
+	_queue_row.position = INFO_RECT.position + Vector2(DETAILS_INSET, QUEUE_TOP)
 	_queue_row.size = Vector2(INFO_RECT.size.x, QUEUE_ICON)
 	_queue_row.add_theme_constant_override("separation", 3)
 	_queue_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_queue_row)
 	_group_row = HBoxContainer.new()
-	_group_row.position = INFO_RECT.position + Vector2(0, INFO_RECT.size.y - 40)
+	_group_row.position = INFO_RECT.position + Vector2(DETAILS_INSET, INFO_RECT.size.y - 40)
 	_group_row.size = Vector2(INFO_RECT.size.x, 38)
 	_group_row.add_theme_constant_override("separation", 3)
 	_group_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -540,13 +580,20 @@ func _update_grid() -> void:
 	var building := session.rts.selected_building
 	var player := session.hero.player
 	if building and building.player == player and building.is_complete():
+		if building.can_garrison():
+			entries.append({"label": "Garrison", "garrison": Building.GARRISON_RING, "action": func() -> void:
+				building.set_option(Building.GARRISON_OPTION, Building.GARRISON_RING)
+				session.notice.emit("Villagers are heading into the %s" % building.display_name)})
+			if not building.garrison.is_empty() or not building.get("_called").is_empty() or building.puppet:
+				entries.append({"label": "Release %d" % building.garrison.size(), "garrison": Building.GARRISON_RELEASE, "action": func() -> void:
+					building.set_option(Building.GARRISON_OPTION, Building.GARRISON_RELEASE)})
 		for trained: String in building.trains:
 			var price := building.train_cost(trained)
 			var locked := Economy.age_problem(player, trained)
 			if locked == "" and Economy.count_of(player, trained) >= Techs.build_limit(player, trained) and Techs.build_limit(player, trained) >= 0:
 				locked = Economy.limit_problem(player, trained, building.batch(trained))
 			entries.append({"unit": trained, "train": true, "cost": price, "locked": locked, "batch": building.batch(trained), "action": func() -> void:
-				var problem := building.train(trained)
+				var problem := building.train(trained, Building.STACK_SIZE if Input.is_key_pressed(KEY_SHIFT) else 1)
 				if problem != "":
 					session.notice.emit("Can't train %s: %s" % [_display(trained), problem])})
 		for tech: String in building.techs_offered():
@@ -644,25 +691,6 @@ func _update_grid() -> void:
 					session.notice.emit("Can't build %s: %s" % [_display(unit_name), problem])
 				else:
 					session.placer.begin(unit_name)})
-	if building == null and Powers.current:
-		var caster: Unit = null
-		for unit: Unit in session.rts.selected:
-			if is_instance_valid(unit) and unit.player == player and not Powers.unit_abilities(unit).is_empty():
-				caster = unit
-				break
-		if caster:
-			for ability: Dictionary in Powers.unit_abilities(caster):
-				var power_name := str(ability["name"])
-				entries.append({"unit_power": power_name, "caster": caster, "ability": ability, "label": str(ability["power"].get("display_name", power_name)), "action": func() -> void:
-					var left := Powers.current.cooldown_left(caster, power_name)
-					var title := str(ability["power"].get("display_name", power_name))
-					if left > 0.0:
-						session.notice.emit("%s is ready in %d s" % [title, ceili(left)])
-					elif Powers.needs_target(ability) or (str(ability["kind"]) == Powers.REVEAL and str(ability["power"].get("alwaysaddtoplayer", "")) != "1"):
-						session.rts.pending_power = {"caster": caster, "power": power_name}
-						session.notice.emit("%s: click a target" % title)
-					else:
-						session.cast_power(caster, power_name, null, caster.global_position)})
 	var owner_id := building.get_instance_id() if building else 0
 	if owner_id != _page_owner:
 		_page_owner = owner_id
@@ -737,6 +765,12 @@ func _update_grid() -> void:
 				_cell_labels[index].text = "" if power_icon else str(entry["label"]).left(8)
 				cell.tooltip_text = "%s\n%s\nLasts %d s, recharges in %d s" % [str(entry["label"]), str(power_data.get("rollover", "")),
 					roundi(Techs._number(power_data.get("activetime", Powers.DEFAULT_ACTIVE))), roundi(float(entry["ability"]["rof"]))]
+			elif entry.has("garrison"):
+				var bell := AssetCache.texture(BELL_ICON)
+				var ringing := str(entry["garrison"]) == Building.GARRISON_RING
+				cell.texture_normal = bell if bell else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if ringing and bell else ("Out" if bell else str(entry["label"]))
+				cell.tooltip_text = ("Garrison: every villager within %d m runs into the %s and is safe inside" % [roundi(Building.BELL_REACH), building.display_name]) if ringing 					else "Release: everyone inside comes out and goes back to what they were doing (%d inside)" % building.garrison.size()
 			elif entry.has("market"):
 				var art := "art/ui/command/trade_%s_%s" % ["buy" if entry["buying"] else "sell", str(entry["market"]).to_lower()]
 				var market_icon := UiArt.texture(art)
@@ -809,9 +843,9 @@ func _update_grid() -> void:
 		elif entry.has("cost"):
 			_cells[index].modulate = Color.WHITE if Economy.can_afford(player, entry["cost"]) else Color(0.45, 0.4, 0.4)
 		if entry.get("train", false):
-			var count := building.queue.count(str(entry["unit"]))
+			var count := building.queued_count(str(entry["unit"]))
 			_cell_counts[index].text = str(count) if count > 0 else ""
-			if count > 0 and building.queue[0] == str(entry["unit"]):
+			if count > 0 and Building.entry_name(building.queue[0]) == str(entry["unit"]):
 				bar.visible = true
 				_set_bar(bar, building.train_fraction())
 		if entry.get("queued", false):
@@ -839,6 +873,7 @@ func _update_info() -> void:
 	var show := building != null or not units.is_empty() or looked != null
 	for node: Control in [_portrait, _title, _health, _details, _group_row, _queue_row]:
 		node.visible = show
+	_show_abilities(_ability_owner(units) if show and building == null and not (looked and units.is_empty()) else null)
 	if not show:
 		_set_work_rows([])
 		return
@@ -877,6 +912,69 @@ func _update_info() -> void:
 	if units.size() == 1 and first.combat and first.combat.current():
 		_details.text += "\nAttack %d" % roundi(first.combat.current().damage)
 	_set_groups(groups if groups.size() > 1 else {})
+
+
+func _ability_owner(units: Array) -> Unit:
+	if Powers.current == null:
+		return null
+	for entry: Variant in units:
+		var unit := entry as Unit
+		if is_instance_valid(unit) and unit.player == session.hero.player and not Powers.unit_abilities(unit).is_empty():
+			return unit
+	return null
+
+
+func _show_abilities(caster: Unit) -> void:
+	var abilities: Array = Powers.unit_abilities(caster) if caster else []
+	var key := "%d:%s" % [caster.get_instance_id() if caster else 0, ",".join(abilities.map(func(ability: Dictionary) -> String: return str(ability["name"])))]
+	if key != _ability_key:
+		_ability_key = key
+		_ability_caster = caster
+		for child in _ability_row.get_children():
+			child.queue_free()
+		for ability: Dictionary in abilities:
+			_ability_row.add_child(_ability_button(caster, ability))
+	_ability_row.visible = not abilities.is_empty()
+	_place(_details, INFO_RECT.position + Vector2(DETAILS_INSET, PORTRAIT + 6 + (ABILITY_SIZE + ABILITY_GAP if _ability_row.visible else 0.0)))
+	if abilities.is_empty() or Powers.current == null:
+		return
+	for index in mini(_ability_row.get_child_count(), abilities.size()):
+		var button := _ability_row.get_child(index) as TextureButton
+		var ability: Dictionary = abilities[index]
+		var recharged := Powers.current.cooldown_fraction(caster, ability)
+		button.modulate = Color.WHITE if recharged >= 1.0 else Color(0.5, 0.5, 0.55)
+		var left := Powers.current.cooldown_left(caster, str(ability["name"]))
+		(button.get_child(0) as Label).text = str(ceili(left)) if left > 0.0 else ""
+
+
+func _ability_button(caster: Unit, ability: Dictionary) -> TextureButton:
+	var power_name := str(ability["name"])
+	var power: Dictionary = ability["power"]
+	var title := str(power.get("display_name", power_name))
+	var icon_path: Variant = power.get("icon")
+	var icon: Texture2D = AssetCache.texture(icon_path) if icon_path is String and icon_path != "" else null
+	var button := TextureButton.new()
+	button.texture_normal = icon if icon else UiArt.texture("art/ui/ingame/ingame/button")
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	button.custom_minimum_size = Vector2(ABILITY_SIZE, ABILITY_SIZE)
+	button.tooltip_text = "%s\n%s\nRecharges in %d s" % [title, str(power.get("rollover", "")), roundi(float(ability["rof"]))]
+	var timer := _label(Vector2.ZERO, Vector2(ABILITY_SIZE, ABILITY_SIZE), 12, HORIZONTAL_ALIGNMENT_CENTER)
+	timer.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	timer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	timer.reparent(button, false)
+	button.pressed.connect(func() -> void:
+		if not is_instance_valid(caster) or Powers.current == null:
+			return
+		var left := Powers.current.cooldown_left(caster, power_name)
+		if left > 0.0:
+			session.notice.emit("%s is ready in %d s" % [title, ceili(left)])
+		elif Powers.needs_target(ability) or (str(ability["kind"]) == Powers.REVEAL and str(power.get("alwaysaddtoplayer", "")) != "1"):
+			session.rts.pending_power = {"caster": caster, "power": power_name}
+			session.notice.emit("%s: click a target" % title)
+		else:
+			session.cast_power(caster, power_name, null, caster.global_position))
+	return button
 
 
 func _show_inspected(target: Node3D) -> void:
@@ -953,10 +1051,10 @@ func _building_work(building: Building) -> Array[Dictionary]:
 	if not building.is_complete():
 		rows.append({"icon": _icon(building.unit_name), "caption": "Building %s" % building.display_name, "value": building.percent() / 100.0})
 	elif not building.queue.is_empty():
-		var training: String = building.queue[0]
-		var more := building.queue.size() - 1
+		var training: String = Building.entry_name(building.queue[0])
+		var more := building.queued_units() - building.entry_units(building.queue[0])
 		var verb := "Researching" if Building.is_tech_entry(training) else "Training"
-		var amount := building.batch(training)
+		var amount := building.entry_units(building.queue[0])
 		rows.append({"icon": _icon(training), "caption": "%s %s%s%s" % [verb, "%d " % amount if amount > 1 else "", _display(training), "  (+%d queued)" % more if more > 0 else ""],
 			"value": building.train_fraction()})
 	var transit := HomeCity.in_transit(player)
@@ -978,12 +1076,20 @@ func _building_work(building: Building) -> Array[Dictionary]:
 
 
 func _set_work_rows(rows: Array[Dictionary]) -> void:
+	var lines := _details.text.count("\n") + 1 if _details.visible and _details.text != "" else 0
+	var first: float = WORK_ROW_TOPS[0]
+	var second: float = WORK_ROW_TOPS[1]
+	var step := second - first
+	var top := maxf(first, _details.position.y - INFO_RECT.position.y + lines * DETAILS_LINE + ROW_GAP)
+	var bottom := top - ROW_GAP
 	for index in _work_rows.size():
 		var row := _work_rows[index]
 		var root := row["root"] as Control
 		root.visible = index < rows.size()
+		_place(root, INFO_RECT.position + Vector2(DETAILS_INSET, top + index * step))
 		if not root.visible:
 			continue
+		bottom = top + index * step + WORK_ROW_HEIGHT
 		var data := rows[index]
 		var icon := row["icon"] as TextureRect
 		if icon.texture != data["icon"]:
@@ -992,15 +1098,18 @@ func _set_work_rows(rows: Array[Dictionary]) -> void:
 		var value := clampf(float(data["value"]), 0.0, 1.0)
 		_set_bar(row["bar"] as Panel, value)
 		(row["percent"] as Label).text = "%d %%" % floori(value * 100.0)
+	_rows_bottom = bottom
 
 
 func _set_queue(waiting: Array) -> void:
+	_place(_queue_row, INFO_RECT.position + Vector2(DETAILS_INSET, maxf(QUEUE_TOP, _rows_bottom + ROW_GAP)))
 	var groups: Array = []
 	for entry: Variant in waiting:
-		if not groups.is_empty() and groups[-1][0] == str(entry):
-			groups[-1][1] += 1
+		var named := Building.entry_name(str(entry))
+		if not groups.is_empty() and groups[-1][0] == named:
+			groups[-1][1] += Building.entry_stack(str(entry))
 		else:
-			groups.append([str(entry), 1])
+			groups.append([named, Building.entry_stack(str(entry))])
 	var key := str(groups)
 	if _queue_row.get_meta("key", "") == key:
 		return

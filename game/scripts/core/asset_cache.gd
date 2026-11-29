@@ -16,6 +16,8 @@ var _animations: Dictionary = {}
 var _clip_rests: Dictionary = {}
 var _textures: Dictionary = {}
 var _mipmapped: Dictionary = {}
+var _stand_ins: Dictionary = {}
+var _texture_stems: Dictionary = {}
 var _units: Dictionary = {}
 var _sounds: Dictionary = {}
 var _soundsets: Dictionary = {}
@@ -214,13 +216,52 @@ func _prepare_materials(scene: Node) -> void:
 			if material == null:
 				continue
 			material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			material.albedo_texture = _with_mipmaps(material.albedo_texture)
 			var extras: Variant = material.get_meta("extras", {})
+			if material.albedo_texture == null and extras is Dictionary and extras.has("aoe3_texture_missing"):
+				material.albedo_texture = _stand_in_texture(str(extras["aoe3_texture_missing"]))
+			material.albedo_texture = _with_mipmaps(material.albedo_texture)
 			if extras is Dictionary and _is_cutout(extras, material.albedo_texture):
 				material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 				material.alpha_scissor_threshold = ALPHA_CUTOFF
 				material.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
 				material.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+func _index_textures(folder: String) -> void:
+	var listing := DirAccess.open(cache_path(folder))
+	if listing == null:
+		return
+	for file: String in listing.get_files():
+		if file.get_extension().to_lower() == "png":
+			var stem := file.get_basename().to_lower()
+			if not _texture_stems.has(stem):
+				_texture_stems[stem] = []
+			(_texture_stems[stem] as Array).append(folder.path_join(file))
+	for child: String in listing.get_directories():
+		_index_textures(folder.path_join(child))
+
+
+func _stand_in_texture(source: String) -> Texture2D:
+	var stem := source.replace("\\", "/").get_file().get_basename().to_lower()
+	if stem == "":
+		return null
+	if _texture_stems.is_empty():
+		_index_textures("textures")
+	if not _stand_ins.has(stem):
+		var folders := source.replace("\\", "/").to_lower().get_base_dir().split("/")
+		var found := ""
+		var best := -1
+		for relative: String in _texture_stems.get(stem, []):
+			var shared := 0
+			for folder: String in relative.get_base_dir().split("/"):
+				if folders.has(folder):
+					shared += 1
+			if shared > best:
+				best = shared
+				found = relative
+		_stand_ins[stem] = found
+	var relative := str(_stand_ins[stem])
+	return texture(relative) if relative != "" else null
 
 
 func _is_cutout(extras: Dictionary, texture: Texture2D) -> bool:

@@ -126,7 +126,11 @@ func intent(delta: float) -> UnitIntent:
 					result.move = Vector3.ZERO
 		Command.Kind.BUILD:
 			var building := live as Building
-			if building == null or building.is_complete() or not building.is_targetable():
+			if building and building.player == unit.player and building.needs_repair() and building.is_targetable() and unit.can_build():
+				_work_intent(building, building.radius * SQUARE_CORNER, GameConfig.BUILD_ANIM, result)
+			elif building and building.is_complete() and building.is_targetable() and queue.size() == 1 and unit.can_gather() 					and building.player == unit.player and is_instance_valid(building.field_site) and unit.gather_rate_for(building.field_site) > 0.0:
+				queue[0] = Command.gather(building.field_site)
+			elif building == null or building.is_complete() or not building.is_targetable():
 				queue.pop_front()
 			else:
 				_work_intent(building, building.radius * SQUARE_CORNER, GameConfig.BUILD_ANIM, result)
@@ -254,6 +258,9 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 	var reach := FieldSite.SLOT_REACH if field else GameConfig.WORK_REACH
 	var offset := spot - unit.global_position
 	offset.y = 0.0
+	var shooting := field == null and site.needs_kill() and unit.hunt_reach > reach
+	if shooting:
+		reach = unit.hunt_reach
 	if offset.length() - edge <= reach:
 		order.skipped.clear()
 		_gather_best = INF
@@ -264,11 +271,16 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 		elif offset.length() > 0.01:
 			result.face = offset.normalized()
 		result.work_target = site
-		result.work_anim = site.work_anim()
+		result.work_anim = "" if shooting else site.work_anim()
 		return true
 	var side := -offset.normalized() if offset.length() > 0.01 else Vector3.FORWARD
 	var goal := spot if field or _gather_direct else spot + side * (edge + GameConfig.WORK_APPROACH)
 	result.move = unit.steer_towards(goal)
+	if field == null and site.needs_kill() and unit.hunt_reach > 0.0:
+		_gather_best = INF
+		_gather_stalled = 0.0
+		_gather_short = 0.0
+		return true
 	var left := _path_left(offset.length() - edge)
 	if left < _gather_best - PROGRESS_STEP:
 		_gather_best = left

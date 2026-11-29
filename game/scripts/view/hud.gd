@@ -669,7 +669,10 @@ func _update_torch_hint(rts: bool) -> void:
 	var site: Building = null if rts else session.direct.build_target()
 	if site and session.hero.is_alive():
 		panel.visible = true
-		_torch_hint.text = "Hold the left mouse button to build the %s  (%d%%)" % [site.display_name, floori(site.percent())]
+		if site.is_complete():
+			_torch_hint.text = "Hold the left mouse button to repair the %s  (%d%%)" % [site.display_name, floori(site.hp / maxf(site.max_hp, 1.0) * 100.0)]
+		else:
+			_torch_hint.text = "Hold the left mouse button to build the %s  (%d%%)" % [site.display_name, floori(site.percent())]
 		return
 	var target: Building = null if rts else session.direct.torch_target()
 	panel.visible = target != null and session.hero.is_alive()

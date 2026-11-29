@@ -9,6 +9,8 @@ const FIELD_MARGIN := 4.0
 const RING_STEP := 3.0
 const ANGLE_STEPS := 16
 const MAX_STEP := 1.2
+const SETTLE_SAMPLES := 4
+const TRAIL_GAP := 2.0
 
 
 static func slope(point: Vector3, radius: float) -> float:
@@ -19,6 +21,21 @@ static func slope(point: Vector3, radius: float) -> float:
 		lowest = minf(lowest, h)
 		highest = maxf(highest, h)
 	return highest - lowest
+
+
+static func settled_height(unit_name: String, point: Vector3, yaw: float) -> float:
+	var center := WorldMap.height(point.x, point.z)
+	if is_water_building(unit_name):
+		return center
+	var half := Vector2(footprint(unit_name), footprint_depth(unit_name))
+	var turn := Basis(Vector3.UP, yaw)
+	var lowest := center
+	for i in SETTLE_SAMPLES + 1:
+		for j in SETTLE_SAMPLES + 1:
+			var local := Vector3(lerpf(-half.x, half.x, float(i) / SETTLE_SAMPLES), 0.0, lerpf(-half.y, half.y, float(j) / SETTLE_SAMPLES))
+			var spot := point + turn * local
+			lowest = minf(lowest, WorldMap.height(spot.x, spot.z))
+	return lowest
 
 
 static func is_water_building(unit_name: String) -> bool:
@@ -62,6 +79,8 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 			return "the ground is too steep"
 		if WorldMap.near_water(point.x, point.z, 0.3):
 			return "too close to the water"
+		if world.has_method("trail_distance") and float(world.call("trail_distance", point.x, point.z)) < maxf(radius, footprint_depth(unit_name)) + TRAIL_GAP:
+			return "too close to the trade route"
 	if check_cost:
 		var price := Economy.price(player, unit_name)
 		if not Economy.can_afford(player, price):

@@ -40,6 +40,10 @@ const MAKE_WAY_MARGIN := 3.0
 const HULL_WIDTH_SHARE := 0.42
 const HULL_MIN_HALF_WIDTH := 0.8
 const HEAL_ACTION := "Heal"
+const HUNT_ACTION := "Hunting"
+const HUNTED_TYPE := "Huntable"
+const HUNT_HIT_SHARE := 0.45
+const HUNT_FALLBACK := 0.6
 const STACK_NORMAL := 0.7
 const LEAD_DECAY := 4.0
 const STACK_GAP := 0.1
@@ -68,6 +72,12 @@ var export_rate := 0.0
 var critical_until := 0.0
 var dodge_ready_at := 0.0
 var heal_range := 0.0
+var hunt_reach := 0.0
+var garrisoned_in: Building = null
+var _layer_outside := 0
+var _inside := false
+var _hunt_site: ResourceSite = null
+var _hunt_left := -1.0
 var regen_rate := 0.0
 var regen_idle := 0.0
 var _since_hurt := 0.0
@@ -179,6 +189,7 @@ func _ready() -> void:
 		if naval and (combat.ranged != null or combat.long_range != null or combat.mortar != null):
 			aggressive = true
 	if built:
+		combat.adopt_anims(visual.manifest.get("anims", {}))
 		visual.prepare_combat(combat)
 		if artillery:
 			visual.prepare_artillery()
@@ -238,6 +249,7 @@ func _read_proto(manifest: Dictionary) -> void:
 	if heal_rate <= 0.0 and not heal_action.is_empty():
 		heal_rate = float(str(heal_action.get("rate", {}).get("#text", "0")) if heal_action.get("rate") is Dictionary else 0.0)
 	heal_range = float(heal_action.get("maxrange", FALLBACK_HEAL_RANGE)) * GameConfig.AOE3_UNIT_SCALE
+	hunt_reach = _hunting_range() * GameConfig.AOE3_UNIT_SCALE
 	if not gather_rates.is_empty() or (heal_rate > 0.0 and _runs_away()):
 		aggressive = false
 	regen_rate = 0.0
@@ -299,6 +311,7 @@ func _rebuild_visual() -> void:
 		visual.queue_free()
 		visual = null
 		return
+	combat.adopt_anims(visual.manifest.get("anims", {}))
 	visual.prepare_combat(combat)
 	if artillery:
 		visual.prepare_artillery()
@@ -342,7 +355,37 @@ func hit_radius() -> float:
 
 
 func is_targetable() -> bool:
-	return (life == Life.ALIVE or life == Life.RECOVERING) and not manning
+	return (life == Life.ALIVE or life == Life.RECOVERING) and not manning and not _inside
+
+
+func visible_outside() -> bool:
+	return not _inside
+
+
+func enter_garrison(building: Building) -> void:
+	garrisoned_in = building
+	_inside = true
+	_layer_outside = collision_layer if collision_layer != 0 else _layer_outside
+	collision_layer = 0
+	velocity = Vector3.ZERO
+	visible = false
+	set_selected(false)
+	if agent:
+		agent.avoidance_enabled = false
+	process_mode = Node.PROCESS_MODE_DISABLED
+	Net.unit_event(self, "garrison", [true, global_position])
+
+
+func leave_garrison(spot: Vector3) -> void:
+	garrisoned_in = null
+	_inside = false
+	process_mode = Node.PROCESS_MODE_INHERIT
+	collision_layer = _layer_outside if _layer_outside != 0 else GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+	global_position = spot
+	visible = true
+	if agent and not puppet:
+		agent.avoidance_enabled = true
+	Net.unit_event(self, "garrison", [false, spot])
 
 
 func chest_position() -> Vector3:
@@ -459,11 +502,22 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 			if naval:
 				visual.set_health(hp / maxf(max_hp, 1.0))
 		Net.unit_event(self, "hit")
+		_fight_back(source)
 		return
 	if is_hero:
 		_knock_out()
 	else:
 		_die(damage_type)
+
+
+func _fight_back(source: Node) -> void:
+	var attacker := source as Unit
+	var ai := controller as AIController
+	if attacker == null or ai == null or puppet or not can_gather() or not attacker.is_targetable() or not GameConfig.is_enemy(player, attacker.player):
+		return
+	if combat == null or combat.current() == null or not ai.is_idle():
+		return
+	ai.command(Command.attack(attacker))
 
 
 func _pay_bounty(source: Node) -> void:
@@ -595,6 +649,20 @@ func apply_state(at: Vector3, yaw: float, speed: float, health: float, state: Li
 
 
 func apply_event(kind: String, args: Array) -> void:
+	if kind == "garrison" and args.size() >= 2:
+		var inside := bool(args[0])
+		_inside = inside
+		visible = not inside
+		if inside:
+			_layer_outside = collision_layer if collision_layer != 0 else _layer_outside
+			collision_layer = 0
+			set_selected(false)
+		else:
+			collision_layer = _layer_outside if _layer_outside != 0 else GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+			global_position = args[1]
+			_net_position = args[1]
+			_follow = args[1]
+		return
 	if kind == "naval_volley":
 		Naval.volley(self, args[0], args[1])
 		return
@@ -744,9 +812,9 @@ func _physics_process(delta: float) -> void:
 	agent.velocity = horizontal
 	if _has_safe_velocity and not (controller is DirectController):
 		horizontal = _safe_velocity.limit_length(top_speed if wants_to_move else walk_speed * IDLE_NUDGE_FACTOR)
-	if controller is DirectController and horizontal.length() > 0.01:
+	if horizontal.length() > 0.01:
 		var ahead := global_position + horizontal.normalized() * DEEP_WATER_LOOKAHEAD
-		if WorldMap.is_deep_water(ahead.x, ahead.z):
+		if WorldMap.is_deep_water(ahead.x, ahead.z) and not WorldMap.is_deep_water(global_position.x, global_position.z):
 			horizontal = Vector3.ZERO
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
@@ -1094,7 +1162,7 @@ func _do_work(target: Node3D, delta: float) -> void:
 	var site := target as ResourceSite
 	if site:
 		if site.needs_kill():
-			_hunt(site)
+			_hunt(site, delta)
 			return
 		var got := site.take(gather_rate_for(site) * delta)
 		if got > 0.0 and site.kind != Modes.DANCE:
@@ -1104,6 +1172,9 @@ func _do_work(target: Node3D, delta: float) -> void:
 		return
 	var building := target as Building
 	if building and building.player == player:
+		if building.is_complete() and not is_wagon():
+			building.repair(build_rate_for(building) * delta)
+			return
 		building.add_build(build_rate_for(building) * delta)
 		if is_wagon() and building.is_complete():
 			life = Life.DEAD
@@ -1113,15 +1184,50 @@ func _do_work(target: Node3D, delta: float) -> void:
 			queue_free()
 
 
-func _hunt(site: ResourceSite) -> void:
+func _hunting_range() -> float:
+	var hunting := Techs.tactic_action(unit_name, HUNT_ACTION)
+	if hunting.is_empty():
+		return 0.0
+	var typed: Variant = hunting.get("typedmaxrange", [])
+	for entry: Variant in (typed if typed is Array else [typed]):
+		if entry is Dictionary and str(entry.get("@type", "")) == HUNTED_TYPE:
+			return float(entry.get("#text", 0.0))
+	return float(hunting.get("maxrange", 0.0))
+
+
+func _hunt(site: ResourceSite, delta: float) -> void:
+	var musket := combat.ranged if combat else null
+	if musket and not naval:
+		combat.retarget(site.chest_position())
+		if combat.can_attack(musket):
+			combat.start(musket, site.chest_position(), null, 0.0)
+		return
+	if site != _hunt_site:
+		_hunt_site = site
+		_hunt_left = -1.0
+	if _hunt_left < 0.0:
+		var anim_name := ""
+		if visual and combat and combat.ranged and visual.has_action(combat.ranged.anim):
+			anim_name = combat.ranged.anim
+		elif visual and visual.has_action("RangedAttack"):
+			anim_name = "RangedAttack"
+		var length := visual.action_length(anim_name) if anim_name != "" else HUNT_FALLBACK
+		_hunt_left = maxf(length * HUNT_HIT_SHARE, 0.1)
+		if anim_name != "":
+			visual.play_action(anim_name, false, -1.0, 0.0)
+			Net.unit_event(self, "action", [anim_name, false, -1.0, 0.0])
+		return
+	_hunt_left -= delta
+	if _hunt_left >= 0.0:
+		return
+	_hunt_left = -1.0
+	var aim := site.chest_position()
+	var direction := (aim - chest_position()).normalized()
+	if visual:
+		visual.show_shot(direction, aim, true)
+	Net.unit_event(self, "shot", [direction, aim, true])
+	Sfx.play_at("MusketShot", chest_position() + direction * 0.6)
 	site.kill()
-	var anim_name := "RangedAttack" if visual and visual.has_action("RangedAttack") else ""
-	if anim_name != "":
-		visual.play_action(anim_name, false, -1.0, 0.0)
-		Net.unit_event(self, "action", [anim_name, false, -1.0, 0.0])
-	var muzzle := chest_position() + (site.global_position - global_position).normalized() * 0.6
-	Effects.muzzle(get_tree().current_scene, muzzle, (site.global_position - global_position).normalized())
-	Sfx.play_at("MusketShot", muzzle)
 
 
 func _process(_delta: float) -> void:

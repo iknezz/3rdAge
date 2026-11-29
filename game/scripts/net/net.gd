@@ -255,8 +255,8 @@ func request_power(caster: Unit, power_name: String, target: Unit, point: Vector
 	_power.rpc_id(1, id_of(caster), power_name, id_of(target) if target else -1, point)
 
 
-func request_train(building: Building, unit_name: String) -> void:
-	_train.rpc_id(1, id_of(building), unit_name)
+func request_train(building: Building, unit_name: String, stack := 1) -> void:
+	_train.rpc_id(1, id_of(building), unit_name, stack)
 
 
 func request_research(building: Building, tech: String) -> void:
@@ -752,11 +752,11 @@ func _power(id: int, power_name: String, target_id: int, point: Vector3) -> void
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _train(id: int, unit_name: String) -> void:
+func _train(id: int, unit_name: String, stack: int) -> void:
 	var building := node_of(id) as Building
 	if not is_host() or not _owned_by_sender(building):
 		return
-	var problem := building.train(unit_name)
+	var problem := building.train(unit_name, stack)
 	if problem != "":
 		notify(building.player, "Can't train %s: %s" % [str(AssetCache.unit(unit_name).get("display_name", unit_name)), problem])
 

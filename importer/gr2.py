@@ -610,6 +610,9 @@ def rebind_sheared(bones, sheared):
         bone.inverse_bind = inverse.T.reshape(16)
 
 
+IMAGE_SUFFIXES = (".tga", ".bmp", ".dds", ".png", ".jpg")
+
+
 def texture_archive_path(source):
     text = source.replace("\\", "/")
     marker = text.lower().find("/art/")
@@ -619,9 +622,15 @@ def texture_archive_path(source):
 
 def find_texture(archive_set, source):
     path = texture_archive_path(source)
+    folder, _, name = path.rpartition("/")
+    bare = name.rsplit(".", 1)[0] if name.lower().endswith(IMAGE_SUFFIXES) else name
     entry = archive_set.get(path)
+    if entry is None and bare != name:
+        entry = archive_set.get(f"{folder}/{bare}.ddt")
     if entry is None:
-        matches = archive_set.glob("*/" + path.rsplit("/", 1)[-1].lower())
+        matches = archive_set.glob("*/" + name.lower())
+        if not matches and bare != name:
+            matches = archive_set.glob("*/" + bare.lower() + ".ddt")
         entry = matches[0] if len(matches) == 1 else None
     return entry
 
