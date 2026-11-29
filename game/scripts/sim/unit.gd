@@ -12,6 +12,7 @@ const ACCELERATION := 30.0
 const DODGE_TECH := "YPDodge"
 const DODGE_POWER := "ypPowerDodge"
 const DODGE_FLASH := 0.3
+const MOVE_STRIDE := 2
 const TURN_RATE := 10.0
 const DEEP_WATER_LOOKAHEAD := 0.8
 const CAPSULE_RADIUS := 0.35
@@ -751,10 +752,14 @@ func _physics_process(delta: float) -> void:
 	_rest_check -= delta
 	if _rest_time < REST_DELAY or _rest_check <= 0.0:
 		_rest_check = REST_CHECK
-		move_and_slide()
-		var below := _unit_below()
-		if below:
-			_step_off(below)
+		var stride := 1 if controller is DirectController else MOVE_STRIDE
+		if (Engine.get_physics_frames() + get_instance_id()) % stride == 0:
+			velocity *= stride
+			move_and_slide()
+			velocity /= stride
+			var below := _unit_below()
+			if below:
+				_step_off(below)
 	else:
 		velocity = Vector3.ZERO
 	var face := intent.face

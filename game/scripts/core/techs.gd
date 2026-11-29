@@ -2,6 +2,7 @@ extends Node
 
 signal researched(player: int, tech: String)
 signal changed(player: int)
+signal revolted(player: int, tech: String)
 
 const PREFIX := "tech:"
 const AGE_TECH_NAMES := ["", "Colonialize", "Fortressize", "Industrialize", "Imperialize"]
@@ -17,7 +18,9 @@ const ACTION_FIELDS := {"damage": "damage", "maximumrange": "maxrange", "damagea
 const HIDDEN_FLAGS := ["HomeCity", "AgeUpgrade"]
 const SALOON_TECHS := ["SaloonTechOutlawPistol", "SaloonTechOutlawRider", "SaloonTechOutlawRifleman"]
 const WATER_SALOON_TECH := "SaloonTechPirate"
-const BLOCKING_EFFECTS := ["initiaterevolution", "setage", "blockade", "transformunit", "resourceexchange"]
+const BLOCKING_EFFECTS := ["setage", "blockade", "transformunit", "resourceexchange"]
+const REVOLT_FLAG := "RevoltTech"
+const REVOLUTION := "XPRevolution"
 const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
 const INFINITE_FLAG := "YPInfiniteTech"
 const ALLY_FLAG := "YPConsulateTech"
@@ -129,6 +132,11 @@ func has_player(player: int) -> bool:
 
 func civ_of(player: int) -> String:
 	return str(_state.get(player, {}).get("civ", MatchSetup.civ_selector(player)))
+
+
+func civ_rules_of(civ: String) -> Dictionary:
+	_load()
+	return civs.get(civ, {})
 
 
 func civ_rules(player: int) -> Dictionary:
@@ -288,6 +296,9 @@ func _apply_effect(player: int, state: Dictionary, effect: Dictionary) -> void:
 	var kind := str(effect.get("type", "")).to_lower()
 	var target := str(effect.get("target", ""))
 	match kind:
+		"initiaterevolution":
+			state["revolted"] = true
+			revolted.emit(player, str(state["order"].back()) if not (state["order"] as Array).is_empty() else REVOLUTION)
 		"techstatus":
 			var wanted := str(effect.get("status", "")).to_lower()
 			if wanted == "active":
@@ -747,9 +758,15 @@ func _consulate_items(player: int, items: Array) -> Array:
 	return result
 
 
+func revolted_player(player: int) -> bool:
+	return bool(_state.get(player, {}).get("revolted", false)) or is_active(player, REVOLUTION)
+
+
 func _offered(player: int, name: String) -> bool:
 	var data := entry(name)
 	if data.is_empty() or is_active(player, name) or status(player, name) != "obtainable":
+		return false
+	if (data.get("flags", []) as Array).has(REVOLT_FLAG) and revolted_player(player):
 		return false
 	for flag: Variant in data.get("flags", []):
 		if HIDDEN_FLAGS.has(str(flag)):

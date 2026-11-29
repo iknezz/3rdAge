@@ -444,6 +444,8 @@ func _research(workers: Array, soldiers: Array) -> void:
 		if not building.is_complete() or building.queue.size() >= QUEUE_DEPTH or building.queue.any(func(entry: String) -> bool: return Building.is_tech_entry(entry)):
 			continue
 		for tech: String in building.techs_offered():
+			if (Techs.entry(tech).get("flags", []) as Array).has(Techs.REVOLT_FLAG):
+				continue
 			if Techs.problem(player, tech) != "":
 				continue
 			var price := Techs.cost(player, tech)

@@ -3,7 +3,8 @@ extends Node
 
 const NATIONS := ["British", "XPSioux", "Japanese", "Indians", "XPAztec"]
 const TEST_XP := 150000.0
-const CITY_NATIONS := ["British", "XPSioux", "Japanese", "Indians"]
+const ONLY_ARGUMENT := "--deck-only="
+const CITY_NATIONS := ["British", "XPSioux", "XPIroquois", "XPAztec", "Japanese", "Indians"]
 
 
 func _city(nation: String) -> void:
@@ -21,6 +22,24 @@ func _city(nation: String) -> void:
 	for building: Dictionary in buildings:
 		names.append("%s at %s" % [str(building["entry"].get("name", "")), str((building["node"] as Node3D).global_position.snapped(Vector3.ONE * 0.1))])
 	var camera: Camera3D = view.get("_camera")
+	print("DECK city %s: %d walkers on %d path nodes" % [civ, (view.get("_walkers") as Array).size(), (view.get("_waypoints") as Array).size()])
+	var walkers: Array = view.get("_walkers")
+	var animated := 0
+	for walker: Dictionary in walkers:
+		var walker_node := walker["node"] as UnitVisual
+		if is_instance_valid(walker_node) and walker_node.tree != null and walker_node.locomotion_blend() > 0.0:
+			animated += 1
+	print("DECK city %s: %d of %d walkers animated" % [civ, animated, walkers.size()])
+	if not walkers.is_empty():
+		var first := walkers[0]["node"] as UnitVisual
+		var close := Camera3D.new()
+		view.add_child(close)
+		close.look_at_from_position(first.global_position + Vector3(2.2, 1.6, 2.2), first.global_position + Vector3.UP * 0.8)
+		close.current = true
+		await _wait(0.2)
+		_shot("city_%s_0_walker" % civ)
+		close.queue_free()
+		camera.current = true
 	print("DECK city %s: city model %s, buildings %s, camera %s looking %s fov %.0f" % [civ, city != null and city.model != null, ", ".join(names),
 		str(camera.global_position.snapped(Vector3.ONE * 0.1)), str((-camera.global_basis.z).snapped(Vector3.ONE * 0.01)), camera.fov])
 	if not buildings.is_empty():
@@ -28,6 +47,32 @@ func _city(nation: String) -> void:
 		var screen := camera.unproject_position(target.global_position)
 		var picked: Dictionary = view.call("_picked", screen)
 		print("DECK city %s: pick at %s -> %s" % [civ, str(screen), str(picked.get("entry", {}).get("name", "-"))])
+	view.call("toggle_roam")
+	await _wait(1.0)
+	var explorer: UnitVisual = view.get("_explorer")
+	if explorer:
+		var aligned := 0
+		var waypoints: Array = view.get("_waypoints")
+		for point: Vector3 in waypoints:
+			var ground: Variant = view.call("_ground_at", point + Vector3.UP, 3.0)
+			if ground != null and absf(float(ground) - point.y) < 0.3:
+				aligned += 1
+		var before := explorer.global_position
+		_press(KEY_W, true)
+		await _wait(2.0)
+		_press(KEY_W, false)
+		await _wait(0.2)
+		print("DECK city %s: walking as %s moved %.1f m (from %s to %s), animated %s, ground matches %d of %d path nodes" % [civ, str(view.call("explorer_unit")), explorer.global_position.distance_to(before),
+			str(before.snapped(Vector3.ONE * 0.1)), str(explorer.global_position.snapped(Vector3.ONE * 0.1)), explorer.tree != null, aligned, waypoints.size()])
+		var eye := explorer.global_position + Vector3.UP * HomeCityView.ROAM_EYE
+		var camera_now: Camera3D = view.get("_camera")
+		var behind: Dictionary = view.call("_ray", eye, eye + (camera_now.global_position - eye).normalized() * HomeCityView.ROAM_DISTANCE)
+		print("DECK city %s: camera %.2f m from the explorer, view ray hits %s at %s" % [civ, camera_now.global_position.distance_to(eye), str((behind.get("collider") as Node).get_meta("source", "")) if behind.get("collider") is Node else "-", str(behind.get("position", "-"))])
+		_shot("city_%s_4_walk" % civ)
+		view.call("toggle_roam")
+		print("DECK city %s: walk mode off: %s" % [civ, not bool(view.call("is_roaming"))])
+	else:
+		print("DECK city %s: walk mode did not start" % civ)
 	for prop: Dictionary in HomeCity.props_of(civ):
 		if str(prop.get("unit", "")) != "" and HomeCity.prop_problem(civ, prop) == "" and not HomeCity.props_owned(civ).has(str(prop["name"])):
 			HomeCity.add_prop(civ, prop)
@@ -58,10 +103,16 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await _wait(1.5)
 	var saved: Dictionary = HomeCity.career.duplicate(true)
+	var only: Array[String] = []
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with(ONLY_ARGUMENT):
+			only.assign(argument.substr(ONLY_ARGUMENT.length()).split(",", false))
 	for nation: String in CITY_NATIONS:
-		await _city(nation)
+		if only.is_empty() or only.has(nation):
+			await _city(nation)
 	for nation: String in NATIONS:
-		await _nation(nation)
+		if only.is_empty():
+			await _nation(nation)
 	HomeCity.career = saved
 	_check_shipping()
 	print("DECK done")
@@ -136,6 +187,14 @@ func _check_shipping() -> void:
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
 	await RenderingServer.frame_post_draw
+
+
+func _press(key: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.keycode = key
+	event.pressed = down
+	Input.parse_input_event(event)
 
 
 func _shot(label: String) -> void:

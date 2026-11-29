@@ -145,6 +145,9 @@ units in `units/`), `camera` (`at`, `forward`, `up`, `fov` in radians), `lightse
 (the .lgt values), `buildings` (`name`, `title`, `rollover`, `unit`, `bone`, `camera`, `customization`)
 and `props` (`name`, `type`, `title`, `description`, `level`, `unit`, `bone`, `building`, `icon`,
 `variation`, `lightset`, `lightset_values`, `active`). Cards have `revolt` for revolution cards.
+The top level also has `walker_groups` (culture group name: the cultures it covers) and `walkers`
+(`unit` the data-only `HCWalker_<group>_<name>` unit, `group`, `min`, `max`, `speed`): the citizens
+who stroll between the city skeleton's path nodes.
 
 ## Campaigns (`campaigns.json`)
 

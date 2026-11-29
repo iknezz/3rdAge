@@ -25,6 +25,13 @@ const RESOURCE_DISTANCE := 260.0
 const DANCER_BONE := "dancer"
 const FIRE_COMPONENT := "FireComp"
 const IDLE_ANIM := "Idle"
+const STATE_IDLE := "StateIdle1_Idle"
+const STATE_PREFIX := "State"
+const STATE_IDLE_WORD := "_Idle"
+static var _still_cache: Dictionary = {}
+const STATE_MIN := 0.5
+var _states: Array[String] = []
+var _state_timer := 0.0
 var _fire_slots: Array[Dictionary] = []
 var _dance_level := 0
 
@@ -517,7 +524,40 @@ func _start_modes() -> bool:
 	return true
 
 
+func _start_states() -> bool:
+	var anims: Dictionary = _scope().get("anims", {})
+	if anims.has(IDLE_ANIM):
+		return false
+	_states.clear()
+	var prefix := STATE_IDLE
+	if not anims.keys().any(func(key: Variant) -> bool: return str(key).begins_with(STATE_IDLE)):
+		prefix = ""
+		for key: String in anims:
+			if key.begins_with(STATE_PREFIX) and key.contains(STATE_IDLE_WORD):
+				prefix = key.substr(0, key.find(STATE_IDLE_WORD) + STATE_IDLE_WORD.length())
+				break
+	if prefix == "":
+		return false
+	for key: String in anims:
+		if key.begins_with(prefix):
+			_states.append(key)
+	if _states.is_empty():
+		return false
+	_next_state()
+	set_process(true)
+	return true
+
+
+func _next_state() -> void:
+	_state_timer = maxf(play_once(_states[_random.randi() % _states.size()], false), STATE_MIN)
+
+
 func _process(delta: float) -> void:
+	if not _states.is_empty() and model != null:
+		_state_timer -= delta
+		if _state_timer <= 0.0:
+			_next_state()
+		return
 	if _modes.is_empty() or model == null:
 		set_process(false)
 		return
@@ -544,13 +584,14 @@ func _process(delta: float) -> void:
 
 
 func _start_idle() -> void:
-	if _start_modes():
+	if _start_modes() or _start_states():
 		return
 	var key := "%s|%s" % [manifest.get("unit", ""), model_file]
 	if not _idle_cache.has(key):
 		_idle_cache[key] = _compose_idle()
 	var animation: Animation = _idle_cache[key]
 	if animation == null:
+		_hold_still_pose(key)
 		return
 	var library := AnimationLibrary.new()
 	library.add_animation(IDLE, animation)
@@ -570,6 +611,33 @@ func _compose_idle() -> Animation:
 		return null
 	var animation := UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), (variants[0] as Dictionary).get("layers", []), true)
 	return animation if animation and _moves(animation) else null
+
+
+func _hold_still_pose(key: String) -> void:
+	var skeletons := model.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		return
+	if not _still_cache.has(key):
+		var variants: Array = _scope().get("anims", {}).get(IDLE_ANIM, {}).get("variants", [])
+		_still_cache[key] = UnitVisual.build_animation(model, skeletons[0] as Skeleton3D, manifest.get("clips", {}), (variants[0] as Dictionary).get("layers", []), false) if not variants.is_empty() else null
+	var still: Animation = _still_cache[key]
+	if still == null:
+		return
+	var skeleton := skeletons[0] as Skeleton3D
+	for track in still.get_track_count():
+		if still.track_get_key_count(track) == 0:
+			continue
+		var bone := skeleton.find_bone(String(still.track_get_path(track).get_concatenated_subnames()))
+		if bone < 0:
+			continue
+		var value: Variant = still.track_get_key_value(track, 0)
+		match still.track_get_type(track):
+			Animation.TYPE_POSITION_3D:
+				skeleton.set_bone_pose_position(bone, value)
+			Animation.TYPE_ROTATION_3D:
+				skeleton.set_bone_pose_rotation(bone, value)
+			Animation.TYPE_SCALE_3D:
+				skeleton.set_bone_pose_scale(bone, value)
 
 
 static func _moves(animation: Animation) -> bool:

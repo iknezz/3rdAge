@@ -109,14 +109,14 @@ func _apply_mode() -> void:
 		else:
 			controller.set_pitch_limits(-80.0, 70.0)
 	if not first:
-		camera.cull_mask = ALL_LAYERS
+		camera.cull_mask = ALL_LAYERS if mode == Mode.RTS else ALL_LAYERS & ~GameConfig.layer_bit(GameConfig.RENDER_RTS_ONLY)
 		if target and target.visual:
 			target.visual.set_first_person(false)
 
 
 func _finish_blend() -> void:
 	if mode == Mode.FIRST_PERSON:
-		camera.cull_mask = ALL_LAYERS & ~GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
+		camera.cull_mask = ALL_LAYERS & ~GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN) & ~GameConfig.layer_bit(GameConfig.RENDER_RTS_ONLY)
 		if target and target.visual:
 			target.visual.set_first_person(true)
 

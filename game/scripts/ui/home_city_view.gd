@@ -15,14 +15,39 @@ const SUN_ENERGY := 0.5
 const AMBIENT_ENERGY := 0.8
 const CAM_AXES := Vector3(1, 1, -1)
 const FALLBACK_FOV := 40.0
-const WATER_COLOR := Color(0.16, 0.24, 0.36)
-const WATER_ROUGHNESS := 0.08
-const WATER_METALLIC := 0.35
+const PATH_BONE := "pathnode"
+const HARBOUR_WATER := Color(0.06, 0.13, 0.2, 0.96)
+const WALK_SHARE := 0.6
+const RUN_SHARE := 2.0
+const NEAR_WAYPOINTS := 3
+const ARRIVE := 0.3
+const WALK_TURN := 6.0
 const FLY_SECONDS := 0.7
 const ESTATES := ["Mansion", "Estate"]
 const PANEL_WIDTH := 430.0
 const ROW_ICON := 44.0
 const HELP := "Right-drag turns, middle-drag or W A S D moves, the wheel zooms. Click a building to see its cards."
+const ROAM_HELP := "W A S D walks, Shift runs, right-drag turns the camera, the wheel zooms. Press Walk again or Esc to stop."
+const ROAM_LABEL := "Walk"
+const ROAM_STOP := "Stop walking"
+const ROAM_FALLBACK_SPEED := 4.5
+const ROAM_MIN := 1.5
+const ROAM_MAX := 25.0
+const ROAM_DISTANCE := 5.0
+const ROAM_PITCH := 0.3
+const ROAM_EYE := 1.4
+const ROAM_STEP := 0.6
+const ROAM_FALL := 30.0
+const ROAM_CHEST := 1.0
+const ROAM_RADIUS := 0.35
+const ROAM_TURN := 10.0
+const ROAM_SKY := 200.0
+const CAMERA_MARGIN := 0.3
+const ROAM_SETTLE_FRAMES := 2
+const CAMERA_NEAR := 1.6
+const ROAM_SOLID := 1
+const ROAM_SEE_THROUGH := 2
+const CAMERA_FLAT_PITCH := 0.05
 
 var _civ := ""
 var _scene: Dictionary = {}
@@ -46,6 +71,16 @@ var _title: Label = null
 var _status: Label = null
 var _panel: Control = null
 var _fly: Tween = null
+var _walkers: Array[Dictionary] = []
+var _waypoints: Array[Vector3] = []
+var _roam_button: Button = null
+var _explorer: UnitVisual = null
+var _roam_walk := ROAM_FALLBACK_SPEED
+var _roam_run := ROAM_FALLBACK_SPEED
+var _collision_built := false
+var _saved_view: Array = []
+var _background: ObjectVisual = null
+var _roam_starting := false
 
 
 func _ready() -> void:
@@ -78,13 +113,15 @@ func _build_overlay() -> void:
 	buttons.offset_top = -56
 	buttons.offset_bottom = -18
 	add_child(buttons)
-	for entry: Array in [["Cards and Decks", func() -> void: _open_deck("")], ["Customize", _show_customize], ["Explorer", _show_explorer], ["Close", close]]:
+	for entry: Array in [["Cards and Decks", func() -> void: _open_deck("")], ["Customize", _show_customize], ["Explorer", _show_explorer], [ROAM_LABEL, toggle_roam], ["Close", close]]:
 		var button := Button.new()
 		button.text = str(entry[0])
 		button.custom_minimum_size = Vector2(170, 36)
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(entry[1])
 		buttons.add_child(button)
+		if entry[0] == ROAM_LABEL:
+			_roam_button = button
 	_status = Label.new()
 	_status.text = HELP
 	_status.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -115,6 +152,11 @@ func _load_city() -> void:
 		_world.queue_free()
 	_buildings.clear()
 	_props.clear()
+	_walkers.clear()
+	_waypoints.clear()
+	_explorer = null
+	_background = null
+	_collision_built = false
 	_world = Node3D.new()
 	_viewport.add_child(_world)
 	_title.text = "%s  -  Home City Level %d" % [HomeCity.city_name(_civ), HomeCity.level_of(_civ)]
@@ -137,13 +179,11 @@ func _load_city() -> void:
 	_city = _visual(str(_scene.get("city", "")))
 	var water := _visual(str(_scene.get("water", "")))
 	if water:
-		var surface := StandardMaterial3D.new()
-		surface.albedo_color = WATER_COLOR
-		surface.roughness = WATER_ROUGHNESS
-		surface.metallic = WATER_METALLIC
+		var surface := Field.water_material(false)
+		surface.set_shader_parameter("deep_color", HARBOUR_WATER)
 		for mesh: MeshInstance3D in water.find_children("*", "MeshInstance3D", true, false):
 			mesh.material_override = surface
-	_visual(str(_scene.get("background", "")))
+	_background = _visual(str(_scene.get("background", "")))
 	for building: Dictionary in _scene.get("buildings", []):
 		var unit := str(building.get("unit", ""))
 		if unit == "" or AssetCache.unit(unit).is_empty():
@@ -156,13 +196,71 @@ func _load_city() -> void:
 			node.global_transform = at
 			_buildings.append({"entry": building, "node": node})
 	_apply_props()
+	_spawn_walkers()
 	_start_camera(_scene.get("camera", {}))
+
+
+func _spawn_walkers() -> void:
+	if _city == null or _city.model == null or not HomeCity.is_ready():
+		return
+	for skeleton: Skeleton3D in _city.model.find_children("*", "Skeleton3D", true, false):
+		for index in skeleton.get_bone_count():
+			if skeleton.get_bone_name(index).to_lower().contains(PATH_BONE):
+				_waypoints.append((skeleton.global_transform * skeleton.get_bone_global_pose(index)).origin)
+	if _waypoints.size() < 2:
+		return
+	var culture := AssetCache.culture_of(_civ)
+	var groups: Dictionary = HomeCity.data.get("walker_groups", {})
+	var random := RandomNumberGenerator.new()
+	random.seed = hash(_civ)
+	for walker: Dictionary in HomeCity.data.get("walkers", []):
+		if not (groups.get(str(walker.get("group", "")), []) as Array).has(culture) or AssetCache.unit(str(walker.get("unit", ""))).is_empty():
+			continue
+		for count in random.randi_range(int(walker.get("min", 1)), int(walker.get("max", 1))):
+			var visual := UnitVisual.new()
+			_world.add_child(visual)
+			if not visual.build(str(walker["unit"]), {}, 0):
+				visual.queue_free()
+				continue
+			var speed := float(walker.get("speed", 2.0)) * GameConfig.AOE3_UNIT_SCALE * WALK_SHARE
+			visual.finish(speed, speed * RUN_SHARE)
+			var start := random.randi() % _waypoints.size()
+			visual.global_position = _waypoints[start]
+			_walkers.append({"node": visual, "at": start, "to": _next_waypoint(start, random), "speed": speed, "random": random})
+
+
+func _next_waypoint(from: int, random: RandomNumberGenerator) -> int:
+	var nearest: Array = []
+	for index in _waypoints.size():
+		if index != from:
+			nearest.append([_waypoints[index].distance_to(_waypoints[from]), index])
+	nearest.sort()
+	return int(nearest[random.randi() % mini(NEAR_WAYPOINTS, nearest.size())][1])
+
+
+func _walk(delta: float) -> void:
+	for walker: Dictionary in _walkers:
+		var node: UnitVisual = walker["node"]
+		if not is_instance_valid(node):
+			continue
+		var goal: Vector3 = _waypoints[int(walker["to"])]
+		var offset := goal - node.global_position
+		var flat := Vector3(offset.x, 0.0, offset.z)
+		var speed := float(walker["speed"])
+		if flat.length() < speed * delta * 2.0 + ARRIVE:
+			walker["at"] = walker["to"]
+			walker["to"] = _next_waypoint(int(walker["at"]), walker["random"])
+			continue
+		node.global_position += offset.normalized() * minf(speed * delta, offset.length())
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(-flat.x, -flat.z), 1.0 - exp(-WALK_TURN * delta))
+		node.set_locomotion_speed(speed)
 
 
 func _visual(unit: String) -> ObjectVisual:
 	if unit == "" or AssetCache.unit(unit).is_empty():
 		return null
 	var node := ObjectVisual.new()
+	node.animate = true
 	_world.add_child(node)
 	node.build(unit, 0)
 	return node
@@ -333,11 +431,11 @@ func _gui_input(event: InputEvent) -> void:
 				_panning = button.pressed
 			MOUSE_BUTTON_WHEEL_UP:
 				if button.pressed:
-					_distance = clampf(_distance / ZOOM_FACTOR, MIN_DISTANCE, MAX_DISTANCE)
+					_distance = clampf(_distance / ZOOM_FACTOR, _zoom_min(), _zoom_max())
 					_place_camera()
 			MOUSE_BUTTON_WHEEL_DOWN:
 				if button.pressed:
-					_distance = clampf(_distance * ZOOM_FACTOR, MIN_DISTANCE, MAX_DISTANCE)
+					_distance = clampf(_distance * ZOOM_FACTOR, _zoom_min(), _zoom_max())
 					_place_camera()
 			MOUSE_BUTTON_LEFT:
 				if button.pressed:
@@ -349,7 +447,7 @@ func _gui_input(event: InputEvent) -> void:
 			_yaw -= motion.relative.x * ORBIT_SPEED
 			_pitch = clampf(_pitch + motion.relative.y * ORBIT_SPEED, MIN_PITCH, MAX_PITCH)
 			_place_camera()
-		elif _panning:
+		elif _panning and not is_roaming():
 			_pan(Vector2(-motion.relative.x, -motion.relative.y) * PAN_SPEED * _distance)
 		_update_hover(motion.position)
 
@@ -362,7 +460,11 @@ func _pan(amount: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	_walk(delta)
 	if _panel or _camera == null:
+		return
+	if is_roaming():
+		_roam(delta)
 		return
 	var move := Vector2.ZERO
 	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
@@ -522,6 +624,246 @@ func _show_explorer() -> void:
 			_show_explorer())
 
 
+func is_roaming() -> bool:
+	return _explorer != null and is_instance_valid(_explorer)
+
+
+func toggle_roam() -> void:
+	if is_roaming():
+		_stop_roam()
+	else:
+		_start_roam()
+
+
+func _zoom_min() -> float:
+	return ROAM_MIN if is_roaming() else MIN_DISTANCE
+
+
+func _zoom_max() -> float:
+	return ROAM_MAX if is_roaming() else MAX_DISTANCE
+
+
+func explorer_unit() -> String:
+	for unit_name: Variant in Techs.civ_rules_of(_civ).get("starting_units", []):
+		if Techs.types_of(str(unit_name)).has("hero") and not AssetCache.unit(str(unit_name)).is_empty():
+			return str(unit_name)
+	return "Explorer"
+
+
+func _start_roam() -> void:
+	if _world == null or _city == null or _roam_starting:
+		return
+	_roam_starting = true
+	_close_panel()
+	if _build_collision():
+		for frame in ROAM_SETTLE_FRAMES:
+			await get_tree().physics_frame
+	_roam_starting = false
+	if _world == null or not is_inside_tree():
+		return
+	var unit_name := explorer_unit()
+	var visual := UnitVisual.new()
+	_world.add_child(visual)
+	if not visual.build(unit_name, {"Civ": _civ}, GameConfig.LOCAL_PLAYER):
+		visual.queue_free()
+		return
+	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
+	_roam_walk = float(proto.get("maxvelocity", ROAM_FALLBACK_SPEED)) * GameConfig.AOE3_UNIT_SCALE
+	_roam_run = maxf(float(proto.get("maxrunvelocity", proto.get("maxvelocity", ROAM_FALLBACK_SPEED))), float(proto.get("maxvelocity", ROAM_FALLBACK_SPEED))) * GameConfig.AOE3_UNIT_SCALE
+	_roam_run = maxf(_roam_run, _roam_walk * RUN_SHARE)
+	visual.finish(_roam_walk, _roam_run)
+	visual.set_ring_hidden(true)
+	visual.global_position = _roam_start()
+	visual.rotation.y = _yaw
+	_explorer = visual
+	_saved_view = [_focus, _yaw, _pitch, _distance]
+	_pitch = ROAM_PITCH
+	_distance = ROAM_DISTANCE
+	_follow_camera()
+	_hover.visible = false
+	_status.text = ROAM_HELP
+	if _roam_button:
+		_roam_button.text = ROAM_STOP
+
+
+func _stop_roam() -> void:
+	if is_roaming():
+		_explorer.queue_free()
+	_explorer = null
+	if _saved_view.size() == 4:
+		_focus = _saved_view[0]
+		_yaw = _saved_view[1]
+		_pitch = _saved_view[2]
+		_distance = _saved_view[3]
+		_place_camera()
+	_status.text = HELP
+	if _roam_button:
+		_roam_button.text = ROAM_LABEL
+
+
+func _roam_start() -> Vector3:
+	var candidates: Array = []
+	for point in _waypoints:
+		candidates.append([point.distance_to(_focus), point])
+	candidates.sort_custom(func(a: Array, b: Array) -> bool: return float(a[0]) < float(b[0]))
+	for entry: Array in candidates:
+		var point: Vector3 = entry[1]
+		var ground: Variant = _ground_at(point + Vector3.UP * ROAM_STEP, ROAM_STEP * 2.0)
+		if ground != null:
+			return Vector3(point.x, float(ground), point.z)
+	var sky: Variant = _ground_at(Vector3(_focus.x, ROAM_SKY, _focus.z), ROAM_SKY * 2.0)
+	return Vector3(_focus.x, float(sky) if sky != null else _focus.y, _focus.z)
+
+
+func _build_collision() -> bool:
+	if _collision_built:
+		return false
+	_collision_built = true
+	var sources: Array[Node3D] = [_city, _background]
+	for building: Dictionary in _buildings:
+		sources.append(building["node"])
+	sources.append_array(_props)
+	for source: Node3D in sources:
+		if source == null or not is_instance_valid(source):
+			continue
+		for mesh_instance: MeshInstance3D in source.find_children("*", "MeshInstance3D", true, false):
+			if mesh_instance.mesh == null:
+				continue
+			var posed: Mesh = mesh_instance.mesh
+			if mesh_instance.skin and mesh_instance.get_node_or_null(mesh_instance.skeleton) is Skeleton3D:
+				posed = mesh_instance.bake_mesh_from_current_skeleton_pose()
+			if posed == null:
+				continue
+			var solid := PackedVector3Array()
+			var see_through := PackedVector3Array()
+			for surface in posed.get_surface_count():
+				if surface >= mesh_instance.mesh.get_surface_count():
+					continue
+				if _solid(mesh_instance.mesh.surface_get_material(surface)):
+					solid.append_array(_surface_faces(posed, surface))
+				else:
+					see_through.append_array(_surface_faces(posed, surface))
+			var label := "%s/%s" % [str((source as ObjectVisual).manifest.get("unit", "")) if source is ObjectVisual else source.name, mesh_instance.name]
+			_add_collision(solid, ROAM_SOLID, label, mesh_instance.global_transform)
+			_add_collision(see_through, ROAM_SEE_THROUGH, label, mesh_instance.global_transform)
+	return true
+
+
+func _add_collision(faces: PackedVector3Array, layer: int, label: String, at: Transform3D) -> void:
+	if faces.is_empty():
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	shape.backface_collision = true
+	var body := StaticBody3D.new()
+	body.collision_layer = layer
+	body.collision_mask = 0
+	body.set_meta("source", label)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	_world.add_child(body)
+	body.global_transform = at
+
+
+static func _solid(material: Material) -> bool:
+	var base := material as BaseMaterial3D
+	if base == null:
+		return true
+	if base.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return false
+	var extras: Variant = base.get_meta("extras", {})
+	return not (extras is Dictionary and (bool(extras.get("aoe3_alphatest", false)) or AssetCache.alpha_tested(str(extras.get("aoe3_texture", "")))))
+
+
+static func _surface_faces(mesh: Mesh, surface: int) -> PackedVector3Array:
+	var arrays := mesh.surface_get_arrays(surface)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	if arrays[Mesh.ARRAY_INDEX] == null:
+		return vertices
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var faces := PackedVector3Array()
+	faces.resize(indices.size())
+	for index in indices.size():
+		faces[index] = vertices[indices[index]]
+	return faces
+
+
+func _ray(from: Vector3, to: Vector3, mask := ROAM_SOLID) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask)
+	return _world.get_world_3d().direct_space_state.intersect_ray(query)
+
+
+func _ground_at(point: Vector3, depth: float) -> Variant:
+	var hit := _ray(point, point + Vector3.DOWN * depth, ROAM_SOLID | ROAM_SEE_THROUGH)
+	return float((hit["position"] as Vector3).y) if not hit.is_empty() else null
+
+
+func _roam(delta: float) -> void:
+	var input := Vector2.ZERO
+	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+		input.x -= 1.0
+	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+		input.x += 1.0
+	if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP):
+		input.y += 1.0
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN):
+		input.y -= 1.0
+	var speed := 0.0
+	if input != Vector2.ZERO:
+		var right := Vector3(cos(_yaw), 0, -sin(_yaw))
+		var ahead := Vector3(-sin(_yaw), 0, -cos(_yaw))
+		var direction := (right * input.x + ahead * input.y).normalized()
+		speed = _roam_run if Input.is_physical_key_pressed(KEY_SHIFT) else _roam_walk
+		if _step_explorer(direction, speed * delta):
+			_explorer.rotation.y = lerp_angle(_explorer.rotation.y, atan2(-direction.x, -direction.z), 1.0 - exp(-ROAM_TURN * delta))
+		else:
+			speed = 0.0
+	_explorer.set_locomotion_speed(speed)
+	_follow_camera()
+
+
+func _step_explorer(direction: Vector3, distance: float) -> bool:
+	var at := _explorer.global_position
+	var chest := at + Vector3.UP * ROAM_CHEST
+	var wall := _ray(chest, chest + direction * (distance + ROAM_RADIUS))
+	if not wall.is_empty():
+		var normal := wall["normal"] as Vector3
+		normal.y = 0.0
+		if normal.length() < 0.01:
+			return false
+		normal = normal.normalized()
+		direction = direction - normal * direction.dot(normal)
+		if direction.length() < 0.05:
+			return false
+		direction = direction.normalized()
+		if not _ray(chest, chest + direction * (distance + ROAM_RADIUS)).is_empty():
+			return false
+	var next := at + direction * distance
+	var ground: Variant = _ground_at(Vector3(next.x, at.y + ROAM_STEP, next.z), ROAM_STEP + ROAM_FALL)
+	if ground == null:
+		return false
+	_explorer.global_position = Vector3(next.x, float(ground), next.z)
+	return true
+
+
+func _follow_camera() -> void:
+	_focus = _explorer.global_position + Vector3.UP * ROAM_EYE
+	var best := _focus
+	var best_reach := -1.0
+	for pitch: float in [_pitch, _pitch * 0.5, CAMERA_FLAT_PITCH]:
+		var direction := Vector3(sin(_yaw) * cos(pitch), sin(pitch), cos(_yaw) * cos(pitch))
+		var blocked := _ray(_focus, _focus + direction * _distance)
+		var reach := _distance if blocked.is_empty() else maxf(_focus.distance_to(blocked["position"] as Vector3) - CAMERA_MARGIN, 0.0)
+		if reach > best_reach:
+			best_reach = reach
+			best = _focus + direction * reach
+		if reach >= minf(CAMERA_NEAR, _distance):
+			break
+	_camera.global_position = best
+	_camera.look_at(_focus, Vector3.UP)
+
+
 func close() -> void:
 	HomeCity.save_career()
 	closed.emit()
@@ -533,5 +875,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		if _panel:
 			_close_panel()
+		elif is_roaming():
+			_stop_roam()
 		else:
 			close()

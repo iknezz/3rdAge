@@ -36,6 +36,8 @@ HERO_SOURCE = "data/sst269.xml.xmb"
 HERO_PREFIX = "Hero"
 HERO_FLAG = "ExplorerUpgrade"
 SCENE_PROP_TYPES = {"Object", "LightSet", "ReplaceVisual"}
+WALKERS_SOURCE = "data/homecityprotounits.xml.xmb"
+WALKER_SCRIPTS = {"citizen"}
 WORD_BREAK = re.compile(r"(?<!^)(?=[A-Z])")
 UNIT_SAFE = re.compile(r"[^A-Za-z0-9_]")
 
@@ -298,6 +300,30 @@ def describe_effect(effect):
     return "%s %s %s" % (target, spaced(subtype).lower(), change)
 
 
+def read_walkers(sources, synthetic):
+    root, _ = sources.xml(WALKERS_SOURCE)
+    if root is None:
+        return {}, []
+    groups = {}
+    walkers = []
+    for child in root:
+        tag = child.tag.lower()
+        if tag == "protounitculturegroup":
+            groups[text(child, "name")] = [units.text(culture).lower() for culture in techs.find_all(child, "culture")]
+        elif tag == "protounit" and text(child, "script").lower() in WALKER_SCRIPTS and text(child, "visual"):
+            name = scene_unit("HCWalker_%s_%s" % (text(child, "culturegroup"), text(child, "name")))
+            synthetic[name] = text(child, "visual")
+            walkers.append({
+                "name": text(child, "name"),
+                "group": text(child, "culturegroup"),
+                "unit": name,
+                "min": int(number(child, "mincount", 1)),
+                "max": int(number(child, "maxcount", 1)),
+                "speed": number(child, "maxwalkvelocity", 2.0),
+            })
+    return groups, walkers
+
+
 def explorer_upgrades(sources, strings, icon, tree):
     root, label = sources.xml(HERO_SOURCE)
     if root is None:
@@ -476,7 +502,8 @@ def build(catalog, civ_section, synthetic=None):
         root, _ = catalog.sources.xml(relative)
         entry["scene"] = read_scene(catalog.sources, civ, root, strings, all_props, synthetic)
         civs[civ] = entry
-    section = {"format": HOMECITY_FORMAT, "levels": read_levels(catalog.sources), "civs": civs}
+    groups, walkers = read_walkers(catalog.sources, synthetic)
+    section = {"format": HOMECITY_FORMAT, "levels": read_levels(catalog.sources), "civs": civs, "walker_groups": groups, "walkers": walkers}
     nuggets = read_nuggets(catalog.sources, strings)
     log.info("homecity %d nations, %d cards, %d nuggets", len(civs), sum(len(entry["cards"]) for entry in civs.values()), len(nuggets.get("nuggets", [])))
     return section, nuggets

@@ -579,6 +579,9 @@ func _effect(effect: Dictionary) -> void:
 			if cinematic and not GameConfig.controls_locked:
 				cinematic.release_if_idle()
 		"AI Func":
+			for army: Variant in main.get("scenario_ais") if main.get("scenario_ais") is Array else []:
+				if army is ScenarioAI and (army as ScenarioAI).player == _int(p.get("PlayerID", 2), 2) and str(p.get("FnName", "")) == "goAheadAndAttack":
+					(army as ScenarioAI).go_ahead()
 			for bot: Variant in main.get("bots") if main.get("bots") is Array else []:
 				if bot is EnemyAI and (bot as EnemyAI).player == _int(p.get("PlayerID", 2), 2):
 					match str(p.get("FnName", "")):

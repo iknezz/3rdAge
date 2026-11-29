@@ -128,6 +128,7 @@ func _migration() -> void:
 		if unit and not unit.puppet:
 			simulated += 1
 	var main := get_tree().current_scene
+	print("NET %s takeover package: %d unit orders restored" % [role, Net.restored_orders])
 	print("NET %s after takeover: role %s, hosting %s, peer %d, entities %d, simulated units %d, bots %d, peers %s, status '%s'" % [role,
 		Net.Role.keys()[Net.role], Lan.hosting, Net.my_peer, Net.entities.size(), simulated, (main.get("bots") as Array).size() if main and main.get("bots") is Array else -1,
 		str(Net.peers()), Lan.status])

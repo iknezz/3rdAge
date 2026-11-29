@@ -826,6 +826,15 @@ const SCENARIOS := {
 		[0.3, "stretch_closeups", "rest"],
 		[0.0, "stretch_move", 30.0],
 		[1.5, "stretch_closeups", "moving"],
+		[0.0, "tab", null],
+		[2.0, "shot", "heroes_rts"],
+		[0.0, "quit", null],
+	],
+	"feet_check": [
+		[1.0, "stretch_row", ["ypMonkJapanese", "ypMonkChinese", "xpMedicineMan", "xpMedicineManAztec", "NativeVillager", "Explorer"]],
+		[2.0, "stretch_closeups", "idle"],
+		[0.0, "stretch_move", 30.0],
+		[1.5, "stretch_closeups", "moving"],
 		[0.0, "quit", null],
 	],
 	"edge": [
@@ -962,6 +971,10 @@ const SCENARIOS := {
 	],
 	"m9_wonders": [
 		[1.5, "m9_wonders", null],
+		[0.0, "quit", null],
+	],
+	"revolution": [
+		[1.5, "revolution_test", null],
 		[0.0, "quit", null],
 	],
 	"asian": [
@@ -1843,6 +1856,30 @@ func _run() -> void:
 				await _m9_wonders()
 			"asian_test":
 				await _asian_test()
+			"revolution_test":
+				var hero: Unit = main.hero
+				var player := hero.player
+				Economy.ages[player] = 3
+				Techs.activate(player, "Industrialize", false)
+				var town: Building = main._home_of(player)
+				var offered: Array = Techs.offered_at(player, "TownCenter").filter(func(name: String) -> bool: return name.begins_with("XPRevolution"))
+				var villagers := get_tree().get_nodes_in_group("units").filter(func(node: Node) -> bool: return node is Unit and (node as Unit).player == player and (node as Unit).unit_types.has(Modes.VILLAGER_TYPE)).size()
+				print("AUTOTEST revolution %s: offered %s, villagers %d, deck %d cards" % [MatchSetup.civ_selector(player), str(offered), villagers, HomeCity.deck(player).size()])
+				if not offered.is_empty():
+					Economy.add(player, "Food", 3000.0)
+					Economy.add(player, "Wood", 3000.0)
+					Economy.add(player, "Gold", 3000.0)
+					town.researched_here.emit(town, str(offered[0]))
+					Techs.activate(player, str(offered[0]))
+					await _wait(1.0)
+					var militia := get_tree().get_nodes_in_group("units").filter(func(node: Node) -> bool: return node is Unit and (node as Unit).player == player and (node as Unit).unit_name == main.REVOLUTION_MILITIA).size()
+					var left := get_tree().get_nodes_in_group("units").filter(func(node: Node) -> bool: return node is Unit and (node as Unit).player == player and (node as Unit).unit_types.has(Modes.VILLAGER_TYPE)).size()
+					HomeCity.state(player)["earned"] = 3
+					print("AUTOTEST revolution after %s: militia %d, villagers left %d, deck %s, Gatling Gun card '%s', age up '%s', other leaders offered %s, settlers trainable %s" % [offered[0], militia, left,
+						str(HomeCity.deck(player)), HomeCity.card_problem(player, "HCREVShipGatlingGuns"), Economy.age_up_problem(player),
+						str(Techs.offered_at(player, "TownCenter").filter(func(name: String) -> bool: return name.begins_with("XPRevolution"))), Techs.is_enabled(player, "Settler")])
+					print("AUTOTEST revolution send: '%s'" % HomeCity.send(player, "HCREVShipGatlingGuns"))
+				await _camera_shot("revolution", hero.global_position + Vector3(10, 12, 10), hero.global_position, 60.0)
 			"perch_upgrade":
 				var hero: Unit = main.hero
 				var spot := hero.global_position + Vector3(0, 0, -6)
@@ -1938,6 +1975,18 @@ func _run() -> void:
 					var center := unit.global_position + Vector3.UP * maxf(box.size.y * 0.5, 1.0)
 					var reach := maxf(maxf(box.size.x, box.size.z), box.size.y) * 1.6 + 2.0
 					print("AUTOTEST stretch %s %s: model box %s" % [unit.unit_name, step[2], str(box.size.snapped(Vector3.ONE * 0.01))])
+					var aura_nodes: Variant = unit.visual.get("_aura_nodes") if unit.visual else null
+					if aura_nodes is Array:
+						for aura: Variant in aura_nodes:
+							if aura is Node3D:
+								for aura_skeleton: Skeleton3D in (aura as Node3D).find_children("*", "Skeleton3D", true, false):
+									for bone in aura_skeleton.get_bone_count():
+										print("AUTOTEST stretch %s aura bone %s at %.2f m" % [unit.unit_name, aura_skeleton.get_bone_name(bone), (aura_skeleton.global_transform * aura_skeleton.get_bone_global_pose(bone)).origin.y - unit.global_position.y])
+						for body_skeleton: Skeleton3D in unit.visual.find_children("*", "Skeleton3D", true, false):
+							for foot_name: String in ["Bip01 L Toe0", "Bip01 R Toe0", "Bip01 L Foot", "bone hitpointbar"]:
+								var foot := body_skeleton.find_bone(foot_name)
+								if foot >= 0:
+									print("AUTOTEST stretch %s bone %s at %.2f m" % [unit.unit_name, foot_name, (body_skeleton.global_transform * body_skeleton.get_bone_global_pose(foot)).origin.y - unit.global_position.y])
 					if box.size.y > 6.0:
 						for player_node: AnimationPlayer in unit.visual.find_children("*", "AnimationPlayer", true, false):
 							var current := player_node.current_animation
@@ -3067,6 +3116,9 @@ func _run() -> void:
 				if campaign == null:
 					print("AUTOTEST campaign %s: this map has no triggers" % step[2])
 					continue
+				print("AUTOTEST campaign %s players: %s" % [step[2], str(MatchSetup.players().map(func(player: int) -> String: return "%d bot %s script '%s' tc %s" % [player, MatchSetup.is_bot(player), str(WorldMap.data.player_ai.get(str(player), {}).get("script", "")), main._owns_town_center(player)]))])
+				if not main.scenario_ais.is_empty():
+					print("AUTOTEST campaign %s scenario AI: %s" % [step[2], str(main.scenario_ais.map(func(army: ScenarioAI) -> String: return "%d %s attacks %s waves %d, %s" % [army.player, army.script_name, army.attacks_allowed, army.waves, str(army.log_lines.slice(-3))]))])
 				if campaign.cinematic:
 					print("AUTOTEST campaign %s cinematic: playing %s, camera current %s, letterbox %s, controls locked %s, tracks %d, AI %s" % [step[2],
 						campaign.cinematic.playing(), campaign.cinematic.camera.current, campaign.cinematic.letterboxed, GameConfig.controls_locked,
@@ -3118,27 +3170,6 @@ func _run() -> void:
 							closest = gap
 							best = tile
 				_cliff_tile = best
-				for piece: String in cliffs._meshes:
-					var arrays: Array = cliffs._meshes[piece]
-					var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-					var box := AABB(points[0], Vector3.ZERO)
-					for point in points:
-						box = box.expand(point)
-					var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-					var mean := Vector3.ZERO
-					for normal in normals:
-						mean += normal
-					var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-					var agree := 0
-					for corner in range(0, indices.size(), 3):
-						var a := points[indices[corner]]
-						var b := points[indices[corner + 1]]
-						var c := points[indices[corner + 2]]
-						var face := (b - a).cross(c - a)
-						var given := normals[indices[corner]] + normals[indices[corner + 1]] + normals[indices[corner + 2]]
-						if face.dot(given) > 0.0:
-							agree += 1
-					print("AUTOTEST cliff piece %s: box %s, mean normal %s, %d of %d triangles wound with +normal (cross(b-a, c-a))" % [piece, str(box), str((mean / normals.size()).snapped(Vector3.ONE * 0.01)), agree, indices.size() / 3])
 				print("AUTOTEST cliffs: grid %dx%d step %.2f m, %d cliff tiles %s, %d chunks, %d vertices, densest tile %s" % [cliffs.columns, cliffs.rows, cliffs.step,
 					cliffs.tiles.size(), str(cliffs.counts), cliffs.get_child_count(), vertex_total, str(best)])
 			"cliff_shot":
@@ -4241,6 +4272,7 @@ func _camera_shot(label: String, from: Vector3, target: Vector3, fov: float) -> 
 	var view := Camera3D.new()
 	view.fov = fov
 	view.far = 1000.0
+	view.cull_mask = main.rig.camera.cull_mask
 	get_tree().current_scene.add_child(view)
 	view.look_at_from_position(from, target)
 	view.current = true

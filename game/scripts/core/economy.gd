@@ -85,6 +85,8 @@ func age_up_problem(player: int) -> String:
 		return "already in the last age"
 	if uses_wonders(player):
 		return "build a Wonder to advance"
+	if Techs.revolted_player(player):
+		return "your revolution took the place of the Imperial Age"
 	if aging.has(player):
 		return "already advancing"
 	var price: Dictionary = AGE_UP_COST[next]

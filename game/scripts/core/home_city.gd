@@ -381,6 +381,21 @@ func reset_match() -> void:
 	_closed.clear()
 
 
+func revolt(player: int) -> void:
+	if not _match.has(player):
+		return
+	var entry: Dictionary = _match[player]
+	var cards: Array = []
+	for card: Dictionary in cards_of(str(entry["civ"])):
+		if bool(card.get("revolt", false)) and card_usable(str(card["tech"])):
+			cards.append(str(card["tech"]))
+	if cards.is_empty():
+		return
+	entry["deck"] = cards
+	for card: String in cards:
+		(entry["used"] as Dictionary).erase(card)
+
+
 func setup_match() -> void:
 	reset_match()
 	for player in MatchSetup.players():

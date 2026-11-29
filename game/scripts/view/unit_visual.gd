@@ -66,15 +66,24 @@ var _stance := ""
 var _anim_clock := 0.0
 var _anim_frame := 0
 var _anim_phase := 0
-const ANIM_NEAR := 40.0
+const ANIM_NEAR := 25.0
 static var shot_effects := true
 const ANIM_FAR := 150.0
-const ANIM_MID_STEP := 2
-const ANIM_FAR_STEP := 4
+const ANIM_MID_STEP := 3
+const ANIM_FAR_STEP := 5
+const ANIM_HIDDEN_STEP := 6
+const FRUSTUM_LIFT := 1.0
 var _stances_ready: Dictionary = {}
 var ring_hidden := false
 var _aura_nodes: Array[Node3D] = []
 const EFFECT_TEXTURES := "art/effects/"
+const AURA_WORD := "aura"
+const AURA_LIFT := 0.04
+const EMBLEM_BRIGHTNESS := 2.6
+const EMBLEM_OPACITY := 0.9
+const SCALE_BONES := ["Bip01 L Calf", "Bip01 L Foot", "Bip01 R Calf", "Bip01 R Foot"]
+const RIG_SCALE_TOLERANCE := 0.04
+var _aura_grounds: Array[Array] = []
 var _ring_wanted := false
 var _library := AnimationLibrary.new()
 var health := 1.0
@@ -671,12 +680,38 @@ func _process(frame_delta: float) -> void:
 		_update_aim_offset()
 	_refresh_attachments()
 	_push_weapons(delta)
+	_ground_auras()
+
+
+func _ground_auras() -> void:
+	for entry: Array in _aura_grounds:
+		var node := entry[0] as Node3D
+		if not is_instance_valid(node) or not node.is_visible_in_tree():
+			continue
+		var low := node.global_transform * (entry[1] as Vector3)
+		node.global_position += Vector3.UP * (global_position.y + AURA_LIFT - low.y)
+
+
+static func _lowest_point(node: Node3D) -> Vector3:
+	var inner := node.find_children("*", "Skeleton3D", true, false)
+	if inner.is_empty():
+		return Vector3.ZERO
+	var bones := inner[0] as Skeleton3D
+	var frame := _path_transform(node, bones)
+	var result := Vector3.ZERO
+	for bone in bones.get_bone_count():
+		var point := frame * bones.get_bone_global_rest(bone).origin
+		if point.length() > result.length():
+			result = point
+	return result
 
 
 func _anim_step() -> int:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera == null:
 		return 1
+	if not camera.is_position_in_frustum(global_position + Vector3.UP * FRUSTUM_LIFT):
+		return ANIM_HIDDEN_STEP
 	var distance := camera.global_position.distance_to(global_position)
 	if distance < ANIM_NEAR:
 		return 1
@@ -1124,6 +1159,11 @@ func _add_attachment_model(holder: BoneAttachment3D, file: String, from_bone_nam
 	if is_effect_model(node):
 		_aura_nodes.append(node)
 		node.visible = not ring_hidden
+		if from_bone_name.to_lower().contains(AURA_WORD):
+			_aura_grounds.append([node, _lowest_point(node)])
+			_apply_emblem(node, player)
+			for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
+				visual.layers = GameConfig.layer_bit(GameConfig.RENDER_RTS_ONLY)
 	if on_head:
 		for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
 			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
@@ -1163,6 +1203,55 @@ static func _glow_material(material: BaseMaterial3D, color: Color) -> BaseMateri
 		glow.albedo_color = color.lightened(0.35)
 		_team_materials[key] = glow
 	return _team_materials[key]
+
+
+static func _apply_emblem(root: Node, owner_player: int) -> void:
+	var color := GameConfig.player_color(owner_player)
+	for mesh_instance: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.mesh.surface_get_material(surface) as BaseMaterial3D
+			if material:
+				mesh_instance.set_surface_override_material(surface, _emblem_material(material, color))
+
+
+static func _emblem_material(material: BaseMaterial3D, color: Color) -> BaseMaterial3D:
+	var key := "emblem:%d:%s" % [material.get_instance_id(), color.to_html()]
+	if not _team_materials.has(key):
+		var emblem := StandardMaterial3D.new()
+		emblem.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		emblem.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		emblem.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		emblem.cull_mode = BaseMaterial3D.CULL_DISABLED
+		emblem.albedo_texture = material.albedo_texture
+		emblem.albedo_color = Color(color.r * EMBLEM_BRIGHTNESS, color.g * EMBLEM_BRIGHTNESS, color.b * EMBLEM_BRIGHTNESS, EMBLEM_OPACITY)
+		_team_materials[key] = emblem
+	return _team_materials[key]
+
+
+static func rig_scale(skeleton: Skeleton3D, rests: Dictionary) -> float:
+	var own := 0.0
+	var theirs := 0.0
+	for bone_name: String in SCALE_BONES:
+		var bone := find_bone(skeleton, bone_name)
+		var rest: Variant = _rest_named(rests, bone_name)
+		if bone < 0 or rest == null:
+			continue
+		own += skeleton.get_bone_rest(bone).origin.length()
+		theirs += (rest as Transform3D).origin.length()
+	if own <= 0.0 or theirs <= 0.0:
+		return 1.0
+	var ratio := own / theirs
+	return ratio if absf(ratio - 1.0) > RIG_SCALE_TOLERANCE else 1.0
+
+
+static func _rest_named(rests: Dictionary, bone_name: String) -> Variant:
+	if rests.has(bone_name):
+		return rests[bone_name]
+	var wanted := bone_name.to_lower()
+	for key: String in rests:
+		if key.to_lower() == wanted:
+			return rests[key]
+	return null
 
 
 static func _cutout_material(material: BaseMaterial3D) -> BaseMaterial3D:
@@ -1306,6 +1395,7 @@ static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictiona
 			result = Animation.new()
 			result.length = source.length
 		var time_scale := result.length / source.length
+		var size_ratio := rig_scale(skeleton, AssetCache.clip_rest(clip["gltf"]))
 		for track in source.get_track_count():
 			var bone := find_bone(skeleton, String(source.track_get_path(track).get_concatenated_subnames()))
 			var kind := source.track_get_type(track)
@@ -1323,7 +1413,7 @@ static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictiona
 				var value: Variant = source.track_get_key_value(track, index)
 				match kind:
 					Animation.TYPE_POSITION_3D:
-						result.position_track_insert_key(target, time, value)
+						result.position_track_insert_key(target, time, (value as Vector3) * size_ratio)
 					Animation.TYPE_ROTATION_3D:
 						result.rotation_track_insert_key(target, time, value)
 					Animation.TYPE_SCALE_3D:
@@ -1331,13 +1421,14 @@ static func build_animation(model: Node3D, skeleton: Skeleton3D, clips: Dictiona
 	if result and into != null and not layers.is_empty():
 		var first: Dictionary = clips.get(layers[0], {})
 		if not first.is_empty():
-			_fill_dropped_tracks(result, skeleton, skeleton_path, AssetCache.clip_rest(first["gltf"]), covered)
+			var first_rests := AssetCache.clip_rest(first["gltf"])
+			_fill_dropped_tracks(result, skeleton, skeleton_path, first_rests, covered, rig_scale(skeleton, first_rests))
 	if result and into == null:
 		result.loop_mode = Animation.LOOP_LINEAR if loop else Animation.LOOP_NONE
 	return result
 
 
-static func _fill_dropped_tracks(result: Animation, skeleton: Skeleton3D, skeleton_path: String, rests: Dictionary, covered: Dictionary) -> void:
+static func _fill_dropped_tracks(result: Animation, skeleton: Skeleton3D, skeleton_path: String, rests: Dictionary, covered: Dictionary, size_ratio := 1.0) -> void:
 	for bone_name: String in rests:
 		var bone := find_bone(skeleton, bone_name)
 		if bone < 0:
@@ -1345,10 +1436,10 @@ static func _fill_dropped_tracks(result: Animation, skeleton: Skeleton3D, skelet
 		var clip_rest: Transform3D = rests[bone_name]
 		var own_rest := skeleton.get_bone_rest(bone)
 		var path := NodePath("%s:%s" % [skeleton_path, skeleton.get_bone_name(bone)])
-		if skeleton.get_bone_parent(bone) < 0 and not covered.has("%s:%d:%d" % [skeleton_path, bone, Animation.TYPE_POSITION_3D]) and clip_rest.origin.distance_to(own_rest.origin) > DROPPED_TRACK_EPSILON:
+		if skeleton.get_bone_parent(bone) < 0 and not covered.has("%s:%d:%d" % [skeleton_path, bone, Animation.TYPE_POSITION_3D]) and (clip_rest.origin * size_ratio).distance_to(own_rest.origin) > DROPPED_TRACK_EPSILON:
 			var track := result.add_track(Animation.TYPE_POSITION_3D)
 			result.track_set_path(track, path)
-			result.position_track_insert_key(track, 0.0, clip_rest.origin)
+			result.position_track_insert_key(track, 0.0, clip_rest.origin * size_ratio)
 		var clip_rotation := clip_rest.basis.get_rotation_quaternion()
 		if not covered.has("%s:%d:%d" % [skeleton_path, bone, Animation.TYPE_ROTATION_3D]) and clip_rotation.angle_to(own_rest.basis.get_rotation_quaternion()) > DROPPED_TRACK_EPSILON:
 			var track := result.add_track(Animation.TYPE_ROTATION_3D)

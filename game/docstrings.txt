@@ -798,43 +798,27 @@ shaders/terrain_tiles.gdshader
     without a seam. The terrain itself has cliff_mix 0.
 
 scripts/world/cliffs.gd (Cliffs)
-    Cliffs as meshes, the way AoE3 builds them: data/clifftypes.xml names three piece models
-    (art/terrain/cliffs/straight, bottom_diagonal = outer corner, top_diagonal = inner corner). Each is
-    one terrain tile (2 x 2 AoE3 units) and 2 units tall, untextured, with its high corners at
-    straight (-1,-1) and (1,-1) (wall facing +Z), outer (1,-1), inner every corner but (-1,1); each
-    piece covers one tile on a cliff edge and is stretched from the low ground to the cliff top.
-    setup(): the grid is the map's vertex grid (heights in metres, Z running opposite to the map's j)
-    or, on Twin Fords, a 2 m grid sampled from WorldMap.height. _levels() labels every vertex high or
-    low once: high when it is above the middle of the lowest and highest height among its 3 x 3
-    neighbours. Labelling per tile instead gave a shared corner "high" in one tile and "low" in the next
-    wherever a rise spans two tiles, so pieces disagreed and left teeth. A smooth slope labels every
-    vertex low (no pieces); a sharp step labels its top row high. Vertices with fewer than MIN_ALIKE (2)
-    equally labelled direct neighbours are flipped, which removes single-vertex peaks (rock pillars)
-    and pits.
+    Our own natural cliffs (AoE3's three cliff piece models are no longer used: they left holes where a
+    piece did not cover its tile and clipped through slopes). setup(): the grid is the map's vertex grid
+    (heights in metres, Z running opposite to the map's j) or, on Twin Fords, a 2 m grid sampled from
+    WorldMap.height. _levels() labels every vertex high or low (above the middle of the lowest and
+    highest height among its 3 x 3 neighbours; lone flipped vertices are cleaned with MIN_ALIKE).
     _detect(): a tile becomes a cliff tile when its corners are mixed, an edge between a high and a low
-    corner rises at least RISE (1.5 m), its lowest high corner is at least half of RISE above its
-    highest low corner (otherwise the piece would come out upside down and show its culled back), and,
-    on a map, it is not a water tile that stays under the water surface (on Twin Fords no tile touching
-    water, so the river banks stay earth). Two diagonal high corners keep only the higher one. _match()
-    finds the piece and quarter turn whose high corners land on the tile's high corners.
-    build(): every piece is copied into one mesh per 32 x 32 tiles: each vertex turned, placed in the
-    tile, and lifted between a bottom and a top surface, both bilinear over the tile's corners (a low
-    corner's bottom is its own height and its top the tile's highest high corner; a high corner's top
-    is its own height and its bottom the tile's lowest low corner), so the piece's flat parts meet the
-    surrounding terrain exactly. Normals follow the stretch (divided by each axis' scale). The pieces do
-    not always cover their whole tile: corner pieces leave a corner open, and a piece seen from behind
-    or next to a steep tile without a piece left the cut-out ground see-through (sky showing through
-    the slope). _build_backdrop() therefore fills every cliff tile with the terrain's own two triangles
-    at the real corner heights, with face normals (so it gets the rock texture on steep faces), drawn
-    with camera_bias BACKDROP_PUSH (-2 m, a shader uniform of both terrain shaders that moves vertices
-    along the view ray in vertex()): the pieces always draw in front of it, and it shows only where no
-    piece covers the tile, so the ground is closed everywhere. (A shader that writes POSITION must write
-    it on every path, or the mesh disappears.) The pieces
-    use the terrain material (see terrain_tiles.gdshader above), so walls get the map's cliff texture
-    and fog of war applies to them. A cache without the three piece models gets no cliff tiles and the
-    terrain stays whole, as before.
-    The cost on Rockies, the map with the most cliffs (1265 tiles, 97 000 vertices), is about 0.2 s of
-    loading.
+    corner rises at least RISE (1.5 m), the high corners stand clearly above the low ones and the tile
+    is not a water tile under the surface; "piece" now only names the shape (outer, straight, inner by
+    the number of high corners) for the tests.
+    _rock_tile(): every cliff tile becomes a SUBDIVIDE x SUBDIVIDE (8 x 8) mesh. Each vertex starts at the
+    bilinear height of the tile's four corners; inside the tile (weight sin(pi u) sin(pi w), 0 on the
+    border) the height is pushed towards the tile's lowest or highest corner (SHARPEN), which makes a
+    steep wall with flatter ground above and below, and fractal noise (FastNoiseLite, seed ROCK_SEED)
+    moves it along the downhill direction (ROCK_SPREAD of a tile) and up or down (ROCK_LIFT of the
+    height): bulges, ledges and crevices. On the border the mesh is exactly the straight terrain edge, so
+    neighbouring terrain and neighbouring cliff tiles meet it without a seam (the terrain is cut out
+    under cliff tiles). Normals are smoothed over each tile's faces. The walls use the terrain material
+    with cliff_mix 1 (the map's cliff texture projected three ways on steep faces).
+field.gd _cliff_material / HILL_ROCK_MIX
+    The terrain itself now mixes the map's cliff rock into steep slopes (cliff_mix 0.85), so steep hills
+    show rock instead of stretched grass.
 scripts/world/world_map.gd PLATEAU_EDGE
     1 m (was 2.5): Twin Fords' plateau now rises within one 2 m cliff tile, so it gets one rock wall
     instead of two stacked rows.
@@ -2562,3 +2546,99 @@ autotest asian, deck_shots city, campaign shots
     improvements and sequester, auras, weapon names, procs, Dodge, Sabotage, Smoke Screen. deck_shots
     also opens the Home City of the British, Sioux, Japanese and Indians, adds a customization and an
     explorer upgrade. The campaign test takes two shots during the opening camera track.
+
+Round three: warm-up, big battles, revolution, scenario AI, natural cliffs, leaves, Home City life, takeover state
+================================================================================================================
+scripts/view/shader_warmup.gd (ShaderWarmup)
+    When a match starts (not in autotests unless --warmup), one of every unit and building the players can
+    field (per nation, team colour does not change the shader) and every particle set are drawn tiny in
+    front of the camera for FRAMES frames, so their shaders and pipelines compile while the match loads
+    instead of hitching the first time they appear in a battle (about 2 s, 500 items).
+Big battles (project.godot, sim/unit.gd MOVE_STRIDE, view/unit_visual.gd)
+    The stress test showed each slow frame running up to eight physics steps to catch up, which made the
+    next frame slower again. physics/common/max_physics_steps_per_frame is 3: under load the game runs a
+    little slower instead of collapsing. Units without direct control move every second physics step
+    with twice the velocity (staggered by instance id, physics interpolation keeps them smooth). Unit
+    visuals outside the camera view advance their animation every ANIM_HIDDEN_STEP (6th) frame, within
+    ANIM_NEAR (25 m) every frame, then every 3rd and 5th. 300 fighting units in RTS view 9.9 -> 26.5 fps,
+    300 standing 61 -> 81 fps, fighting in third person 13.8 -> 17.5 fps (there rendering 4 000 draw calls
+    and the remaining per-frame work dominate).
+Revolution (core/techs.gd revolted, InitiateRevolution; main.gd _on_revolted; core/home_city.gd revolt)
+    The WarChiefs revolution: each European nation's Town Center offers its two leaders (British:
+    Washington, Louverture...) from the Industrial Age. The leader tech's data switches off Settlers,
+    Coureurs and fishing boats, enables Colonial Militia and Gatling Guns, raises the Town Center limit
+    and population; its InitiateRevolution effect (engine behaviour in AoE3) turns the player's villagers
+    into Colonial Militia and replaces the deck with the revolution cards (unlimited). Afterwards the
+    Imperial Age and the other leader are no longer offered. Bots never pick a RevoltTech.
+scripts/sim/scenario_ai.gd (ScenarioAI)
+    Scenario opponents without a Town Center whose AI loader is not inactive get a light AI: it trains
+    military units from their buildings (up to the script's max age), keeps its army near its first
+    building, defends buildings attacked within DEFEND_REACH, and when the script allows attacks sends
+    waves of WAVE_SIZE at the nearest enemy building (AI Func goAheadAndAttack releases held attacks).
+    The XS AI scripts themselves are not run.
+Leaves (view/aoe_particles.gd LEAF_WORD)
+    Leaf particles (trees, the Japanese Home City) fill their whole 32 px texture, so AoE3's scale 1 drew
+    a solid leaf 0.85 m wide; leaf textures are scaled by their size against 128 texels (about 21 cm).
+Home City walkers and water (ui/home_city_view.gd _spawn_walkers, _walk)
+    The city's strolling citizens (homecityprotounits.xml, script "citizen", per culture group with
+    their count range and speed) walk between the city skeleton's path nodes, each choosing one of the
+    three nearest nodes next, with their walk animation. The harbour uses the game's animated water
+    shader (Field.water_material, darker).
+Host takeover state (net/net.gd _package, _takeover_package, _restore_package)
+    Every TAKEOVER_EVERY snapshots (3 s) the host sends the successor every AI unit's order queue and each
+    bot's waves, wave timer and attack state; a successor restores them after taking over, so armies keep
+    marching and bots keep their wave rhythm (the test restored 36 unit orders).
+NAT punch-through: not done
+    Godot's ENetConnection refuses a second outgoing connection from a socket that already talks to the
+    relay, so direct links need a second probe socket and timed hole punching, which cannot be tested
+    without real routers; the relay covers players behind routers.
+Borrowed clips on bigger or smaller rigs (view/unit_visual.gd rig_scale, build_animation, _fill_dropped_tracks)
+    Many units play clips made for another skeleton: the Aztec War Chief uses the Explorer's idle and
+    walk, monks and medicine men use shared clips. Their skeletons can be built at another size (the
+    Aztec and Iroquois War Chiefs are 1.25 times the Explorer's), and the clips' hip position is the
+    other rig's, so the Aztec War Chief stood 22 cm deep in the ground. rig_scale compares the leg bone
+    lengths (SCALE_BONES) of the model and of the clip's own skeleton; when they differ by more than
+    RIG_SCALE_TOLERANCE every position key of the clip is scaled by that ratio. 33 units are affected,
+    all now stand with their feet on the ground (autotest feet_check, heroes_check print foot heights).
+War Chief emblem (view/unit_visual.gd AURA_WORD, _ground_auras, _lowest_point, _apply_emblem, _emblem_material)
+    The War Chief's aura attachment (az_chief_aura, chief_aura, sx_warchief_aura: a 2.4 m square with
+    the team-coloured flower emblem) hangs from the hit point bar bone with an offset meant to reach the
+    ground; with our bone heights it floated 30 cm up and, drawn additively, washed over the legs as a
+    pale square. Effect models attached from an "aura" bone are now moved every animation step so their
+    lowest bone sits AURA_LIFT above the unit's ground, and drawn with the texture's alpha as the
+    emblem's shape, tinted with the team colour (the dark background and the inner circle are clear).
+    Their meshes are on render layer RENDER_RTS_ONLY, which the camera only draws in the RTS view, so
+    every emblem disappears in first and third person (the player's own selection star already did).
+view/camera_rig.gd _apply_mode, _finish_blend / core/game_config.gd RENDER_RTS_ONLY
+    Third person draws every layer except RENDER_RTS_ONLY, first person also leaves out
+    RENDER_FIRST_PERSON_HIDDEN, the RTS view draws everything.
+view/hud.gd corner label
+    The top-left frame shows only the view ("1st", "3rd" or "RTS") and, when Show FPS is on, the frame
+    rate ("3rd  |  446 FPS"); the camera distance, height and field of view are no longer shown.
+Home City people (ui/home_city_view.gd _visual, _spawn_walkers; view/object_visual.gd _start_states, _hold_still_pose)
+    Home City objects are built with animate on, so they play their idle. The strolling citizens are now
+    finished like game units (their animation tree is built), so they walk instead of gliding in their
+    bind pose. The native cities' card buildings are people (chief, elder, shaman, craftsmen) whose
+    animations are Home City states: StateIdle1_Idle and _Idle2, or StateSit_Idle / StateStand_Idle for
+    the Manufacturing Plant; the visual cycles through the first state's idle variants. An idle that
+    does not move (one held pose) is applied once to the skeleton instead of being skipped, so such
+    models show their pose instead of the T-pose.
+Home City walk mode (ui/home_city_view.gd toggle_roam, _start_roam, _roam, _step_explorer, _follow_camera)
+    The Walk button (and Esc or Stop walking to leave) puts the nation's explorer (the hero among its
+    starting units: Explorer, War Chief, monk) into the Home City for free roaming. W A S D walk relative
+    to the camera, Shift runs (the unit's own speeds), right-drag turns the camera, the wheel zooms.
+    On the first walk the city, background, buildings and customizations get collision: every surface
+    becomes a trimesh at the model's current pose, solid ones on layer ROAM_SOLID and see-through ones
+    (alpha-tested grass, reeds, leaves, but also some ground textures) on ROAM_SEE_THROUGH. The explorer
+    waits two physics frames for it and starts on the path node nearest the view that has ground under
+    it. Each step a ray at chest height against solid surfaces stops him at walls (sliding along them),
+    a ray from a step's height down against both layers finds the ground, so he climbs steps up to
+    ROAM_STEP, walks over alpha-tested ground and cannot walk where there is no ground (open water). The
+    camera follows behind him, kept out of solid walls and roofs; when one is closer than CAMERA_NEAR it
+    tries flatter angles before moving in. Leaving restores the previous view.
+core/techs.gd civ_rules_of
+    A nation's rules by its civ name, for screens that have no player (the Home City).
+dev/deck_shots.gd --deck-only=<nations>
+    Runs the Home City part for the listed nations only; it now reports how many citizens animate and
+    walks the explorer for two seconds in each city (distance moved, ground under the path nodes).
+

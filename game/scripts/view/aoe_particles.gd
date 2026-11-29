@@ -2,6 +2,8 @@ class_name AoeParticles
 extends RefCounted
 
 const WORLD_SCALE := 0.85
+const LEAF_WORD := "leaf"
+const LEAF_REFERENCE_TEXELS := 128.0
 const VISIBILITY := AABB(Vector3(-25.0, -5.0, -25.0), Vector3(50.0, 40.0, 50.0))
 const EXTRA_LINGER := 0.5
 const SURFACE_FALLBACKS := {"terraindirt": "terraingrass", "terrainsand": "terraindirt", "terrainsnow": "terraingrass",
@@ -237,6 +239,8 @@ static func _build(p: Dictionary) -> GPUParticles3D:
 		process.angle_min = 0.0
 		process.angle_max = 360.0
 	var base := float(p.get("scale", 1.0)) * WORLD_SCALE
+	if str(textures[0]).to_lower().contains(LEAF_WORD):
+		base *= texture.get_width() / LEAF_REFERENCE_TEXELS
 	var scale_var := clampf(float(p.get("scale_var", 0.0)), 0.0, 1.0)
 	process.scale_min = base * (1.0 - scale_var)
 	process.scale_max = base * (1.0 + scale_var)

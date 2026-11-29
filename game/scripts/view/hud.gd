@@ -755,16 +755,9 @@ func _process(delta: float) -> void:
 		_radial.queue_redraw()
 	_crosshair.visible = not rts and not session.squad.menu_open
 	_update_torch_hint(rts)
-	var view := "RTS view" if rts else ("1st person" if rig.mode == CameraRig.Mode.FIRST_PERSON else "3rd person")
-	var extra := ""
-	match rig.mode:
-		CameraRig.Mode.FIRST_PERSON:
-			extra = "  FOV %d" % GameConfig.first_person_fov
-		CameraRig.Mode.THIRD_PERSON:
-			extra = "  distance %.1f m" % rig.distance
-		CameraRig.Mode.RTS:
-			extra = "  height %d m" % rig.rts_height
-	var show_fps := bool(Settings.get_value("show_fps"))
-	_info.get_parent().visible = show_fps
-	if show_fps:
-		_info.text = "%s%s  |  %d fps" % [view, extra, Engine.get_frames_per_second()]
+	var view := "RTS" if rts else ("1st" if rig.mode == CameraRig.Mode.FIRST_PERSON else "3rd")
+	_info.get_parent().visible = true
+	if bool(Settings.get_value("show_fps")):
+		_info.text = "%s  |  %d FPS" % [view, Engine.get_frames_per_second()]
+	else:
+		_info.text = view

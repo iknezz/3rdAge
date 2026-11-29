@@ -8,6 +8,7 @@ signal connection_lost
 enum Role { OFFLINE, HOST, CLIENT }
 
 const MIGRATION_DELAY := 3.0
+const TAKEOVER_EVERY := 60
 const SNAPSHOT_INTERVAL := 0.05
 const SLOW_EVERY := 4
 const INPUT_INTERVAL := 1.0 / 30.0
@@ -19,6 +20,8 @@ const MENU_SCENE := "res://scenes/menu.tscn"
 var role := Role.OFFLINE
 var my_peer := 0
 var migrating := false
+var restored_orders := 0
+var _received_package: Dictionary = {}
 var world: Node3D = null
 var entities := {}
 var remote_heroes := {}
@@ -99,6 +102,7 @@ func promote() -> void:
 	remote_heroes.clear()
 	if world and world.has_method("take_over_simulation"):
 		world.take_over_simulation()
+	_restore_package()
 
 
 func make_ai() -> AIController:
@@ -305,6 +309,55 @@ func _host_tick(delta: float) -> void:
 	if _snapshots % SLOW_EVERY == 0:
 		slow = _slow_state()
 	_snapshot.rpc(_unit_state(), slow)
+	if _snapshots % TAKEOVER_EVERY == 0:
+		var heir := successor_peer()
+		if heir > 1:
+			_takeover_package.rpc_id(heir, _package())
+
+
+func _package() -> Dictionary:
+	var orders := {}
+	for id: int in entities:
+		var unit := node_of(id) as Unit
+		if unit == null or not unit.controller is AIController:
+			continue
+		var queue: Array = (unit.controller as AIController).queue
+		if not queue.is_empty():
+			orders[id] = queue.map(func(order: Command) -> Dictionary: return _command_out(order))
+	var bots := {}
+	if world and world.get("bots") is Array:
+		for bot: Variant in world.get("bots"):
+			if bot is EnemyAI:
+				bots[(bot as EnemyAI).player] = [(bot as EnemyAI).waves, float((bot as EnemyAI).get("_wave_timer")), (bot as EnemyAI).attacking]
+	return {"orders": orders, "bots": bots}
+
+
+@rpc("authority", "call_remote", "reliable")
+func _takeover_package(data: Dictionary) -> void:
+	_received_package = data
+
+
+func _restore_package() -> void:
+	var orders: Dictionary = _received_package.get("orders", {})
+	var restored := 0
+	for id: Variant in orders:
+		var unit := node_of(int(id)) as Unit
+		if unit and unit.controller is AIController:
+			var ai := unit.controller as AIController
+			ai.queue.clear()
+			for data: Variant in orders[id]:
+				if data is Dictionary:
+					ai.queue.append(_command_in(data))
+			restored += 1
+	var bots: Dictionary = _received_package.get("bots", {})
+	if world and world.get("bots") is Array:
+		for bot: Variant in world.get("bots"):
+			if bot is EnemyAI and bots.has((bot as EnemyAI).player):
+				var saved: Array = bots[(bot as EnemyAI).player]
+				(bot as EnemyAI).waves = int(saved[0])
+				(bot as EnemyAI).set("_wave_timer", float(saved[1]))
+				(bot as EnemyAI).attacking = bool(saved[2])
+	restored_orders = restored
 
 
 func _unit_state() -> PackedFloat32Array:

@@ -23,6 +23,7 @@ const WATER_SHADER := preload("res://shaders/water.gdshader")
 const DIRT_RADIUS := 16.0
 const HANDMADE_CLIFF_CELLS := 2.0
 const CLIFF_TEXTURE_METERS := 6.0
+const HILL_ROCK_MIX := 0.85
 const LAYERS := {
 	"grass_tex": "terrain/new_england/ground1_ne", "grass2_tex": "terrain/new_england/ground3_ne", "dirt_tex": "terrain/new_england/ground2_ne",
 	"forest_tex": "terrain/new_england/groundforest_ne", "cliff_tex": "terrain/new_england/cliff_side_ne",
@@ -78,8 +79,6 @@ func build(towns: Array) -> void:
 	add_child(ground)
 	var rock := _cliff_material(ground.material_override)
 	cliffs.build(rock)
-	if cliffs.backdrop_material:
-		_fog_materials.append(cliffs.backdrop_material)
 	add_child(cliffs)
 	if bool(Settings.get_value("grass")):
 		grass = Grass.new()
@@ -100,7 +99,7 @@ func build(towns: Array) -> void:
 			single.set_pixel(0, 0, Color8(_edge_layer(), 0, 0))
 			(land as ShaderMaterial).set_shader_parameter("tile_map", ImageTexture.create_from_image(single))
 			(land as ShaderMaterial).set_shader_parameter("tiles", Vector2.ONE)
-	outskirts.build(land, water.material_override if water else (_water_material(true) if WorldMap.data else null))
+	outskirts.build(land, water.material_override if water else (water_material(true) if WorldMap.data else null))
 	var navigation := NavigationMesh.new()
 	navigation.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
@@ -269,10 +268,12 @@ func _cliff_material(ground: Material) -> Material:
 	var texture := AssetCache.texture(map.cliff_texture)
 	if texture == null:
 		return ground
-	var material := (ground as ShaderMaterial).duplicate() as ShaderMaterial
-	material.set_shader_parameter("cliff_tex", texture)
+	var shaded := ground as ShaderMaterial
+	shaded.set_shader_parameter("cliff_tex", texture)
+	shaded.set_shader_parameter("cliff_mix", HILL_ROCK_MIX)
+	shaded.set_shader_parameter("cliff_meters", CLIFF_TEXTURE_METERS)
+	var material := shaded.duplicate() as ShaderMaterial
 	material.set_shader_parameter("cliff_mix", 1.0)
-	material.set_shader_parameter("cliff_meters", CLIFF_TEXTURE_METERS)
 	_fog_materials.append(material)
 	return material
 
@@ -374,7 +375,7 @@ func _mask(towns: Array) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-func _water_material(vertex_tint: bool) -> ShaderMaterial:
+static func water_material(vertex_tint: bool) -> ShaderMaterial:
 	var frames: Array[Image] = []
 	for relative: String in AssetCache.manifest.get("textures", []):
 		if relative.contains("water/lake1/"):
@@ -406,7 +407,7 @@ func _water() -> MeshInstance3D:
 		var plane := PlaneMesh.new()
 		plane.size = WorldMap.size()
 		water.mesh = plane
-		water.material_override = _water_material(false)
+		water.material_override = water_material(false)
 		_fog_materials.append(water.material_override)
 		water.position.y = WorldMap.WATER_LEVEL
 		return water
@@ -464,7 +465,7 @@ func _water() -> MeshInstance3D:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	water.mesh = mesh
-	water.material_override = _water_material(true)
+	water.material_override = water_material(true)
 	_fog_materials.append(water.material_override)
 	return water
 

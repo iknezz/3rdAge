@@ -1526,3 +1526,9 @@ scenario.py _objects, _top_chunks, _camera_tracks, _camera_start, _ai_params; tr
     position, quaternion and time), CM the starting camera. Player records (BP, versions 132-159) give
     every scenario's player names (145 of 145, 11 before) and each player's AI loader, whose
     preInit/postInit assignments (cv*, bt*, g* and the handicap) are read from the install's AI folders.
+
+homecity.py read_walkers
+    The Home City's strolling citizens from data/homecityprotounits.xml: the culture groups (Europeans,
+    Aztec, Sioux, Iroquois, Japanese, Chinese, Indians) and every protounit with the "citizen" script,
+    converted as data-only units HCWalker_<group>_<name> with their count range and walking speed
+    (homecity.json walker_groups and walkers).

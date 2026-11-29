@@ -1,5 +1,6 @@
 extends Node3D
 
+const REVOLUTION_MILITIA := "xpColonialMilitia"
 const INACTIVE_AI := "ailoaderinactive"
 const MUSKETEER_COUNT := 10
 const MUSKETEER_SPACING := 1.5
@@ -62,6 +63,7 @@ var town_center: Building = null
 var enemy_town_center: Building = null
 var enemy_ai: EnemyAI = null
 var bots: Array[EnemyAI] = []
+var scenario_ais: Array[ScenarioAI] = []
 var starts := {}
 var practice := false
 var map_load_ms := 0
@@ -131,6 +133,7 @@ func _ready() -> void:
 	HomeCity.shipment_ready.connect(_on_shipment_ready)
 	HomeCity.shipment_sent.connect(_on_shipment_sent)
 	HomeCity.shipment_arrived.connect(_on_shipment_arrived)
+	Techs.revolted.connect(_on_revolted)
 	_build_map_features()
 	if Net.is_client():
 		_place_treasures()
@@ -286,6 +289,11 @@ func _start_campaign() -> void:
 			bots.append(bot)
 			if enemy_ai == null and GameConfig.is_enemy(local, player):
 				enemy_ai = bot
+		elif MatchSetup.is_bot(player) and script != "":
+			var army := ScenarioAI.new()
+			army.setup(self, player, script, params)
+			add_child(army)
+			scenario_ais.append(army)
 	_finish_ready()
 
 
@@ -334,6 +342,10 @@ func _place_treasures() -> void:
 
 func _finish_ready() -> void:
 	Economy.start_economy()
+	if rig and rig.camera and (_autotest_dir == "" or OS.get_cmdline_user_args().has("--warmup")):
+		var started := Time.get_ticks_msec()
+		var warmup := ShaderWarmup.run(self, rig.camera)
+		warmup.finished.connect(func(drawn: int) -> void: print("shader warm-up: %d models and effects in %d ms" % [drawn, Time.get_ticks_msec() - started]))
 	if _autotest_dir == "":
 		Music.play_category("gameplay")
 		var battle_music := BattleMusic.new()
@@ -783,6 +795,26 @@ func _on_shipment_ready(player: int) -> void:
 
 func _on_shipment_sent(player: int, card: String) -> void:
 	_tell(player, "Shipment on its way: %s" % Techs.display(card))
+
+
+func _on_revolted(player: int, tech: String) -> void:
+	HomeCity.revolt(player)
+	if not Net.simulates():
+		return
+	var converted := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or unit.player != player or not unit.is_alive() or unit.is_hero or not unit.unit_types.has(Modes.VILLAGER_TYPE):
+			continue
+		var militia: Unit = spawn(REVOLUTION_MILITIA, unit.global_position, _civ(player), player)
+		if militia:
+			militia.rotation.y = unit.rotation.y
+			militia.set_controller(AIController.new())
+			converted += 1
+		unit.queue_free()
+	var name := str(MatchSetup.slot_of(player).get("name", "A player"))
+	for listener in MatchSetup.players():
+		_tell(listener, "%s revolts under %s: %d villagers take up arms as Colonial Militia." % [name, Techs.display(tech), converted])
 
 
 func _on_researched_here(building: Building, tech: String) -> void:
