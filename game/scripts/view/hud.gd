@@ -19,6 +19,11 @@ const PORTRAIT_SIZE := 64
 const TRACK_TOAST_SECONDS := 5.0
 const NOTICE_SECONDS := 6.0
 const HIT_MARKER_SECONDS := 0.2
+const TARGET_LINGER := 3.0
+const TARGET_OFFSET := Vector2(0, -96)
+const TARGET_BAR_SIZE := Vector2(240, 10)
+const TARGET_WELL := Color(0.25, 0.75, 0.2)
+const TARGET_HURT := Color(0.85, 0.2, 0.1)
 const HIT_COLOR := Color(1.0, 0.3, 0.25)
 const OBJECTIVES_AT := Vector2(-8, 84)
 const OBJECTIVES_TITLE := "Objectives"
@@ -69,6 +74,12 @@ var _box: Panel
 var _track: Label
 var _card: PanelContainer = null
 var _torch_hint: Label = null
+var _target_panel: PanelContainer = null
+var _target_name: Label = null
+var _target_bar: ProgressBar = null
+var _target_fill: StyleBoxFlat = null
+var _target_building: Building = null
+var _target_left := 0.0
 var chat: ChatBox = null
 var _card_portrait: TextureRect = null
 var _card_name: Label = null
@@ -680,6 +691,63 @@ func _update_torch_hint(rts: bool) -> void:
 		_torch_hint.text = "Hold %s to throw torches at the %s" % [_key("torch"), target.display_name]
 
 
+func _build_target_bar() -> void:
+	_target_panel = PanelContainer.new()
+	var frame := UiArt.box(FRAME_ART, 6)
+	frame.content_margin_left = 12
+	frame.content_margin_right = 12
+	frame.content_margin_top = 4
+	frame.content_margin_bottom = 6
+	_target_panel.add_theme_stylebox_override("panel", frame)
+	_target_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_target_panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 3)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_target_panel.add_child(column)
+	_target_name = Label.new()
+	_target_name.add_theme_font_size_override("font_size", 14)
+	_target_name.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	_target_name.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	_target_name.add_theme_constant_override("outline_size", 3)
+	_target_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(_target_name)
+	_target_bar = ProgressBar.new()
+	_target_bar.custom_minimum_size = TARGET_BAR_SIZE
+	_target_bar.show_percentage = false
+	_target_fill = StyleBoxFlat.new()
+	_target_fill.bg_color = TARGET_WELL
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.1, 0.05, 0.03)
+	_target_bar.add_theme_stylebox_override("fill", _target_fill)
+	_target_bar.add_theme_stylebox_override("background", back)
+	_target_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_target_bar)
+	_target_panel.visible = false
+
+
+func _update_target_bar(rts: bool, delta: float) -> void:
+	if _target_panel == null:
+		_build_target_bar()
+	var hero := session.hero
+	var aimed: Building = null if rts else session.direct.crosshair_building
+	if is_instance_valid(aimed) and aimed.is_targetable() and GameConfig.is_enemy(hero.player, aimed.player):
+		_target_building = aimed
+		_target_left = TARGET_LINGER
+	else:
+		_target_left -= delta
+	var shown := not rts and hero.is_alive() and _target_left > 0.0 and is_instance_valid(_target_building) and _target_building.is_targetable()
+	_target_panel.visible = shown
+	if not shown:
+		return
+	var share := clampf(_target_building.hp / maxf(_target_building.max_hp, 1.0), 0.0, 1.0)
+	_target_name.text = "%s  %d / %d" % [_target_building.display_name, ceili(_target_building.hp), ceili(_target_building.max_hp)]
+	_target_bar.value = share * 100.0
+	_target_fill.bg_color = TARGET_HURT.lerp(TARGET_WELL, share)
+	_target_panel.size = _target_panel.get_combined_minimum_size()
+	_target_panel.position = (get_viewport().get_visible_rect().size * 0.5 + TARGET_OFFSET - _target_panel.size * 0.5).round()
+
+
 func _key(action: String) -> String:
 	var keys: Array = Settings.bindings(action)
 	return OS.get_keycode_string(int(keys[0])) if not keys.is_empty() else action
@@ -774,6 +842,7 @@ func _process(delta: float) -> void:
 		_radial.queue_redraw()
 	_crosshair.visible = not rts and not session.squad.menu_open
 	_update_torch_hint(rts)
+	_update_target_bar(rts, delta)
 	var info_frame := _info.get_parent() as Control
 	_shipments.position = Vector2(8, info_frame.position.y + info_frame.size.y + IDLE_GAP)
 	var view := "RTS" if rts else ("1st" if rig.mode == CameraRig.Mode.FIRST_PERSON else "3rd")

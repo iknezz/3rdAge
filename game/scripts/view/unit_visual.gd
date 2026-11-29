@@ -31,6 +31,7 @@ const DAMAGED_WORD := "damaged"
 const FLAME_WORD := "/fire_"
 const SMOKE_WORD := "smoke"
 const MUSKET_SET := "musketshot"
+const GUN_WEAPONS := ["Musket", "Rifle", "Pistol"]
 const DEATH_EFFECT_SECONDS := 5.0
 const DEPLOYED_KEY := "deployed_idle"
 const AIM_POSE_RANGED := "ready_ranged"
@@ -57,6 +58,7 @@ var skeleton: Skeleton3D = null
 var tree: AnimationTree = null
 var head_bone := -1
 var head_hider: HeadHider = null
+var fires_gun := true
 var locomotion_names: Dictionary = {}
 var player := GameConfig.LOCAL_PLAYER
 var _selectors: Dictionary = {}
@@ -196,6 +198,8 @@ func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.
 
 
 func prepare_combat(combat: Combat) -> void:
+	if combat.ranged:
+		fires_gun = GUN_WEAPONS.has(Attack.weapon_name(manifest, combat.ranged))
 	var names: Array[String] = [HIT_REACTION, DEATH_MELEE, DEATH_RANGED, DEATH, KNOCKOUT, KNOCKOUT_IDLE, RECOVER, COMBAT_IDLE]
 	for attack: Attack in [combat.ranged, combat.melee, combat.siege]:
 		if attack:
@@ -554,7 +558,7 @@ func show_shot(direction: Vector3, end: Vector3, hit_unit: bool) -> void:
 	var scene := get_tree().current_scene
 	var muzzle := muzzle_position(direction)
 	var aim := Basis.looking_at(direction, Vector3.UP) if absf(direction.normalized().dot(Vector3.UP)) < 0.99 else Basis.IDENTITY
-	if not AoeParticles.play_set(scene, MUSKET_SET, Transform3D(aim, muzzle)):
+	if fires_gun and not AoeParticles.play_set(scene, MUSKET_SET, Transform3D(aim, muzzle)):
 		Effects.muzzle(scene, muzzle, direction)
 	if not AoeParticles.play_impact(scene, "gun", end, "flesh" if hit_unit else "terraingrass"):
 		Effects.impact(scene, end, hit_unit)

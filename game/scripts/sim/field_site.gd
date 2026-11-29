@@ -112,18 +112,21 @@ func slot_facing(index: int) -> Vector3:
 	return inward.normalized() if inward.length() > 0.01 else -building.global_basis.z
 
 
-func claim(unit: Unit) -> int:
+func claim(unit: Unit, avoid: Dictionary = {}) -> int:
 	var id := unit.get_instance_id()
 	for index: int in _owners:
 		if _owners[index] == id:
-			return index
+			if not avoid.has(index):
+				return index
+			_owners.erase(index)
+			break
 	_drop_stale()
 	if _owners.size() >= limit:
 		return -1
 	var best := -1
 	var best_distance := INF
 	for index in slots.size():
-		if _owners.has(index) or not _slot_open(index):
+		if _owners.has(index) or avoid.has(index) or not _slot_open(index):
 			continue
 		var distance := slot_position(index).distance_squared_to(unit.global_position)
 		if distance < best_distance:
@@ -132,6 +135,18 @@ func claim(unit: Unit) -> int:
 	if best >= 0:
 		_owners[best] = id
 	return best
+
+
+func release(index: int) -> void:
+	_owners.erase(index)
+
+
+func open_slots() -> int:
+	var count := 0
+	for index in slots.size():
+		if _slot_open(index):
+			count += 1
+	return count
 
 
 func block(index: int) -> void:

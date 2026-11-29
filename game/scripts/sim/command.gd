@@ -14,6 +14,8 @@ var facing := Vector3.ZERO
 var resource_kind := ""
 var resource_family := ""
 var skipped: Dictionary = {}
+var retries := 0
+var retry_at := 0
 
 
 static func move_to(point: Vector3, running := false) -> Command:

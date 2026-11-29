@@ -1580,3 +1580,12 @@ Frozen importer (locate.py FROZEN, HOME, BUNDLE, WORK; bar.py; inventory.py; gra
       vanish; --no-pause skips that (used by the game's --build-cache start option).
     The cache still goes to %APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache, where the exported game
     reads it. Run from Python, nothing changes.
+randommap.py grouping classes and constraints (GENERATOR_VERSION 9)
+    Two leftover stubs at the end of the grouping API returned None for rmAddGroupingToClass and
+    rmAddGroupingConstraint and replaced the real methods, so no grouping ever joined a class or got a
+    constraint. On Sonora the native villages were placed first and the mesas were told to avoid the
+    "natives" class, but saw nothing and grew through the villages. With the stubs gone, villages keep 15 m
+    from mesa cliffs and forests, mines and treasures keep their distance too. The generator version went
+    to 9, so the importer regenerates every random map once.
+gr2.py write_gltf low-detail meshes
+    A model's mesh named "lp_<name>" is left out when the same model has the full "<name>" mesh.

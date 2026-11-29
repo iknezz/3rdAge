@@ -5,6 +5,7 @@ const MANIFEST := "manifest.json"
 const SUPPORTED_LAYOUT := 1
 const ALPHA_CUTOFF := 0.5
 const IMPORTER_EXE := "Importer/3rdAge Importer.exe"
+const LOW_DETAIL_PREFIX := "lp_"
 const ALPHA_TEST_USAGE := 1
 
 var manifest: Dictionary = {}
@@ -208,8 +209,21 @@ func _load_gltf(relative: String) -> Node3D:
 		return null
 	var scene := document.generate_scene(state) as Node3D
 	_convert_importer_meshes(scene)
+	_drop_low_detail(scene)
 	_prepare_materials(scene)
 	return scene
+
+
+func _drop_low_detail(scene: Node) -> void:
+	var meshes := scene.find_children("*", "MeshInstance3D", true, false)
+	var names := {}
+	for mesh: Node in meshes:
+		names[str(mesh.name).to_lower()] = true
+	for mesh: Node in meshes:
+		var lowered := str(mesh.name).to_lower()
+		if lowered.begins_with(LOW_DETAIL_PREFIX) and names.has(lowered.substr(LOW_DETAIL_PREFIX.length())):
+			mesh.get_parent().remove_child(mesh)
+			mesh.free()
 
 
 func _convert_importer_meshes(node: Node) -> void:

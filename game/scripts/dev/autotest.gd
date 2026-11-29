@@ -835,6 +835,14 @@ const SCENARIOS := {
 		[2.0, "garrison_check", null],
 		[0.0, "quit", null],
 	],
+	"gather_spots": [
+		[2.0, "gather_spots", null],
+		[0.0, "quit", null],
+	],
+	"round9": [
+		[3.0, "round9_test", null],
+		[0.0, "quit", null],
+	],
 	"cliff_seams": [
 		[1.5, "cliff_seams", null],
 		[0.0, "quit", null],
@@ -2116,6 +2124,10 @@ func _run() -> void:
 					main.session.rts.inspected = llama
 					await _wait(0.6)
 					await _shot("garrison_03_llama_panel")
+			"gather_spots":
+				await _gather_spots_test()
+			"round9_test":
+				await _round9_test()
 			"cliff_seams":
 				var cliffs: Cliffs = main.field.cliffs
 				var side := Cliffs.SUBDIVIDE + 1
@@ -6035,3 +6047,222 @@ func _round8_extra() -> void:
 	var row: HBoxContainer = console_node.get("_ability_row") if console_node else null
 	print("AUTOTEST round8 ability row: %s" % ("visible %s with %d buttons" % [str(row.visible), row.get_child_count()] if row else "console not found"))
 	await _shot("round8_ability_panel")
+
+
+
+func _crowded(family: String, home: Vector3) -> ResourceSite:
+	var best: ResourceSite = null
+	var best_score := -1.0
+	var sites: Array[ResourceSite] = []
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and not site is FieldSite and site.family() == family and site.is_available() and site.global_position.distance_to(home) < 90.0:
+			sites.append(site)
+	for site: ResourceSite in sites:
+		var neighbours := 0
+		for other: ResourceSite in sites:
+			if other != site and other.global_position.distance_to(site.global_position) < 3.5:
+				neighbours += 1
+		var score := neighbours * 100.0 - site.global_position.distance_to(home)
+		if score > best_score:
+			best_score = score
+			best = site
+	return best
+
+
+func _send_crew(site: ResourceSite, count: int, from: Vector3) -> Array[Unit]:
+	var crew: Array[Unit] = []
+	for index in count:
+		var spot := from + Vector3(cos(index * 0.9), 0.0, sin(index * 0.9)) * 2.0
+		var settler: Unit = main.spawn_settler(spot, GameConfig.local_player)
+		crew.append(settler)
+	await _wait(0.3)
+	for settler: Unit in crew:
+		(settler.controller as AIController).command(Command.gather(site))
+	return crew
+
+
+func _crew_report(label: String, site: ResourceSite, crew: Array[Unit], seconds: float) -> void:
+	await _wait(seconds)
+	var working := 0
+	var on_target := 0
+	var idle := 0
+	var stuck := 0
+	for settler: Unit in crew:
+		if not is_instance_valid(settler):
+			continue
+		var ai := settler.controller as AIController
+		var gathering := str(settler.visual.get("_work_anim")) != "" if settler.visual else false
+		if gathering:
+			working += 1
+			if ai.get("_gather_site") == site:
+				on_target += 1
+		elif ai.current() == null:
+			idle += 1
+		else:
+			stuck += 1
+		settler.queue_free()
+	print("AUTOTEST gather spots %s: %s, %d spots open, %d of %d working (%d on it), %d idle, %d still walking or stuck" % [label, site.unit_name if is_instance_valid(site) else "-", site.open_spots() if is_instance_valid(site) else 0, working, crew.size(), on_target, idle, stuck])
+
+
+func _gather_spots_test() -> void:
+	var home: Vector3 = main.town_center.global_position
+	var bush := _crowded("AbstractFruit", home)
+	if bush:
+		var nearby: Array[String] = []
+		for node in get_tree().get_nodes_in_group("resources"):
+			var other := node as ResourceSite
+			if other and other != bush and other.family() == bush.family() and other.global_position.distance_to(bush.global_position) < GameConfig.GATHER_SEARCH:
+				nearby.append("%.1fm/%d open" % [other.global_position.distance_to(bush.global_position), other.open_spots()])
+		print("AUTOTEST gather spots bushes near the cluster bush: %s" % str(nearby))
+		var crew := await _send_crew(bush, 8, bush.global_position + (bush.global_position - home).normalized() * 10.0)
+		var traces: Array[Array] = []
+		for settler: Unit in crew:
+			traces.append([])
+		for tick in 60:
+			await _wait(0.25)
+			for index in crew.size():
+				var ai := crew[index].controller as AIController
+				var order: Command = ai.current()
+				var site_now: Variant = ai.get("_gather_site")
+				var note := "%s#%d s%d r%d %s%s" % [str((site_now as Node).name).right(6) if is_instance_valid(site_now) else "-", int(ai.get("_gather_slot")), order.skipped.size() if order else -1, order.retries if order else -1,
+					"W" if str(crew[index].visual.get("_work_anim")) != "" else ("I" if order == null else "m"), "" if order == null or order.target != null else "?"]
+				if traces[index].is_empty() or traces[index][-1] != note:
+					traces[index].append(note)
+		for index in crew.size():
+			print("AUTOTEST gather trace %d: %s" % [index, " > ".join(traces[index].slice(0, 14))])
+		await _crew_report("berry cluster", bush, crew, 0.1)
+	var tree := _crowded("Tree", home)
+	if tree:
+		var crew := await _send_crew(tree, 6, home + (tree.global_position - home).normalized() * 18.0)
+		await _crew_report("deep forest tree", tree, crew, 18.0)
+	var mine: ResourceSite = null
+	var mine_distance := INF
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.family() == "AbstractMine" and site.global_position.distance_to(home) < mine_distance:
+			mine_distance = site.global_position.distance_to(home)
+			mine = site
+	if mine:
+		var crew := await _send_crew(mine, 12, mine.global_position + (mine.global_position - home).normalized() * 12.0)
+		await _crew_report("gold mine", mine, crew, 15.0)
+	var prey: ResourceSite = null
+	var prey_distance := INF
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.huntable and site.alive and site.global_position.distance_to(home) < prey_distance:
+			prey_distance = site.global_position.distance_to(home)
+			prey = site
+	if prey:
+		prey.kill()
+		await _wait(1.0)
+		var crew := await _send_crew(prey, 5, prey.global_position + (home - prey.global_position).normalized() * 12.0)
+		await _crew_report("carcass", prey, crew, 15.0)
+	var mill_spot: Variant = Placement.find_spot(main, "Mill", home, 0.0, GameConfig.local_player, 14.0, 40.0, RandomNumberGenerator.new())
+	if mill_spot is Vector3:
+		var mill: Building = main.place_building("Mill", mill_spot, GameConfig.local_player, true, 0.0)
+		await _wait(1.0)
+		var crew := await _send_crew(mill.field_site, 8, (mill_spot as Vector3) + Vector3(12.0, 0.0, 0.0))
+		print("AUTOTEST gather spots mill slots: %d of %d usable, limit %d" % [mill.field_site.open_slots(), mill.field_site.slots.size(), mill.field_site.limit])
+		var mill_traces: Array[Array] = []
+		for settler: Unit in crew:
+			mill_traces.append([])
+		for tick in 60:
+			await _wait(0.25)
+			for index in crew.size():
+				var ai := crew[index].controller as AIController
+				var order: Command = ai.current()
+				var target_now: Variant = order.target if order else null
+				var note := "%s#%d s%d r%d %s" % [str((target_now as Node).name).right(8) if is_instance_valid(target_now) else "-", int(ai.get("_gather_slot")), order.skipped.size() if order else -1, order.retries if order else -1,
+					"W" if str(crew[index].visual.get("_work_anim")) != "" else ("I" if order == null else "m")]
+				if mill_traces[index].is_empty() or mill_traces[index][-1] != note:
+					mill_traces[index].append(note)
+		for index in crew.size():
+			print("AUTOTEST mill trace %d: %s" % [index, " > ".join(mill_traces[index].slice(0, 12))])
+		await _crew_report("mill", mill.field_site, crew, 0.1)
+
+
+func _round9_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var home: Vector3 = main.town_center.global_position
+	var wet := Vector3.INF
+	var map := WorldMap.data
+	if map:
+		for row in range(0, map.depth, 2):
+			for column in range(0, map.width, 2):
+				var center := map.to_world([(column + 0.5) * map.tile_size, 0.0, (row + 0.5) * map.tile_size])
+				if WorldMap.is_deep_water(center.x, center.z) and wet == Vector3.INF:
+					wet = center
+	if wet != Vector3.INF:
+		var swimmer: Unit = main.spawn_settler(wet, me)
+		swimmer.global_position = Vector3(wet.x, WorldMap.height(wet.x, wet.z) + 0.2, wet.z)
+		await _wait(1.5)
+		var spot := swimmer.global_position
+		print("AUTOTEST round9 water: dropped at %s, now %s (%.1f m away), deep water there %s, near water %s" % [str(wet.snapped(Vector3.ONE * 0.1)), str(spot.snapped(Vector3.ONE * 0.1)), Vector2(spot.x - wet.x, spot.z - wet.z).length(), str(WorldMap.is_deep_water(spot.x, spot.z)), str(WorldMap.near_water(spot.x, spot.z, 1.9))])
+		swimmer.queue_free()
+	else:
+		print("AUTOTEST round9 water: no deep water on this map")
+	var nearest := INF
+	for entry: Dictionary in main.treasures.treasures:
+		var holder: Node3D = entry.get("holder")
+		if not is_instance_valid(holder):
+			continue
+		for start: Vector3 in main.starts.values():
+			nearest = minf(nearest, Vector2(start.x - holder.global_position.x, start.z - holder.global_position.z).length())
+	print("AUTOTEST round9 treasures: %d placed, nearest to a player start %.1f m" % [main.treasures.treasures.size(), nearest])
+	var enemy_building: Building = null
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and GameConfig.is_enemy(me, building.player) and building.is_targetable():
+			enemy_building = building
+			break
+	if enemy_building:
+		main.session.direct.crosshair_building = enemy_building
+		await _wait(0.4)
+		var panel: Control = main.hud.get("_target_panel")
+		var label: Label = main.hud.get("_target_name")
+		print("AUTOTEST round9 target bar: visible %s, text '%s', in tree %s, rect %s, parent %s, hud class %s" % [str(panel.visible if panel else false), label.text if label else "-", str(panel.is_visible_in_tree()), str(panel.get_global_rect()), str(panel.get_parent().name), main.hud.get_class()])
+		main.hud.set("_target_left", 30.0)
+		await _shot("round9_target_bar")
+		main.hud.set("_target_left", 0.0)
+		main.session.direct.crosshair_building = null
+		await _wait(3.5)
+		print("AUTOTEST round9 target bar after looking away 3.5 s: visible %s" % str(panel.visible if panel else false))
+	for unit_name: String in ["Musketeer", "Crossbowman", "Settler", "Skirmisher", "Longbowman"]:
+		if AssetCache.unit(unit_name).is_empty():
+			continue
+		var sample: Unit = main.spawn(unit_name, home + Vector3(12.0, 0.0, 12.0), {}, me)
+		await _wait(0.2)
+		if sample and sample.visual:
+			print("AUTOTEST round9 smoke: %s weapon %s, musket smoke %s" % [unit_name, Attack.weapon_name(sample.visual.manifest, sample.combat.ranged) if sample.combat.ranged else "-", str(sample.visual.fires_gun)])
+			sample.queue_free()
+	var foundry := AssetCache.instantiate("models/buildings/artillery_depot/west/age_2/west_artillerydepot_age2.gltf")
+	if foundry:
+		var names: Array[String] = []
+		for mesh: Node in foundry.find_children("*", "MeshInstance3D", true, false):
+			names.append(str(mesh.name))
+		print("AUTOTEST round9 foundry meshes: %s" % str(names))
+		foundry.free()
+	var town: Building = main.town_center
+	Economy.add(me, "Food", 5000.0)
+	Economy.add(me, "Wood", 5000.0)
+	for extra in 2:
+		var house_spot: Variant = Placement.find_spot(main, Economy.house_for(me), home, 0.0, me, 14.0, 50.0, RandomNumberGenerator.new())
+		if house_spot is Vector3:
+			main.place_building(Economy.house_for(me), house_spot, me, true, 0.0)
+	await _wait(0.5)
+	Economy.cheat_speed[me] = 100.0
+	var before := get_tree().get_nodes_in_group("units").size()
+	var trained_frames: Array[int] = []
+	var record := func(_building: Building, _unit_name: String) -> void:
+		trained_frames.append(Engine.get_physics_frames())
+	town.trained.connect(record)
+	print("AUTOTEST round9 batch order: '%s', queue %s" % [town.train(Economy.villager_for(me), Building.STACK_SIZE), str(town.queue)])
+	var waited := 0.0
+	while trained_frames.size() < Building.STACK_SIZE and waited < 20.0:
+		await _wait(0.25)
+		waited += 0.25
+	town.trained.disconnect(record)
+	Economy.cheat_speed[me] = 1.0
+	print("AUTOTEST round9 batch: %d units out after %.1f s, in frames %s, units %d -> %d" % [trained_frames.size(), waited, str(trained_frames), before, get_tree().get_nodes_in_group("units").size()])

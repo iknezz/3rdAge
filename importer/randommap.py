@@ -25,7 +25,7 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 8
+GENERATOR_VERSION = 9
 SOCKET_SIDE = 6.0
 SOCKET_SLACK = 1.0
 GROUPING_ROUTE_CLEARANCE = 4.0
@@ -1900,12 +1900,6 @@ class Generator:
     def api_place_grouping_at_point(self, grouping_id, player, point, count=1):
         point = xs.coerce("vector", point)
         return self.place_grouping(self.grouping(grouping_id), player, (point[0], point[2]), None, count)
-
-    def api_add_grouping_constraint(self, grouping, constraint_id):
-        return None
-
-    def api_add_grouping_to_class(self, grouping, class_id):
-        return None
 
     def api_create_trade_route(self):
         self.routes.append({"points": [], "built": False, "path": []})

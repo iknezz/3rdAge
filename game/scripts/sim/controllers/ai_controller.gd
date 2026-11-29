@@ -19,6 +19,9 @@ const RANGE_MARGIN := 0.9
 const GATHER_STUCK_TIME := 2.5
 const GATHER_SHORT_TIME := 0.25
 const GATHER_REACH_SLACK := 0.15
+const WORK_SLACK := 0.6
+const GATHER_RETRIES := 4
+const GATHER_RETRY_MS := 1500
 
 var queue: Array[Command] = []
 var _tracked: Command = null
@@ -32,6 +35,11 @@ var _gather_direct := false
 var _gather_best := INF
 var _gather_stalled := 0.0
 var _gather_short := 0.0
+var _working_at: ResourceSite = null
+var _gather_fresh := false
+const PATH_FOR_GOAL := 0.3
+var _avoid_site: ResourceSite = null
+var _avoid_spots: Dictionary = {}
 
 
 func attach(owner_unit: Unit) -> void:
@@ -114,7 +122,16 @@ func intent(delta: float) -> UnitIntent:
 			if site == null:
 				site = _next_site(order)
 				order.target = site
-			if site == null:
+			if site == null and not order.skipped.is_empty() and order.retries < GATHER_RETRIES:
+				result.move = Vector3.ZERO
+				if order.retry_at == 0:
+					order.retry_at = Time.get_ticks_msec() + GATHER_RETRY_MS
+				elif Time.get_ticks_msec() >= order.retry_at:
+					order.retry_at = 0
+					order.retries += 1
+					order.skipped.clear()
+					_avoid_spots.clear()
+			elif site == null:
 				queue.pop_front()
 			else:
 				order.position = site.global_position
@@ -242,13 +259,22 @@ func _work_intent(target: Node3D, radius: float, anim_name: String, result: Unit
 func _gather_intent(order: Command, site: ResourceSite, delta: float, result: UnitIntent) -> bool:
 	var field := site as FieldSite
 	var slot := -1
+	var shooting := field == null and site.needs_kill() and unit.hunt_reach > GameConfig.WORK_REACH
+	if _avoid_site != site:
+		_avoid_site = site
+		_avoid_spots.clear()
 	if field:
-		slot = field.claim(unit)
+		slot = field.claim(unit, _avoid_spots)
+		if slot < 0:
+			return false
+	elif not shooting:
+		slot = site.claim_spot(unit, _avoid_spots)
 		if slot < 0:
 			return false
 	if site != _gather_site or slot != _gather_slot:
 		_gather_site = site
 		_gather_slot = slot
+		_gather_fresh = true
 		_gather_direct = false
 		_gather_best = INF
 		_gather_stalled = 0.0
@@ -258,11 +284,15 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 	var reach := FieldSite.SLOT_REACH if field else GameConfig.WORK_REACH
 	var offset := spot - unit.global_position
 	offset.y = 0.0
-	var shooting := field == null and site.needs_kill() and unit.hunt_reach > reach
 	if shooting:
 		reach = unit.hunt_reach
-	if offset.length() - edge <= reach:
+	var stand := site.spot_position(slot) if field == null and slot >= 0 else Vector3.INF
+	var slack := WORK_SLACK if _working_at == site else 0.0
+	var at_stand := stand != Vector3.INF and Vector2(stand.x - unit.global_position.x, stand.z - unit.global_position.z).length() <= SLOT_ARRIVE + slack
+	if offset.length() - edge <= reach + slack or at_stand:
+		_working_at = site
 		order.skipped.clear()
+		order.retries = 0
 		_gather_best = INF
 		_gather_stalled = 0.0
 		_gather_short = 0.0
@@ -273,8 +303,14 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 		result.work_target = site
 		result.work_anim = "" if shooting else site.work_anim()
 		return true
+	_working_at = null
 	var side := -offset.normalized() if offset.length() > 0.01 else Vector3.FORWARD
 	var goal := spot if field or _gather_direct else spot + side * (edge + GameConfig.WORK_APPROACH)
+	if stand != Vector3.INF:
+		goal = stand
+	if _gather_fresh:
+		_gather_fresh = false
+		unit.agent.target_position = Vector3(goal.x, unit.global_position.y, goal.z)
 	result.move = unit.steer_towards(goal)
 	if field == null and site.needs_kill() and unit.hunt_reach > 0.0:
 		_gather_best = INF
@@ -287,11 +323,16 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 		_gather_stalled = 0.0
 	else:
 		_gather_stalled += delta
-	if _path_falls_short(spot, edge, reach):
+	var short := _path_falls_short(stand, 0.0, SLOT_ARRIVE, goal) if stand != Vector3.INF else _path_falls_short(spot, edge, reach, goal)
+	if short:
 		_gather_short += delta
 		if _gather_short >= GATHER_SHORT_TIME:
 			if field:
 				field.block(slot)
+				_gather_slot = -1
+				return true
+			if stand != Vector3.INF:
+				site.block_spot(slot)
 				_gather_slot = -1
 				return true
 			if _gather_direct:
@@ -303,7 +344,13 @@ func _gather_intent(order: Command, site: ResourceSite, delta: float, result: Un
 	else:
 		_gather_short = 0.0
 	if _gather_stalled >= GATHER_STUCK_TIME and field:
-		field.block(slot)
+		_avoid_spots[slot] = true
+		field.release(slot)
+		_gather_slot = -1
+		return true
+	if _gather_stalled >= GATHER_STUCK_TIME and stand != Vector3.INF:
+		_avoid_spots[slot] = true
+		site.release_spot(slot)
 		_gather_slot = -1
 		return true
 	return _gather_stalled < GATHER_STUCK_TIME
@@ -321,9 +368,11 @@ func _path_left(fallback: float) -> float:
 	return total
 
 
-func _path_falls_short(spot: Vector3, edge: float, reach: float) -> bool:
+func _path_falls_short(spot: Vector3, edge: float, reach: float, goal := Vector3.INF) -> bool:
 	var path := unit.agent.get_current_navigation_path()
 	if path.is_empty():
+		return false
+	if goal != Vector3.INF and Vector2(unit.agent.target_position.x - goal.x, unit.agent.target_position.z - goal.z).length() > PATH_FOR_GOAL:
 		return false
 	var end := path[path.size() - 1]
 	var gap := Vector2(end.x - spot.x, end.z - spot.z).length() - edge
@@ -343,6 +392,8 @@ func _next_site(order: Command) -> ResourceSite:
 		if order.resource_family != "" and site.family() != order.resource_family:
 			continue
 		if not site.is_available() or not site.usable_by(unit.player) or not _can_reach(site):
+			continue
+		if not site is FieldSite and not site.needs_kill() and not unit.naval and not site.has_open_spot(unit):
 			continue
 		best = site
 		best_distance = distance

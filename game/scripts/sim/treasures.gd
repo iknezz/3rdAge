@@ -16,6 +16,7 @@ const SHRINK_SECONDS := 0.6
 const SOLID_REACH := 1.5
 const WALL_HEIGHT := 3.0
 const NUGGET_WORD := "nugget"
+const START_CLEARANCE := 25.0
 const PLACEHOLDER := "%(\\d?)(?:\\.\\d+)?([dsf%])"
 const TREE_MAP_TYPES := {"treenewengland": "newengland", "treegreatplains": "greatplains", "treetexas": "texas", "treesonora": "sonora",
 	"treerockies": "rockies", "treeyukon": "yukon", "treesaguenay": "saguenay", "treeamazon": "amazonia", "treecaribbean": "caribbean",
@@ -46,6 +47,8 @@ func setup(owner_world: Node3D) -> void:
 		if int(obj.get("player", 0)) != 0 or not proto.to_lower().begins_with("nugget"):
 			continue
 		var at: Vector3 = WorldMap.data.to_world(obj["at"])
+		if world.get("campaign") == null and _near_start(at):
+			continue
 		if world.has_method("clear_spot"):
 			at = world.call("clear_spot", proto, at)
 		spots.append([proto, at, WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0]))])
@@ -53,6 +56,13 @@ func setup(owner_world: Node3D) -> void:
 		var choice := _choose(str(spot[0]), spot[1], types)
 		if not choice.is_empty():
 			_place(choice, spot[1], float(spot[2]))
+
+
+func _near_start(at: Vector3) -> bool:
+	for start: Vector3 in world.starts.values():
+		if Vector2(start.x - at.x, start.z - at.z).length() < START_CLEARANCE:
+			return true
+	return false
 
 
 func map_types() -> Array:

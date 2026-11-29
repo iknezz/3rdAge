@@ -28,6 +28,15 @@ const FLEE_TURN := 0.45
 const HERD_ALARM := 10.0
 const WATER_MARGIN := 1.0
 const RUN_FACTOR := 1.8
+const SPOT_GAP := 1.1
+const SPOT_MIN := 4
+const SPOT_MAX := 24
+const SPOT_CLEAR := 0.3
+const SPOT_PROBE_HEIGHT := 0.9
+const SPOT_SNAP := 0.45
+const SPOT_INSIDE := 0.3
+const SPOT_MARGIN := 0.1
+const SPOT_MOVED := 0.3
 
 var unit_name := ""
 var kind := "Wood"
@@ -59,6 +68,11 @@ var _home := Vector3.INF
 var _roam_wait := 0.0
 var _flee_left := 0.0
 var _pace := 0.0
+var _spots: Array[Vector3] = []
+var _spot_center := Vector3.INF
+var _spot_iteration := -1
+var _spot_state: Dictionary = {}
+var _spot_owners: Dictionary = {}
 
 
 func setup(name_in_cache: String) -> bool:
@@ -337,6 +351,124 @@ func _fatten_rate(building: Building) -> float:
 	for entry: String in Techs.types_of(building.unit_name):
 		best = maxf(best, float(fatten_rates.get(entry, 0.0)))
 	return best
+
+
+func spot_ring() -> float:
+	var body := maxf(radius * GameConfig.RESOURCE_COLLIDER_FACTOR, 0.2)
+	return clampf(body + Field.AGENT_RADIUS + SPOT_MARGIN, radius + SPOT_INSIDE, radius + GameConfig.WORK_REACH - SPOT_MARGIN)
+
+
+func spot_position(index: int) -> Vector3:
+	return _spots[index] if index >= 0 and index < _spots.size() else global_position
+
+
+func claim_spot(unit: Unit, avoid: Dictionary = {}) -> int:
+	_refresh_spots()
+	var id := unit.get_instance_id()
+	for index: int in _spot_owners:
+		if _spot_owners[index] == id:
+			if _spot_open(index) and not avoid.has(index):
+				return index
+			_spot_owners.erase(index)
+			break
+	_drop_stale_spots()
+	var best := -1
+	var best_distance := INF
+	for index in _spots.size():
+		if _spot_owners.has(index) or avoid.has(index) or not _spot_open(index):
+			continue
+		var distance := _spots[index].distance_squared_to(unit.global_position)
+		if distance < best_distance:
+			best = index
+			best_distance = distance
+	if best >= 0:
+		_spot_owners[best] = id
+	return best
+
+
+func block_spot(index: int) -> void:
+	_spot_owners.erase(index)
+	_spot_state[index] = false
+
+
+func release_spot(index: int) -> void:
+	_spot_owners.erase(index)
+
+
+func has_open_spot(unit: Unit) -> bool:
+	_refresh_spots()
+	_drop_stale_spots()
+	var id := unit.get_instance_id()
+	for index in _spots.size():
+		if (not _spot_owners.has(index) or _spot_owners[index] == id) and _spot_open(index):
+			return true
+	return false
+
+
+func open_spots() -> int:
+	_refresh_spots()
+	var count := 0
+	for index in _spots.size():
+		if _spot_open(index):
+			count += 1
+	return count
+
+
+func _refresh_spots() -> void:
+	var iteration := NavigationServer3D.map_get_iteration_id(get_world_3d().navigation_map)
+	var moved := _spot_center == Vector3.INF or Vector2(global_position.x - _spot_center.x, global_position.z - _spot_center.z).length() > SPOT_MOVED
+	if not moved and iteration == _spot_iteration:
+		return
+	_spot_iteration = iteration
+	_spot_state.clear()
+	if not moved and not _spots.is_empty():
+		return
+	_spot_center = global_position
+	_spots.clear()
+	var ring := spot_ring()
+	var count := clampi(int(ceil(TAU * ring / SPOT_GAP)), SPOT_MIN, SPOT_MAX)
+	for index in count:
+		var angle := TAU * index / count
+		var at := global_position + Vector3(cos(angle), 0.0, sin(angle)) * ring
+		_spots.append(Vector3(at.x, WorldMap.height(at.x, at.z), at.z))
+
+
+func _spot_open(index: int) -> bool:
+	if _spot_state.has(index):
+		return bool(_spot_state[index])
+	var at := _spots[index]
+	var open := not WorldMap.near_water(at.x, at.z, SPOT_CLEAR) and not WorldMap.is_deep_water(at.x, at.z)
+	var map := get_world_3d().navigation_map
+	if open and _spot_iteration > 0:
+		var near := NavigationServer3D.map_get_closest_point(map, at)
+		open = Vector2(near.x - at.x, near.z - at.z).length() <= SPOT_SNAP and absf(near.y - at.y) <= Field.AGENT_HEIGHT
+		if open:
+			_spots[index] = near
+			at = near
+	if open:
+		var probe := SphereShape3D.new()
+		probe.radius = SPOT_CLEAR
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = probe
+		query.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * SPOT_PROBE_HEIGHT)
+		query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+		query.exclude = [get_rid()]
+		for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 4):
+			var collider: Object = hit.get("collider")
+			if collider is ResourceSite or collider is Building:
+				open = false
+				break
+	_spot_state[index] = open
+	return open
+
+
+func _drop_stale_spots() -> void:
+	for index: int in _spot_owners.keys():
+		var worker := instance_from_id(_spot_owners[index]) as Unit
+		var ai: AIController = worker.controller as AIController if worker else null
+		var order: Command = ai.current() if ai else null
+		if worker == null or not worker.is_alive() or order == null or order.kind != Command.Kind.GATHER or order.target != self:
+			_spot_owners.erase(index)
 
 
 func usable_by(player: int) -> bool:

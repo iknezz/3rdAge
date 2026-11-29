@@ -611,6 +611,7 @@ def rebind_sheared(bones, sheared):
 
 
 IMAGE_SUFFIXES = (".tga", ".bmp", ".dds", ".png", ".jpg")
+LOW_DETAIL_PREFIX = "lp_"
 
 
 def texture_archive_path(source):
@@ -844,7 +845,10 @@ def write_gltf(model, clips, gltf_path, texture_for=None, include_meshes=True, s
     materials = {}
     textures = {}
     mesh_nodes = []
+    full_names = {mesh.name.lower() for mesh in model.meshes}
     for mesh in model.meshes if include_meshes else []:
+        if mesh.name.lower().startswith(LOW_DETAIL_PREFIX) and mesh.name.lower()[len(LOW_DETAIL_PREFIX):] in full_names:
+            continue
         if mesh.positions is None or len(mesh.positions) == 0 or not any(len(primitive.indices) for primitive in mesh.primitives):
             continue
         attributes = {"POSITION": builder.accessor(mesh.positions, FLOAT, "VEC3", ARRAY_BUFFER, bounds=True)}

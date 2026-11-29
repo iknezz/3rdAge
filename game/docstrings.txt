@@ -3111,3 +3111,49 @@ Standalone build (game/export_presets.cfg; core/asset_cache.gd importer_path, im
     menu (or shows the new error). Started with --build-cache, the screen presses the button itself
     and the importer does not wait for Enter at the end. The credits read legaldisclaimer.txt from
     beside the exe in an exported build, from the repository otherwise.
+Work spots around resources (sim/resource_site.gd spot_ring, spot_position, claim_spot, block_spot, release_spot, has_open_spot, open_spots, _refresh_spots, _spot_open, _drop_stale_spots)
+    Every bush, tree, mine, carcass and other non-field resource has a ring of work spots around it, one
+    every 1.1 m (a villager's width plus a little), at the collider's edge plus the agent radius, inside
+    work reach. A spot is open when it is on the walking mesh (snapped onto it), away from water and deep
+    water, and no other resource or building overlaps a small sphere above it. The ring is rebuilt when
+    the navigation mesh changes or the resource moves (herds), and the open/closed answers are cached in
+    between. A villager claims the nearest free open spot and keeps it while its order still targets this
+    resource; claims of villagers that moved on are dropped.
+Gatherers and work spots (sim/controllers/ai_controller.gd _gather_intent, _next_site, _path_falls_short, retries)
+    A gatherer walks to its claimed spot (mills and plantations keep their own field slots) and starts
+    work there or when within reach of the resource; once working, a shove of up to 0.6 m does not stop it.
+    On claiming a new spot its path target is set straight to it, because units only re-plan for targets
+    more than a metre away and the old path would make the new spot look unreachable. A spot whose path
+    ends short is closed for everyone until the navmesh changes; a spot where the villager makes no
+    progress for 2.5 s (usually other villagers in the way) is skipped only by that villager, which then
+    tries the next. With no free spot the resource is skipped; new resources are picked only when they
+    have a free spot, so villagers spread over a cluster and leave trees deep in a forest alone. When
+    every resource nearby was skipped, the order waits 1.5 s and tries again (four times) before the
+    villager goes idle.
+Falling and deep water (sim/unit.gd _rescue_fall, _leave_deep_water, _nearest_dry)
+    A land unit that ends up more than 1.5 m below the terrain (pushed through the ground) is put back on
+    top. Twice a second a land unit standing in deep water is moved to the nearest dry, not steep spot at
+    least 2 m from water within 80 m. Boarded heroes and garrisoned units are paused, so they are left
+    alone.
+Treasures away from player starts (sim/treasures.gd _near_start)
+    A random map is generated for one player count, so with other counts a start can fall on a treasure
+    spot; outside campaigns treasure spots within 25 m of any player start are left empty.
+Building health bar (view/hud.gd _build_target_bar, _update_target_bar)
+    In first and third person, aiming at an enemy building shows a framed panel 96 px above the crosshair
+    with its name, hit points and a bar from green to red; it stays 3 s after the aim leaves it. It is
+    placed by hand each frame (centred on the viewport), since anchoring under the CanvasLayer did not
+    centre it.
+Gun smoke only for guns (view/unit_visual.gd fires_gun, GUN_WEAPONS; sim/unit.gd _hunt)
+    The musket smoke at the muzzle (and the hunting shot sound) is used only when the unit's ranged weapon
+    is a Musket, Rifle or Pistol (Attack.weapon_name from the attack animation's attachments); bows,
+    crossbows, javelins and the like shoot without it.
+Doubled low-detail meshes (core/asset_cache.gd _drop_low_detail)
+    A model that holds both a mesh and its low-detail copy "lp_<name>" (the British Age II Artillery
+    Foundry, the only one in the cache) drew both on top of each other, so the gable flickered; the copy
+    is removed when the model loads.
+dev/autotest.gd gather_spots, round9
+    gather_spots sends crews to the most crowded berry bush, the tree with the most neighbours, the nearest
+    mine, a fresh carcass and a new mill, traces each villager at the bush and the mill, and counts who
+    works after 15 s. round9 drops a villager into deep water, measures treasure distance to starts,
+    shows the building health bar, checks gun smoke per unit, the Artillery Foundry meshes, and that a
+    batch of 5 leaves the Town Center in one frame.

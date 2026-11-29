@@ -59,6 +59,14 @@ var perch_point := Vector3.ZERO
 const PERCH_STEP_OFF := 1.5
 const PERCH_AIM_REACH := 4.0
 const SPAWN_DROP := 0.3
+const FALL_RESCUE := 1.5
+const WATER_CHECK := 0.5
+const SHORE_GAP := 2.0
+const DRY_SEARCH := 80.0
+const DRY_STEP := 2.0
+const DRY_DIRECTIONS := 16
+const DRY_PROBE := 0.6
+const MAP_MARGIN := 2.0
 var selectors: Dictionary = {}
 var player := GameConfig.LOCAL_PLAYER
 var is_hero := false
@@ -75,6 +83,7 @@ var heal_range := 0.0
 var hunt_reach := 0.0
 var garrisoned_in: Building = null
 var _layer_outside := 0
+var _water_check := 0.0
 var _inside := false
 var _hunt_site: ResourceSite = null
 var _hunt_left := -1.0
@@ -778,6 +787,7 @@ func _physics_process(delta: float) -> void:
 			_settle(delta)
 			return
 	_regenerate(delta)
+	_leave_deep_water(delta)
 	var intent := _intent(delta)
 	if naval:
 		if intent.attack == UnitIntent.AttackKind.RANGED and combat.naval_choice:
@@ -829,6 +839,7 @@ func _physics_process(delta: float) -> void:
 			velocity *= stride
 			move_and_slide()
 			velocity /= stride
+			_rescue_fall()
 			var below := _unit_below()
 			if below:
 				_step_off(below)
@@ -1226,7 +1237,8 @@ func _hunt(site: ResourceSite, delta: float) -> void:
 	if visual:
 		visual.show_shot(direction, aim, true)
 	Net.unit_event(self, "shot", [direction, aim, true])
-	Sfx.play_at("MusketShot", chest_position() + direction * 0.6)
+	if visual == null or visual.fires_gun:
+		Sfx.play_at("MusketShot", chest_position() + direction * 0.6)
 	site.kill()
 
 
@@ -1251,9 +1263,46 @@ func _process(_delta: float) -> void:
 	visual.set_aim(amount, (aim * facing.inverse()).get_rotation_quaternion(), attack.ranged)
 
 
+func _leave_deep_water(delta: float) -> void:
+	_water_check -= delta
+	if _water_check > 0.0 or naval or puppet:
+		return
+	_water_check = WATER_CHECK
+	if not WorldMap.is_deep_water(global_position.x, global_position.z):
+		return
+	var dry := _nearest_dry()
+	if dry != Vector3.INF:
+		global_position = dry
+		velocity = Vector3.ZERO
+
+
+func _nearest_dry() -> Vector3:
+	var half := WorldMap.half_extents() - Vector2.ONE * MAP_MARGIN
+	for step in range(1, int(DRY_SEARCH / DRY_STEP) + 1):
+		var reach := step * DRY_STEP
+		for k in DRY_DIRECTIONS:
+			var angle := TAU * k / DRY_DIRECTIONS
+			var spot := global_position + Vector3(cos(angle), 0.0, sin(angle)) * reach
+			if absf(spot.x) > half.x or absf(spot.z) > half.y:
+				continue
+			if WorldMap.near_water(spot.x, spot.z, SHORE_GAP) or Placement.slope(spot, DRY_PROBE) > Placement.MAX_STEP:
+				continue
+			return Vector3(spot.x, WorldMap.height(spot.x, spot.z) + SPAWN_DROP, spot.z)
+	return Vector3.INF
+
+
+func _rescue_fall() -> void:
+	var ground := WorldMap.height(global_position.x, global_position.z)
+	if global_position.y < ground - FALL_RESCUE:
+		global_position.y = ground + SPAWN_DROP
+		velocity.y = 0.0
+
+
 func _settle(delta: float) -> void:
 	agent.velocity = Vector3.ZERO
 	velocity = Vector3(0.0, 0.0 if is_on_floor() else velocity.y - gravity * delta, 0.0)
 	move_and_slide()
+	if not naval:
+		_rescue_fall()
 	if visual:
 		visual.set_locomotion_speed(0.0)
