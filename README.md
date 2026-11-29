@@ -120,7 +120,7 @@ All keys can be changed under **Options › Controls**.
 |---|---|
 | **WASD** / **Shift** | Move / run |
 | **Mouse** | Look |
-| **Left-click** | Attack (hold at your unfinished or damaged building: build or repair it) |
+| **Left-click** | Attack (hold at your unfinished or damaged building: build or repair it); aiming at an enemy building shows its health above the crosshair |
 | **Right-click** (hold) | Aim |
 | **1** / **2** | Musket / sword |
 | **V** | 1st ↔ 3rd person |
@@ -173,11 +173,13 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once. A building queues up to 25 units, as far as your resources and houses allow.
 
+**Gathering:** every bush, tree, mine, carcass and field has its own free work spots; settlers each take one, spread around a cluster, pick reachable trees at a forest's edge, and move on to the next resource when one is full.
+
 **Hunting:** wild animals graze and wander around their spot, keep away from water, and bolt when shot (the rest of the herd runs too). Settlers walk up to about 9 m, raise their musket and shoot (a settler's shot does 12 damage to game, so a guanaco needs two); a wounded animal runs and the settler follows, then butchers the carcass. Your Explorer's and soldiers' shots hurt animals too. Click a slain animal to see the food left, or right-click it to send settlers back to it.
 
 **Repair and garrison:** settlers (right-click) and your Explorer (hold left-click) repair your damaged buildings for free. The Town Center's **Garrison** button (the town bell) sends every villager within 60 m running inside, where nothing can hurt them; **Release** brings them out again, back to the work they were doing. If the Town Center falls, everyone inside comes out. Idle settlers fight back when attacked, and any settler can be ordered to attack.
 
-**Building spots:** buildings sit flush on slopes (the downhill side no longer floats) and can't be placed on or right beside trade routes. Deep water can't be waded; units cross rivers at the shallow fords.
+**Building spots:** buildings sit flush on slopes (the downhill side no longer floats) and can't be placed on or right beside trade routes. Deep water can't be waded; units cross rivers at the shallow fords, and a unit that ends up in deep water or below the ground is put back on dry land. On random maps, native villages, forests, mines and treasures keep their distance from cliffs and from each other as the map scripts ask, and treasures stay clear of every player's starting town.
 
 In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
 
