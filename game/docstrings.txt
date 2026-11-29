@@ -798,24 +798,25 @@ shaders/terrain_tiles.gdshader
     without a seam. The terrain itself has cliff_mix 0.
 
 scripts/world/cliffs.gd (Cliffs)
-    Our own natural cliffs (AoE3's three cliff piece models are no longer used: they left holes where a
-    piece did not cover its tile and clipped through slopes). setup(): the grid is the map's vertex grid
-    (heights in metres, Z running opposite to the map's j) or, on Twin Fords, a 2 m grid sampled from
-    WorldMap.height. _levels() labels every vertex high or low (above the middle of the lowest and
-    highest height among its 3 x 3 neighbours; lone flipped vertices are cleaned with MIN_ALIKE).
-    _detect(): a tile becomes a cliff tile when its corners are mixed, an edge between a high and a low
-    corner rises at least RISE (1.5 m), the high corners stand clearly above the low ones and the tile
-    is not a water tile under the surface; "piece" now only names the shape (outer, straight, inner by
-    the number of high corners) for the tests.
-    _rock_tile(): every cliff tile becomes a SUBDIVIDE x SUBDIVIDE (8 x 8) mesh. Each vertex starts at the
-    bilinear height of the tile's four corners; inside the tile (weight sin(pi u) sin(pi w), 0 on the
-    border) the height is pushed towards the tile's lowest or highest corner (SHARPEN), which makes a
-    steep wall with flatter ground above and below, and fractal noise (FastNoiseLite, seed ROCK_SEED)
-    moves it along the downhill direction (ROCK_SPREAD of a tile) and up or down (ROCK_LIFT of the
-    height): bulges, ledges and crevices. On the border the mesh is exactly the straight terrain edge, so
-    neighbouring terrain and neighbouring cliff tiles meet it without a seam (the terrain is cut out
-    under cliff tiles). Normals are smoothed over each tile's faces. The walls use the terrain material
-    with cliff_mix 1 (the map's cliff texture projected three ways on steep faces).
+    Our own natural cliffs (AoE3's three cliff piece models are not used). setup(): the grid is the map's
+    vertex grid (heights in metres, Z running opposite to the map's j) or, on Twin Fords, a 2 m grid
+    sampled from WorldMap.height. _levels() labels every vertex high or low; _detect() makes a tile a
+    cliff tile when its corners are mixed, an edge between a high and a low corner rises at least RISE
+    (1.5 m), the high corners stand clearly above the low ones and the tile is not a water tile under the
+    surface ("piece" only names the shape for the tests). covered = the cliff tiles plus one ring of
+    neighbouring dry tiles: the rock mesh covers them all and the terrain is cut out under all of them
+    (covers, covers_tile), so the seam to the terrain lies on level ground.
+    The shape comes from fields over the whole grid instead of each tile on its own (the old per-tile
+    shaping turned diagonal cliffs into a zigzag of teeth): _span = lowest and highest height within
+    SPAN_REACH vertices, _share = the vertex height between those (0 at the foot, 1 at the top), _level =
+    _share blurred twice over 3 x 3 vertices (its 0.5 line runs straight along a diagonal staircase),
+    _refs/_smooth_refs = the average height of the low and of the high vertices around (the foot and the
+    top), blurred. _rock_tile: every covered tile becomes an 8 x 8 mesh; each vertex takes the bilinear
+    level and refs of its tile's corners, and rises from the foot to the top with a smoothstep of the level
+    steepened by STEEP, blended with the plain bilinear terrain by a seam weight (_seam_distance: distance
+    in tiles to the edges and corners of the covered area, faded over SEAM_FADE), so the mesh equals the
+    terrain on every seam and adjacent tiles agree on every shared edge. Noise bulges and ledges push the
+    wall along the level's downhill direction, strongest mid-wall. Normals are smoothed per tile.
 field.gd _cliff_material / HILL_ROCK_MIX
     The terrain itself now mixes the map's cliff rock into steep slopes (cliff_mix 0.85), so steep hills
     show rock instead of stretched grass.
@@ -2674,4 +2675,278 @@ view/shipment_tracker.gd (ShipmentTracker) and the HUD's left column
 dev/autotest.gd round4
     Hero building a foundation, treasure walls and spots, treasure messages, fogged route surfaces and
     travellers, and the shipment panel with its sounds.
+
+Round five: smooth cliffs, Home City paths, Unlock All, skirmish starts, clear spots, pathing
+=============================================================================================
+Home City walkers on the city's walkable area (ui/home_city_view.gd _collect_waypoints, _build_paths, _paths_ready, _route, _walk)
+    Each Home City names a walkable-area model in its file (<pathdata>, e.g. china/pathable_area_object
+    .gr2) and a list of waypoint bones with flags (exit, performance area, vendor, shipment end); the
+    importer exports both. The view loads the walkable model under the city, turns its triangles (posed,
+    in world space, all facing up) into a NavigationMesh (create_from_mesh) on a NavigationRegion3D in the
+    Home City's own world, waits until the map answers queries near the waypoints (_paths_ready: the
+    region builds asynchronously and answered (0, 0, 0) at first), keeps only waypoints within
+    WAYPOINT_REACH of the walkable surface (snapped onto it; bones that resolve to the origin are dropped)
+    and routes every citizen along map_get_path from where it stands to a random waypoint, pausing now and
+    then (PAUSE_CHANCE, PAUSE_MIN..MAX). Citizens therefore walk on the streets, stairs and bridges at their
+    real height instead of gliding through the air and through buildings between path nodes. Waypoint
+    bones are searched in every skeleton of the city's models. Cities without a walkable model fall back to
+    the old nearest-waypoint walk. Each nation's citizens come from homecityprotounits.xml (the Sioux and
+    Iroquois have none; their people are the card buildings).
+Unlock All (core/home_city.gd max_level, unlock_all; ui/edit_empire.gd _ask_unlock_all)
+    Edit Empire's bottom row is Reset, Unlock All, Close. Unlock All asks on the parchment dialog, then
+    raises the nation's Home City to the XP of the highest level and owns every card of its Home City,
+    every explorer upgrade and every customization (ignoring the one-per-level points); decks are left as
+    they are. At the top level the XP line says "the highest level".
+Skirmish starts without a squad (main.gd _starting_squad)
+    The ten soldiers that stood with the hero at the start of a skirmish (and with each remote human) are
+    gone; a match starts with the nation's own starting units. Autotests still get the squad, because
+    squad and combat tests use it.
+Objects off trails, water and cliffs (main.gd _read_trails, _trail_nearest, _spot_clear, clear_spot; sim/treasures.gd setup)
+    Every map object is checked where it would load: nothing within TRAIL_CLEARANCE of a trade route line
+    (from the map's trade_routes), and buildings, native village buildings and props whose footprint
+    reaches SOLID_RADIUS also keep their footprint (centre and FOOTPRINT_POINTS around it) off water and off
+    cliff tiles. An object that fails is moved to the nearest clear spot within CLEAR_REACH, trying the
+    direction away from the trail first and then CLEAR_DIRECTIONS around; route sockets are left where the
+    map put them (beside the road) and water objects (fish) stay in the water. Treasures use the same
+    check. The map log prints how many objects were moved.
+Pathing around cliffs (sim/unit.gd steer_towards BEELINE_REACH; world/field.gd AGENT_RADIUS)
+    When a unit's navigation path has no next point (finished, or the target cannot be reached, such as a
+    spot on a cliff face), it only walks straight at the target when that is within BEELINE_REACH; farther
+    away it stops instead of pushing into the rock, so the AI can choose again. Without a navigation map
+    (clients) it still walks straight. The navigation mesh keeps 0.7 m from walls (AGENT_RADIUS) so paths do
+    not hug cliff bases that wider units snag on.
+
+Skirmish lobby: map preview, player filter, neat rows, bot leaders
+==================================================================
+scripts/ui/map_preview.gd (MapPreview)
+    Top-down preview pictures of skirmish maps for the lobby, drawn from the map data without loading a
+    match. request(map_id) starts one WorkerThreadPool task per map; result(map_id) returns {} while it is
+    drawing, then {"texture", "starts", "description"} (texture null if the map could not be read).
+    Results stay in static memory for the session, so returning to a map is instant and several maps can
+    be drawn in parallel. Workers only write into _done under _mutex; _collect() (main thread, called by
+    result/request) turns finished Images into ImageTextures and waits for the finished tasks.
+    _render_map: MapData.load_map, longest side SIDE (256) px with the map's aspect kept, one tile sample
+    per pixel. Colour = average colour of the tile's terrain texture (_map_colors/_average, cached per
+    texture path under the mutex; blackmap/cave_top are fixed colours like the in-game Minimap), darkened
+    or lightened by height and by a hill shade lit from the upper left (_shade; slope = right-minus-left
+    plus down-minus-up vertex heights, RELIEF). Wet tiles deeper than WET world units become water,
+    blended with the map's own per-vertex water colour (OWN_WATER). Then gaia trees (Tree*/ypTree*) as dark
+    2x2 dots, mines as 3x3 gold dots, trade routes as light lines. Orientation equals the in-game Minimap
+    (x = east, picture top = the map's high-z edge). starts = MapData.start_spots() as 0..1 fractions.
+    _render_handmade: Twin Fords from WorldMap.handmade_height / handmade_forest (safe on a thread, unlike
+    WorldMap.height, which reads the static WorldMap.data) at HANDMADE_SIDE px; starts from WorldMap.STARTS.
+    _average halves the texture with shrink_x2 down to one pixel: a true box average.
+scripts/ui/skirmish_lobby.gd (SkirmishLobby) - lobby layout, flags, map preview, player filter
+    Player table: every row is an HBox of fixed-width cells (_cell, widths in COLUMNS, gap CELL_GAP) and
+    the header uses the same cells, so columns line up under their headings; a hidden control keeps its
+    cell's width. Dropdowns (_dropdown) have fit_to_longest_item off and clip_text on so a long bot name
+    cannot widen its column (trimmed with an ellipsis; full name in the tooltip), font ROW_FONT, and a copy
+    of the theme's OptionButton styleboxes with TEXT_INSET left padding (_dropdown_style, cached) so text
+    and icons do not touch the art's border. The human's name label uses the same stylebox and gold font,
+    so the Player column looks alike for humans and bots. Header labels clip their text so a heading can
+    never widen its cell (the empty swatch heading gets no padding for the same reason).
+    flag_icon(civ): art/ui/ingame/flag_<key>_large_normal (key = civ lower-case without the XP prefix;
+    "indians" falls back to "indian"), cropped to its used rect (128x96), scaled to FLAG_ICON, cached;
+    used for the Nation dropdown items and its closed button. _swatch_icon: SWATCH_ICON colour square with
+    a dark 1 px edge, the same size for every colour.
+    Map side: "Map" heading with a player-count filter (_filter: All maps, 2..8 players; item metadata =
+    count). _rebuild_map_list lists only maps where MatchSetup.supports(entry, count); if the selected map
+    is no longer listed, the first listed map is selected (only when this lobby may edit the match; a LAN
+    client only filters its own view). Below the list: the preview (MapPreview, drawn in the background;
+    _process polls until it is ready) with start markers drawn on top (_draw_markers: each start spot in
+    the colour of the active player who gets it, in slot order like main.gd _choose_starts; spots beyond
+    the player count are gold rings); beside it the title, a facts line (kind, players, size), the
+    description (the random map's own text, or the campaign / practice / custom note) and the Fog / Cheats
+    boxes. _show_map only scrolls the list and restarts the preview when the selected map changes, so other
+    lobby edits do not jump the list.
+scripts/core/match_setup.gd - bot leaders, map player counts
+    BOT_LEADERS: fallback names of the AoE3 AI personalities per nation (AI3/*.personality nameID resolved
+    in the install's string table), used while the cache has no "personalities" section.
+    leaders_of(civ): leader names from manifest "personalities" (importer), else BOT_LEADERS, else the
+    nation label.
+    name_bots(): renames every bot slot, in slot order, to the first unused leader of its nation; a nation
+    with one leader gives later bots "<leader> II", "III", ... (NUMERALS). Deterministic from the slots'
+    nations. Called by reset() and by set_slot() whenever kind or civ changes (or a bot has no name), so
+    the lobby's "Bot: ..." text and every in-match message that uses the slot name follow the nation.
+    Campaign slots (set directly by Campaign.configure) keep their scenario names.
+    maps(): each entry also gets "random" (group "Random Maps" or id rm_*) and "max_players": MAX_PLAYERS
+    for random maps (AoE3 random map scripts take any player count and main.gd places extra towns), else
+    the scenario player count. map_entry(id) returns that entry. supports(entry, count): count 0 (All maps)
+    or max_players >= count.
+scripts/main.gd - --enemy-civ=
+    After setting slot 2's nation it calls MatchSetup.name_bots() so the bot's name matches the nation.
+scripts/world/map_data.gd - description, NUL escapes
+    description: the map's "description" text (random maps have one). load_map strips "\u0000" escapes
+    before parsing: some scenario JSONs (age302a, age308b, age316b, age324a) carry binary junk in
+    player_ai.script, and Godot's JSON parser printed one "Unicode parsing error" per NUL.
+scripts/world/world_map.gd - handmade_height / handmade_forest
+    The Twin Fords height and forest formulas, split out of height() / forest_weight() unchanged so
+    MapPreview can sample them on a worker thread without touching WorldMap.data.
+scripts/dev/menu_shots.gd - --menu-lobby
+    With --menu-shots=<dir> --menu-lobby only the Skirmish lobby is shot: default lobby, two bots switched
+    to Germans and French (prints bot names), the 3-player filter from Twin Fords (auto-selection),
+    Amazonia, 4-player filter, a scenario map, 8-player filter, the open Nation popup; then it requests
+    every map's preview and prints the total time and any map without a picture, then shoots four random
+    maps. Prints header and row cell x positions so column alignment can be checked as numbers.
+
+Squad orders and retaliation (replaces the earlier squad_orders.gd and radial_menu.gd entries)
+==============================================================================================
+scripts/view/squad_orders.gd (SquadOrders)
+    The squad orders given from 1st/3rd person (owned by PlayerSession), and retaliation.
+    Order: FOLLOW_ME 0, STAND_GROUND 1, ATTACK_TARGET 2, CHARGE 3, RETURN_TO_WORK 4, RETURN_TO_FORMATION 5. The
+    numbers are kept so scripted tests that issue orders by number (m4, charge) keep their meaning. ATTACK_TARGET
+    is not offered any more (no wedge, no key, empty ACTIONS entry) and gives Charge, which took over its job.
+    LABELS and ACTIONS are indexed by Order; WHEEL lists the wheel's wedges: Follow Me, Return to Formation,
+    Stand your Ground, Charge.
+    Who answers (members()): selected units, else the current squad, else units within 30 m (as before).
+    Return to Formation also takes every unit still in retaliation mode (fighters()), wherever it is.
+    - Follow Me / Return to Formation: formation slots behind the hero, farthest-first, FOLLOW with the slot.
+      Both replace what the units were doing, so both end retaliation.
+    - Stand your Ground: a line on the hero facing where you look; MOVE_TO the slot, then HOLD. Holding units
+      shoot enemies in range, never chase and never retaliate.
+    - Charge: the enemy unit under or near the crosshair (rig crosshair, else the 4-degree cone within 150 m)
+      gets CHARGE; failing that an enemy building under the crosshair gets an explicit ATTACK (razed, as Attack
+      my target used to); failing that the enemy nearest the hero within CHARGE_RANGE 40 m gets CHARGE. Put in
+      front of the queue (other attacks and charges dropped), so the unit goes back to following, holding or
+      fighting afterwards.
+    - Return to Work: walks back to where the unit stood before its first squad order and restores the orders
+      it had then (minus automatic attacks). Clears the squad.
+    Retaliation: setup() connects the hero's Unit.damaged signal to _on_hero_damaged. When the hero takes
+    damage (amount > 0) from an enemy unit or building that is still targetable (musket, melee, cannon impact,
+    tower fire, hero powers all pass the shooter as source; regeneration passes null with a negative amount
+    and is ignored), every unit for which _retaliates() is true gets its queue replaced by FIGHT(attacker).
+    Engaged units join the squad, one says the Attack line, and a notice names the attacker.
+    _retaliates(unit): only aggressive units with a melee or ranged attack (or ships), so villagers and
+    healers keep following; the queue must hold FOLLOW with the hero as leader (Follow Me, Return to
+    Formation, or an RTS right-click on the hero); not when the current order is an explicit (non-automatic)
+    ATTACK or CHARGE; a unit already in FIGHT is re-aimed at the new attacker only when it has nothing to
+    fight. HOLD, MOVE_TO, GATHER and the rest never retaliate.
+    FIGHT does not end by itself (AIController FIGHT), so retaliating units keep fighting until the player
+    gives another order. A Charge given to fighters goes in front of their FIGHT, and they resume fighting
+    after it. fighters(): the player's usable units with a FIGHT order in their queue.
+    hotkey(order): the key currently bound to the order's action (InputMap, so Options rebinding shows), ""
+    when none. wheel_order(slot) and label(order) serve RadialMenu. menu_choice(): wedge 0 (Follow Me) at the
+    top, clockwise, 360 / WHEEL.size() degrees each; nothing within 28 px of the centre.
+    status_text(): "Squad: 10 in squad - 7 following, 3 fighting"; words: moving, attacking, following,
+    standing ground, charging, gathering, building, fighting, else busy / idle.
+    Input: hold Q for the wheel; F1 Follow Me (squad_follow), F2 Return to Formation (squad_formation), F3
+    Stand your Ground (squad_hold), F4 Charge (squad_charge), F5 Return to Work (squad_return). Only in
+    1st/3rd person with the hero on his feet; retaliation works in every view. Retaliation runs where the hero
+    is simulated (single player, host); a network client gets the hero's HP by state sync without the damaged
+    signal, so it does not retaliate there.
+scripts/view/radial_menu.gd (RadialMenu)
+    Draws the squad wheel: one wedge per SquadOrders.WHEEL entry (Follow Me top, Return to Formation right,
+    Stand your Ground bottom, Charge left), each with its name and the key currently bound to it
+    (SquadOrders.hotkey); the highlighted wedge in gold, the number of units that would answer in the middle,
+    a dot for the cursor. Names wider than LABEL_WIDTH 112 px are split at the space nearest their middle
+    (_wrap) into two lines LINE_HEIGHT 19 px apart, centred on LABEL_RADIUS 112 px.
+scripts/sim/command.gd (Command) - FIGHT
+    Kind.FIGHT is added at the end of the enum, so the numbers Net sends for the other kinds are unchanged.
+    fight(foe) builds it with the foe as target. Only SquadOrders creates it, for retaliation.
+scripts/sim/controllers/ai_controller.gd (AIController) - FIGHT (_fight_intent)
+    Retaliation mode; the order never ends by itself and stays at the front of the queue until another order
+    replaces it. Enemy unit target: attacked like ATTACK (melee or musket, chasing it). Enemy building target:
+    razed like ATTACK on a building (ships shoot it), but an enemy unit spotted in the line of sight is fought
+    first without forgetting the building. Dead, gone or no target: the spotted enemy (nearest within line of
+    sight, refreshed every think) becomes the new target; with nothing in sight the unit stands where it is
+    until an enemy appears or the player gives Return to Formation, Follow Me, Stand your Ground or Return to
+    Work.
+scripts/core/game_config.gd - INPUT_KEYS squad keys
+    F1 squad_follow (Follow Me), F2 squad_formation (Return to Formation), F3 squad_hold (Stand your Ground),
+    F4 squad_charge (Charge), F5 squad_return (Return to Work). squad_attack was removed. Options lists the
+    same five (ui/options_menu.gd ACTION_LABELS) and the controls page (ui/credits_screen.gd) describes them.
+scripts/dev/autotest.gd - squad_retaliate
+    Prints every order's key and the wheel's wedges with what menu_choice() picks in each direction, shoots
+    the wheel; F1, a Raider attacking the hero turns the squad to FIGHT on it; after it dies and the hero
+    walks away the squad is still FIGHT and takes on a Skirmisher spawned beside it; F2 brings everyone back
+    to FOLLOW; F3 then a Sniper hitting the hero: everyone stays HOLD; F4 aimed at a target, aimed away, at an
+    enemy Barracks; an enemy Outpost hitting the hero: FIGHT on the Outpost; F5 Return to Work. When an
+    attacker has not hit the hero by itself in time the test applies a hit with that attacker as source.
+Edit Empire top strip (ui/edit_empire.gd _build_strip, _flag_texture, _inset)
+    The Nation dropdown shows each nation's flag beside its name and the Color dropdown a colour swatch per
+    entry (the lobby's SkirmishLobby.flag_icon and _swatch_icon); both use the lobby's padded dropdown
+    styles (_inset) so their text no longer touches the frame, and the color list clips instead of widening.
+    The flag slot shows the cropped flag scaled to fill its frame (the raw flag art has transparent margins
+    and showed as a thin strip).
+dev/deck_shots.gd --deck-only=unlock
+    Opens Edit Empire for the Aztecs, British and Chinese, shoots it plain, with the Unlock All dialog and
+    after unlocking, and prints the level, cards, explorer upgrades and customizations before and after.
+
+RTS console: inspecting resources and others, explorer ransom, Delete
+=====================================================================
+scripts/sim/ransom.gd (Ransom)
+    AoE3 explorer ransom. Which buildings offer it comes from the data: a proto <command> starting with
+    "RansomExplorer" (TownCenter: RansomExplorer at page 0, column 5; RansomExplorerAsian on Asian centers).
+    The price is not in the install's data (the engine hard-codes it), so cost(player) is COIN_PER_AGE (100)
+    coin times the age number: 100 Discovery, 200 Colonial, 300 Fortress, 400 Industrial, 500 Imperial.
+    Texts follow the stringtable (28369 "Ransom your Explorer back to this building.", 28370 "You have no fallen
+    Explorer to ransom.", 45748 "You cannot afford to ransom your explorer.", 69609/69610 reincarnate for
+    monks) with the hero's own unit name; verb() is "reincarnate" for ypMonk heroes. Icons
+    art/ui/command/ransom_explorer_on / _off (importer DEFAULT_UI); the console falls back to the hero
+    portrait when they are not in the cache.
+    offered_at(unit_name), cost(player), downed_hero(tree, player), is_downed(hero), hero_kind(hero),
+    verb(hero), rollover(hero), paid_text(hero, price). problem(building, hero): "" when the ransom can go
+    ahead, else the sentence for the tooltip and notice. request(building, hero): checks problem(), then
+    Net.request_ransom on a client, else pay(). pay(building): host only; spends the coin, clears the hero's
+    AI queue, plays his "Ransomed" voice for the local player, revive()s him at full HP (ALIVE on the next
+    physics frame) and puts him on the building's spawn_point(0) facing outward. The coin is not given to
+    whoever downed him (the hero does not record that).
+scripts/sim/demolition.gd (Demolition)
+    The Delete key (AoE3 uiDeleteSelectedUnit). allowed(target, player): your own buildings, finished or
+    foundations, not already dying; your own units that are not the hero, not dead and whose proto has the
+    "Delete" command (AoE3 leaves it off Explorers, War Chiefs, monks, campaign heroes and wild animals).
+    request(targets, player) keeps the allowed ones, sends Net.request_delete on a client or carry_out()s them
+    on the host, and returns how many. carry_out(target): Building.demolish(), or for a unit lethal damage
+    with no attacker, so it dies with its death animation and gives no bounty.
+scripts/sim/building.gd demolish()
+    Host-side delete: hp 0 and the normal _destroy() (collapse or sink, dust, death sound, freed after the
+    rubble time). Ignored when already dying or on a puppet. No refund. Foundations take damage like finished
+    buildings: hp starts at FOUNDATION_HP_FACTOR of max and grows with build progress; torches, melee, ranged
+    shots and cannon lower it and _destroy() runs at 0. Builders working on a foundation add HP faster than one
+    hero's torches remove it.
+scripts/view/rts_controls.gd inspected, inspect, inspectable, delete_selection
+    inspected: something clicked only to look at it: a ResourceSite (tree, bush, mine, fish, huntable or herd
+    animal, carcass) or another player's or nature's unit or building. A left click without Shift that hits
+    none of your own units or buildings calls inspect(target), which clears the unit and building selection
+    first. inspectable(target) holds the rules (visible, resource still available, unit not dead, building not
+    dying, not yours). Any select() except an additive empty one, and selecting a building, clears it;
+    _process clears it when the target is freed, depleted, dies or is hidden by fog. Units and buildings use
+    their own selection ring, a resource gets ObjectVisual.set_selected in INSPECT_COLOR. Orders only use
+    `selected`, so right-click gathering is unchanged. delete_selection(): action "delete_selected" (default
+    Delete) in RTS view, not while placing a building: Demolition.request on the selected building and the
+    selected units it allows; units that cannot be deleted (the hero) stay selected.
+scripts/view/console.gd _show_inspected, ransom button
+    _show_inspected(target) fills the info panel. Resource: portrait, name, a row with the resource icon and
+    "Food 340 / 400" plus bar (max = initial amount, carry capacity for herd animals, "unlimited" for fields);
+    live animals also get "HP x / x" from proto maxhitpoints; carcasses say "Slain"; claimed herds "Herded by
+    ...". Other units and buildings: portrait, name, HP bar, "HP x / y", "% built" for foundations, and the
+    owner ("You", "Nature" for player 0 and guardians, else slot name with enemy/ally). Refreshed with the panel
+    every 0.15 s, so amounts follow gathering live. Ransom button: on your complete buildings where
+    Ransom.offered_at, at slot RANSOM_SLOT (first row, last column as in AoE3) and always shown; dark with
+    Ransom.problem() in the tooltip when the hero is not down or coin is short.
+scripts/net/net.gd request_ransom, request_delete
+    request_ransom(building) -> _ransom_request(id): host, the sender must own the building; Ransom.pay() and
+    notify the sender with the problem or paid_text. request_delete(targets) -> _delete_request(ids): host,
+    Demolition.allowed for the sender's player, then carry_out.
+core/game_config.gd INPUT_KEYS "delete_selected": [KEY_DELETE] (rebindable; listed in Options as "RTS: delete
+    selected"; the Options key capture treats Delete as "clear binding", so Delete itself comes back through
+    reset to defaults).
+dev/autotest.gd inspect_ransom
+    Clicks a bush, deer, gold mine and tree, checks the live amount, a slain deer, a guardian wolf and an
+    empty-ground click; Delete on a house, a foundation, a settler with the hero, an enemy house and in third
+    person; hero torches on an enemy foundation until it collapses; ransom with too little and enough coin,
+    then Tab back to third person.
+dev/autotest.gd town_debug, cliff_path
+    town_debug prints the local player's nation, villager, settlers, units and Town Center trains.
+    cliff_path sends a Settler, a Hussar and a Musketeer from the east foot of the Twin Fords plateau to its
+    top (the ramp is on the west side) and reports where they are after 60 s.
+world/world_map.gd RAMP_CENTER (Twin Fords)
+    The plateau's ramp now starts at (39.5, 35.5) and reaches the plateau's full height right at its west
+    edge. It used to end about 10 m inside the plateau, so where it met the edge it was only about 3 m high
+    under a 4 m wall: nobody could climb it and the navigation mesh (rightly) left the top unconnected, so
+    units ordered onto the plateau stopped at the foot of the wall (autotest cliff_path: all three now reach
+    the top).
+dev/autotest.gd berry_check
+    Sends two settlers to the berry bush nearest the Town Center and prints after 15 s where they are,
+    their order, whether they work, and the food gained.
 

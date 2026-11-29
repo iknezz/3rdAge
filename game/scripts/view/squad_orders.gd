@@ -3,21 +3,22 @@ extends Node
 
 signal notice(text: String)
 
-enum Order { FOLLOW_ME, HOLD_HERE, ATTACK_TARGET, CHARGE, RETURN_TO_WORK }
+enum Order { FOLLOW_ME, STAND_GROUND, ATTACK_TARGET, CHARGE, RETURN_TO_WORK, RETURN_TO_FORMATION }
 
-const LABELS := ["Follow me", "Hold here", "Attack my target", "Charge", "Return to work"]
-const HOTKEYS := ["F1", "F2", "F3", "F4", "F5"]
-const ACTIONS := ["squad_follow", "squad_hold", "squad_attack", "squad_charge", "squad_return"]
+const LABELS := ["Follow Me", "Stand your Ground", "Charge", "Charge", "Return to Work", "Return to Formation"]
+const ACTIONS := ["squad_follow", "squad_hold", "", "squad_charge", "squad_return", "squad_formation"]
+const WHEEL: Array[int] = [Order.FOLLOW_ME, Order.RETURN_TO_FORMATION, Order.STAND_GROUND, Order.CHARGE]
 const MENU_RADIUS := 140.0
 const MENU_DEADZONE := 28.0
 const STATE_WORDS := {
 	Command.Kind.MOVE_TO: "moving",
 	Command.Kind.ATTACK: "attacking",
 	Command.Kind.FOLLOW: "following",
-	Command.Kind.HOLD: "holding",
+	Command.Kind.HOLD: "standing ground",
 	Command.Kind.CHARGE: "charging",
 	Command.Kind.GATHER: "gathering",
 	Command.Kind.BUILD: "building",
+	Command.Kind.FIGHT: "fighting",
 }
 
 var session: PlayerSession = null
@@ -29,6 +30,7 @@ var _saved: Dictionary = {}
 
 func setup(player_session: PlayerSession) -> void:
 	session = player_session
+	session.hero.damaged.connect(_on_hero_damaged)
 
 
 func members() -> Array[Unit]:
@@ -39,6 +41,15 @@ func members() -> Array[Unit]:
 	if picked.is_empty():
 		picked = _nearby()
 	return picked
+
+
+func fighters() -> Array[Unit]:
+	var result: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and _usable(unit) and _fighting(unit.controller as AIController):
+			result.append(unit)
+	return result
 
 
 func source() -> String:
@@ -53,7 +64,26 @@ func menu_choice() -> int:
 	if menu_cursor.length() < MENU_DEADZONE:
 		return -1
 	var angle := fposmod(atan2(menu_cursor.x, -menu_cursor.y), TAU)
-	return int(round(angle / (TAU / LABELS.size()))) % LABELS.size()
+	return int(round(angle / (TAU / WHEEL.size()))) % WHEEL.size()
+
+
+func wheel_order(slot: int) -> Order:
+	return WHEEL[slot] as Order
+
+
+func label(order: Order) -> String:
+	return LABELS[order]
+
+
+func hotkey(order: Order) -> String:
+	var action: String = ACTIONS[order]
+	if not InputMap.has_action(action):
+		return ""
+	for event: InputEvent in InputMap.action_get_events(action):
+		var key := event as InputEventKey
+		if key:
+			return OS.get_keycode_string(key.physical_keycode if key.physical_keycode != KEY_NONE else key.keycode)
+	return ""
 
 
 func open_menu() -> void:
@@ -70,22 +100,24 @@ func close_menu(confirm: bool) -> void:
 	menu_cursor = Vector2.ZERO
 	session.direct.input_locked = false
 	if confirm and choice >= 0:
-		issue(choice as Order)
+		issue(wheel_order(choice))
 
 
 func issue(order: Order) -> void:
 	var units := members()
+	if order == Order.RETURN_TO_FORMATION:
+		for fighter in fighters():
+			if not units.has(fighter):
+				units.append(fighter)
 	if units.is_empty():
 		notice.emit("No units within %d m to command" % GameConfig.SQUAD_RADIUS)
 		return
 	match order:
-		Order.FOLLOW_ME:
-			_follow(units)
-		Order.HOLD_HERE:
+		Order.FOLLOW_ME, Order.RETURN_TO_FORMATION:
+			_follow(units, order)
+		Order.STAND_GROUND:
 			_hold(units)
-		Order.ATTACK_TARGET:
-			_attack(units)
-		Order.CHARGE:
+		Order.ATTACK_TARGET, Order.CHARGE:
 			_charge(units)
 		Order.RETURN_TO_WORK:
 			_return(units)
@@ -108,17 +140,77 @@ func status_text() -> String:
 	var parts: Array[String] = []
 	for word in words:
 		parts.append("%d %s" % [counts[word], word])
-	var label: String = {"selected": "selected", "squad": "in squad", "nearby": "within %d m" % GameConfig.SQUAD_RADIUS}[source()]
-	return "Squad: %d %s  —  %s" % [units.size(), label, ", ".join(parts)]
+	var where: String = {"selected": "selected", "squad": "in squad", "nearby": "within %d m" % GameConfig.SQUAD_RADIUS}[source()]
+	return "Squad: %d %s  —  %s" % [units.size(), where, ", ".join(parts)]
 
 
-func _follow(units: Array[Unit]) -> void:
+func _on_hero_damaged(amount: float, attacker: Node) -> void:
+	if amount <= 0.0 or not _hostile(attacker):
+		return
+	var foe := attacker as Node3D
+	var engaged: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == null or not _usable(unit) or not _retaliates(unit):
+			continue
+		_replace(unit, [Command.fight(foe)])
+		engaged.append(unit)
+	if engaged.is_empty():
+		return
+	for unit in engaged:
+		if not _squad.has(unit):
+			_squad.append(unit)
+	var shuffled := engaged.duplicate()
+	shuffled.shuffle()
+	RtsControls.speak(shuffled.slice(0, 1), "Attack")
+	var foe_unit := foe as Unit
+	var foe_name: String = foe_unit.display_name() if foe_unit else (foe as Building).display_name
+	notice.emit("Squad retaliates against %s — %d %s" % [foe_name, engaged.size(), "unit" if engaged.size() == 1 else "units"])
+
+
+func _retaliates(unit: Unit) -> bool:
+	if not unit.aggressive or (unit.combat.melee == null and unit.combat.ranged == null and not unit.naval):
+		return false
+	var ai := unit.controller as AIController
+	var order := ai.current()
+	if order == null:
+		return false
+	if order.kind == Command.Kind.FIGHT:
+		return not _hostile(order.target)
+	if (order.kind == Command.Kind.ATTACK or order.kind == Command.Kind.CHARGE) and not order.automatic:
+		return false
+	for item: Command in ai.queue:
+		if item.kind == Command.Kind.FOLLOW and item.target == session.hero:
+			return true
+	return false
+
+
+func _fighting(ai: AIController) -> bool:
+	if ai == null:
+		return false
+	for item: Command in ai.queue:
+		if item.kind == Command.Kind.FIGHT:
+			return true
+	return false
+
+
+func _hostile(target: Variant) -> bool:
+	if not is_instance_valid(target):
+		return false
+	var foe := target as Unit
+	if foe:
+		return GameConfig.is_enemy(session.hero.player, foe.player) and foe.is_targetable()
+	var structure := target as Building
+	return structure != null and GameConfig.is_enemy(session.hero.player, structure.player) and structure.is_targetable()
+
+
+func _follow(units: Array[Unit], order: Order) -> void:
 	var hero := session.hero
 	var local := Formation.local_slots(units.size(), mini(units.size(), GameConfig.FOLLOW_COLUMNS), GameConfig.FORMATION_SPACING, GameConfig.FOLLOW_FIRST_ROW)
 	var slots := Formation.world_slots(hero.global_position, -hero.global_basis.z, local)
 	for pair: Array in Formation.assign(units, slots, hero.global_position):
 		_replace(pair[0], [Command.follow(hero, local[slots.find(pair[1])], true)])
-	_finish(units, Order.FOLLOW_ME)
+	_finish(units, order)
 
 
 func _hold(units: Array[Unit]) -> void:
@@ -131,33 +223,22 @@ func _hold(units: Array[Unit]) -> void:
 	for pair: Array in Formation.assign(units, slots, hero.global_position):
 		_replace(pair[0], [Command.move_to(pair[1]), Command.hold(forward)])
 	MoveMarker.spawn(get_tree().current_scene, hero.global_position, GameConfig.ORDER_COLOR)
-	_finish(units, Order.HOLD_HERE)
+	_finish(units, Order.STAND_GROUND)
 
 
-func _attack(units: Array[Unit]) -> void:
+func _charge(units: Array[Unit]) -> void:
 	var victim: Node3D = _crosshair_enemy()
 	var structure := session.direct.crosshair_building
 	if victim == null and is_instance_valid(structure) and GameConfig.is_enemy(session.hero.player, structure.player) and structure.is_targetable():
 		victim = structure
 	if victim == null:
-		notice.emit("No enemy under the crosshair")
-		return
-	for unit in units:
-		_interrupt(unit, Command.attack(victim))
-	MoveMarker.spawn(get_tree().current_scene, victim.global_position, GameConfig.player_color(int(victim.get("player"))))
-	_finish(units, Order.ATTACK_TARGET)
-
-
-func _charge(units: Array[Unit]) -> void:
-	var victim := _crosshair_enemy()
-	if victim == null:
 		victim = _nearest_enemy(session.hero.global_position, GameConfig.CHARGE_RANGE)
 	if victim == null:
-		notice.emit("No enemy within %d m to charge" % GameConfig.CHARGE_RANGE)
+		notice.emit("No enemy under the crosshair or within %d m to charge" % GameConfig.CHARGE_RANGE)
 		return
 	for unit in units:
-		_interrupt(unit, Command.charge(victim))
-	MoveMarker.spawn(get_tree().current_scene, victim.global_position, GameConfig.player_color(victim.player))
+		_interrupt(unit, Command.charge(victim) if victim is Unit else Command.attack(victim))
+	MoveMarker.spawn(get_tree().current_scene, victim.global_position, GameConfig.player_color(int(victim.get("player"))))
 	_finish(units, Order.CHARGE)
 
 
@@ -186,7 +267,7 @@ func _finish(units: Array[Unit], order: Order) -> void:
 		_squad.assign(units)
 	var shuffled := units.duplicate()
 	shuffled.shuffle()
-	RtsControls.speak(shuffled.slice(0, 1), "Attack" if order == Order.ATTACK_TARGET or order == Order.CHARGE else "Acknowledge")
+	RtsControls.speak(shuffled.slice(0, 1), "Attack" if order == Order.CHARGE else "Acknowledge")
 	notice.emit("%s — %d %s" % [LABELS[order], units.size(), "unit" if units.size() == 1 else "units"])
 
 
@@ -293,7 +374,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	else:
 		for index in ACTIONS.size():
-			if event.is_action_pressed(ACTIONS[index]):
+			if ACTIONS[index] != "" and event.is_action_pressed(ACTIONS[index]):
 				issue(index as Order)
 				get_viewport().set_input_as_handled()
 				return

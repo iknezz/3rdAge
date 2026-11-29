@@ -8,8 +8,12 @@ const MIN_ALIKE := 2
 const CLEAN_STEP := 0.5
 const CORNERS := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
 const SUBDIVIDE := 8
-const SHARPEN := 0.45
 const ROCK_SPREAD := 0.55
+const SPAN_REACH := 2
+const STEEP := 2.6
+const SEAM_FADE := 1.0
+const NO_SEAM := 9.0
+const NEIGHBOURS := [Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(-1, 1), Vector2i(0, 1), Vector2i(1, 1)]
 const ROCK_LIFT := 0.22
 const ROCK_FREQUENCY := 0.6
 const ROCK_OCTAVES := 4
@@ -23,8 +27,15 @@ var columns := 0
 var rows := 0
 var heights := PackedFloat32Array()
 var tiles: Dictionary = {}
+var covered: Dictionary = {}
 var counts: Dictionary = {}
 var _noise := FastNoiseLite.new()
+var _span_cache: Dictionary = {}
+var _share_cache: Dictionary = {}
+var _rough_cache: Dictionary = {}
+var _level_cache: Dictionary = {}
+var _ref_cache: Dictionary = {}
+var _ref_blur_cache: Dictionary = {}
 
 
 func setup(handmade_step: float) -> void:
@@ -73,7 +84,11 @@ func tile_of(x: float, z: float) -> Vector2i:
 
 
 func covers(x: float, z: float) -> bool:
-	return tiles.has(tile_of(x, z))
+	return covered.has(tile_of(x, z))
+
+
+func covers_tile(i: int, j: int) -> bool:
+	return covered.has(Vector2i(i, j))
 
 
 func beside(own: float, other: float) -> float:
@@ -82,7 +97,7 @@ func beside(own: float, other: float) -> float:
 
 func build(material: Material) -> void:
 	var chunks: Dictionary = {}
-	for tile: Vector2i in tiles:
+	for tile: Vector2i in covered:
 		var key := Vector2i(tile.x / CHUNK, tile.y / CHUNK)
 		if not chunks.has(key):
 			chunks[key] = {"vertices": PackedVector3Array(), "normals": PackedVector3Array(), "indices": PackedInt32Array()}
@@ -166,6 +181,14 @@ func _detect() -> void:
 			var piece: String = RAISED_PIECES.get(raised.size(), "straight")
 			tiles[Vector2i(i, j)] = {"piece": piece, "turn": 0, "bottom": [low, low, low, low], "top": [high, high, high, high], "high": raised}
 			counts[piece] = int(counts.get(piece, 0)) + 1
+	for tile: Vector2i in tiles:
+		covered[tile] = true
+		for offset: Vector2i in NEIGHBOURS:
+			var near := tile + offset
+			if covered.has(near) or near.x < 0 or near.y < 0 or near.x >= columns - 1 or near.y >= rows - 1:
+				continue
+			if not _wet(near.x, near.y, maxf(height_at(near.x, near.y), height_at(near.x + 1, near.y + 1))):
+				covered[near] = true
 
 
 func _wet(i: int, j: int, high: float) -> bool:
@@ -184,15 +207,112 @@ static func _blend(values: Array[float], u: float, w: float) -> float:
 	return lerpf(lerpf(values[0], values[1], u), lerpf(values[3], values[2], u), w)
 
 
+func _span(i: int, j: int) -> Vector2:
+	var key := Vector2i(i, j)
+	if not _span_cache.has(key):
+		var lowest := INF
+		var highest := -INF
+		for dj in range(-SPAN_REACH, SPAN_REACH + 1):
+			for di in range(-SPAN_REACH, SPAN_REACH + 1):
+				var h := height_at(i + di, j + dj)
+				lowest = minf(lowest, h)
+				highest = maxf(highest, h)
+		_span_cache[key] = Vector2(lowest, highest)
+	return _span_cache[key]
+
+
+func _share(i: int, j: int) -> float:
+	var key := Vector2i(i, j)
+	if not _share_cache.has(key):
+		var span := _span(i, j)
+		_share_cache[key] = clampf((height_at(i, j) - span.x) / maxf(span.y - span.x, 0.001), 0.0, 1.0)
+	return _share_cache[key]
+
+
+func _blurred(cache: Dictionary, source: Callable, i: int, j: int) -> float:
+	var key := Vector2i(i, j)
+	if not cache.has(key):
+		var total := 0.0
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				total += float(source.call(i + di, j + dj))
+		cache[key] = total / 9.0
+	return cache[key]
+
+
+func _rough_level(i: int, j: int) -> float:
+	return _blurred(_rough_cache, _share, i, j)
+
+
+func _level(i: int, j: int) -> float:
+	return _blurred(_level_cache, _rough_level, i, j)
+
+
+func _refs(i: int, j: int) -> Vector2:
+	var key := Vector2i(i, j)
+	if not _ref_cache.has(key):
+		var span := _span(i, j)
+		var low_sum := 0.0
+		var low_count := 0
+		var high_sum := 0.0
+		var high_count := 0
+		for dj in range(-SPAN_REACH, SPAN_REACH + 1):
+			for di in range(-SPAN_REACH, SPAN_REACH + 1):
+				var h := height_at(i + di, j + dj)
+				if _share(i + di, j + dj) >= 0.5:
+					high_sum += h
+					high_count += 1
+				else:
+					low_sum += h
+					low_count += 1
+		_ref_cache[key] = Vector2(low_sum / low_count if low_count > 0 else span.x, high_sum / high_count if high_count > 0 else span.y)
+	return _ref_cache[key]
+
+
+func _smooth_refs(i: int, j: int) -> Vector2:
+	var key := Vector2i(i, j)
+	if not _ref_blur_cache.has(key):
+		var total := Vector2.ZERO
+		for dj in range(-1, 2):
+			for di in range(-1, 2):
+				total += _refs(i + di, j + dj)
+		_ref_blur_cache[key] = total / 9.0
+	return _ref_blur_cache[key]
+
+
+func _seam_distance(tile: Vector2i, u: float, w: float) -> float:
+	var best := NO_SEAM
+	if not covered.has(tile + Vector2i(-1, 0)):
+		best = minf(best, u)
+	if not covered.has(tile + Vector2i(1, 0)):
+		best = minf(best, 1.0 - u)
+	if not covered.has(tile + Vector2i(0, -1)):
+		best = minf(best, w)
+	if not covered.has(tile + Vector2i(0, 1)):
+		best = minf(best, 1.0 - w)
+	for corner: Vector2i in CORNERS:
+		var at := tile + corner
+		var open := false
+		for dj in range(-1, 1):
+			for di in range(-1, 1):
+				if not covered.has(at + Vector2i(di, dj)):
+					open = true
+		if open:
+			best = minf(best, Vector2(u - corner.x, w - corner.y).length())
+	return best
+
+
 func _rock_tile(chunk: Dictionary, tile: Vector2i) -> void:
 	var values: Array[float] = []
+	var levels: Array[float] = []
+	var lows: Array[float] = []
+	var highs: Array[float] = []
 	for corner: Vector2i in CORNERS:
 		values.append(height_at(tile.x + corner.x, tile.y + corner.y))
-	var lowest: float = values.min()
-	var highest: float = values.max()
-	var span := maxf(highest - lowest, 0.001)
-	var downhill := Vector2(((values[0] + values[3]) - (values[1] + values[2])) * 0.5, ((values[0] + values[1]) - (values[2] + values[3])) * 0.5 * z_sign)
-	downhill = downhill.normalized() if downhill.length() > 0.001 else Vector2.ZERO
+		levels.append(_level(tile.x + corner.x, tile.y + corner.y))
+		var refs := _smooth_refs(tile.x + corner.x, tile.y + corner.y)
+		lows.append(refs.x)
+		highs.append(refs.y)
 	var vertices: PackedVector3Array = chunk["vertices"]
 	var normals: PackedVector3Array = chunk["normals"]
 	var indices: PackedInt32Array = chunk["indices"]
@@ -208,15 +328,19 @@ func _rock_tile(chunk: Dictionary, tile: Vector2i) -> void:
 			var u := float(a) / SUBDIVIDE
 			var w := float(b) / SUBDIVIDE
 			var plain := _blend(values, u, w)
-			var inside := sin(PI * u) * sin(PI * w)
-			var share := (plain - lowest) / span
-			var centered := share * 2.0 - 1.0
-			var sharp := 0.5 + 0.5 * signf(centered) * pow(absf(centered), SHARPEN)
-			var height := lowest + lerpf(share, sharp, inside) * span
+			var level := _blend(levels, u, w)
+			var low := _blend(lows, u, w)
+			var high := _blend(highs, u, w)
+			var rise := smoothstep(0.0, 1.0, clampf((level - 0.5) * STEEP + 0.5, 0.0, 1.0))
+			var weight := smoothstep(0.0, 1.0, clampf(_seam_distance(tile, u, w) / SEAM_FADE, 0.0, 1.0))
+			var height := lerpf(plain, lerpf(low, high, rise), weight)
+			var wall := 4.0 * rise * (1.0 - rise) * weight
 			var x := origin.x + (tile.x + u) * step
 			var z := origin.y + z_sign * (tile.y + w) * step
-			var push := _noise.get_noise_3d(x, height, z) * ROCK_SPREAD * step * inside
-			var lift := _noise.get_noise_3d(z + 31.0, x - 17.0, height) * ROCK_LIFT * span * inside
+			var gradient := Vector2(lerpf(levels[1] - levels[0], levels[2] - levels[3], w), lerpf(levels[3] - levels[0], levels[2] - levels[1], u) * z_sign)
+			var downhill := -gradient.normalized() if gradient.length() > 0.001 else Vector2.ZERO
+			var push := _noise.get_noise_3d(x, height, z) * ROCK_SPREAD * step * wall
+			var lift := _noise.get_noise_3d(z + 31.0, x - 17.0, height) * ROCK_LIFT * maxf(high - low, 0.0) * wall
 			points[b * side + a] = Vector3(x + downhill.x * push, height + lift, z + downhill.y * push)
 	var smooth := PackedVector3Array()
 	smooth.resize(points.size())

@@ -41,6 +41,12 @@ const ATTACK_NOTICE_COOLDOWN := 15.0
 const HERO_OFFSET := Vector3(6.0, 0.0, 6.0)
 const SQUAD_OFFSET := Vector3(10.0, 0.0, 2.0)
 const START_CLEARANCE := 14.0
+const TRAIL_CLEARANCE := 3.5
+const SOLID_RADIUS := 1.5
+const CLEAR_STEP := 1.0
+const CLEAR_REACH := 14.0
+const CLEAR_DIRECTIONS := 16
+const FOOTPRINT_POINTS := 8
 const START_RING := 0.36
 const START_STEPS := 48
 const START_FLATNESS := 1.5
@@ -78,6 +84,9 @@ var trade_routes: TradeRoutes = null
 var modes: Modes = null
 var powers: Powers = null
 var _autotest_dir := ""
+var _trail_lines: Array[PackedVector2Array] = []
+var _trail_boxes: Array[Rect2] = []
+var moved_objects := 0
 
 
 func _ready() -> void:
@@ -95,6 +104,7 @@ func _ready() -> void:
 		MatchSetup.slots[0]["civ"] = MatchSetup.civ_from_label(civ_argument)
 	if MatchSetup.civ_from_label(enemy_argument) != "":
 		MatchSetup.slots[1]["civ"] = MatchSetup.civ_from_label(enemy_argument)
+		MatchSetup.name_bots()
 	var level_argument := _argument("--difficulty=")
 	for level in MatchSetup.DIFFICULTIES.size():
 		if MatchSetup.DIFFICULTIES[level].to_lower() == level_argument.to_lower():
@@ -158,7 +168,8 @@ func _ready() -> void:
 	hero.is_hero = true
 	_build_town()
 	_place_treasures()
-	_spawn_squad(local, squad_at)
+	if _starting_squad():
+		_spawn_squad(local, squad_at)
 	if Net.is_host():
 		for player in MatchSetup.players():
 			if player != local and not MatchSetup.is_bot(player):
@@ -413,6 +424,10 @@ func squad_unit(player: int) -> String:
 	return str(ranked[0][1]) if not ranked.is_empty() else "Musketeer"
 
 
+func _starting_squad() -> bool:
+	return _autotest_dir != ""
+
+
 func _spawn_squad(player: int, at: Vector3) -> void:
 	var soldier := squad_unit(player)
 	for index in MUSKETEER_COUNT:
@@ -439,7 +454,8 @@ func _spawn_remote_human(player: int) -> void:
 	direct.remote = true
 	remote_hero.set_controller(direct)
 	Net.remote_heroes[player] = {"hero": remote_hero, "direct": direct, "ai": AIController.new()}
-	_spawn_squad(player, home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z)
+	if _starting_squad():
+		_spawn_squad(player, home + outward * SQUAD_OFFSET.x + outward.cross(Vector3.UP) * SQUAD_OFFSET.z)
 
 
 func tell_all(text: String) -> void:
@@ -1026,9 +1042,96 @@ func _choose_starts() -> Dictionary:
 	return result
 
 
+func _read_trails() -> void:
+	_trail_lines.clear()
+	_trail_boxes.clear()
+	if WorldMap.data == null:
+		return
+	for entry: Variant in WorldMap.data.trade_routes:
+		if not entry is Dictionary:
+			continue
+		var line := PackedVector2Array()
+		for point: Variant in (entry as Dictionary).get("points", []):
+			var at: Vector3 = WorldMap.data.to_world(point)
+			line.append(Vector2(at.x, at.z))
+		if line.size() < 2:
+			continue
+		var box := Rect2(line[0], Vector2.ZERO)
+		for point in line:
+			box = box.expand(point)
+		_trail_lines.append(line)
+		_trail_boxes.append(box.grow(CLEAR_REACH + TRAIL_CLEARANCE * 2.0))
+
+
+func _trail_nearest(x: float, z: float) -> Vector3:
+	var flat := Vector2(x, z)
+	var best := Vector3(INF, x, z)
+	for index in _trail_lines.size():
+		if not _trail_boxes[index].has_point(flat):
+			continue
+		var line := _trail_lines[index]
+		for k in line.size() - 1:
+			var a := line[k]
+			var segment := line[k + 1] - a
+			var t := clampf((flat - a).dot(segment) / maxf(segment.length_squared(), 0.0001), 0.0, 1.0)
+			var on := a + segment * t
+			var distance := flat.distance_to(on)
+			if distance < best.x:
+				best = Vector3(distance, on.x, on.y)
+	return best
+
+
+func _spot_clear(at: Vector3, radius: float, solid: bool) -> bool:
+	if _trail_nearest(at.x, at.z).x < TRAIL_CLEARANCE + radius * 0.5:
+		return false
+	if not solid:
+		return true
+	var cliffs: Cliffs = field.cliffs if field else null
+	for k in FOOTPRINT_POINTS + 1:
+		var point := Vector2(at.x, at.z)
+		if k > 0:
+			point += Vector2.from_angle(TAU * k / FOOTPRINT_POINTS) * radius
+		if WorldMap.is_water(point.x, point.y):
+			return false
+		if cliffs and cliffs.tiles.has(cliffs.tile_of(point.x, point.y)):
+			return false
+	return true
+
+
+func clear_spot(unit_name: String, at: Vector3) -> Vector3:
+	var types := Techs.types_of(unit_name)
+	if types.has("tradepostsocket"):
+		return at
+	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
+	var radius := float(proto.get("obstructionradiusx", 0.0)) * GameConfig.AOE3_UNIT_SCALE
+	var solid := types.has("building") or unit_name.to_lower().begins_with("native") or radius >= SOLID_RADIUS
+	if not solid and WorldMap.is_water(at.x, at.z):
+		return at
+	if _spot_clear(at, radius, solid):
+		return at
+	var near := _trail_nearest(at.x, at.z)
+	var away := Vector2(at.x - near.y, at.z - near.z).normalized() if near.x < INF else Vector2.ZERO
+	var reach := CLEAR_STEP
+	while reach <= CLEAR_REACH:
+		var directions: Array[Vector2] = []
+		if away != Vector2.ZERO:
+			directions.append(away)
+		for k in CLEAR_DIRECTIONS:
+			directions.append(Vector2.from_angle(TAU * k / CLEAR_DIRECTIONS))
+		for direction in directions:
+			var candidate := Vector3(at.x + direction.x * reach, 0.0, at.z + direction.y * reach)
+			if _spot_clear(candidate, radius, solid):
+				candidate.y = WorldMap.height(candidate.x, candidate.z)
+				moved_objects += 1
+				return candidate
+		reach += CLEAR_STEP
+	return at
+
+
 func _place_map_objects(props_only := false) -> void:
 	var map := WorldMap.data
 	var placed := 0
+	_read_trails()
 	for obj: Dictionary in map.objects:
 		if int(obj.get("player", 0)) != 0:
 			continue
@@ -1039,6 +1142,7 @@ func _place_map_objects(props_only := false) -> void:
 		var at := map.to_world(obj["at"])
 		if campaign == null and starts.values().any(func(spot: Vector3) -> bool: return Vector2(spot.x - at.x, spot.z - at.z).length() < START_CLEARANCE):
 			continue
+		at = clear_spot(unit_name, at)
 		var yaw := map.yaw_of(obj.get("facing", [0.0, 1.0]))
 		var resource: Variant = manifest.get("proto", {}).get("initialresource", null)
 		if resource != null and props_only:
@@ -1057,7 +1161,7 @@ func _place_map_objects(props_only := false) -> void:
 			if campaign:
 				campaign.register(str(obj.get("name", "")), prop)
 		Variants.next_seed = -1
-	print("map %s: %d objects placed" % [map.id, placed])
+	print("map %s: %d objects placed, %d moved off trails, water and cliffs" % [map.id, placed, moved_objects])
 
 
 func _place_prop(unit_name: String, manifest: Dictionary, at: Vector3, yaw: float) -> Node3D:

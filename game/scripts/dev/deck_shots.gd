@@ -30,6 +30,32 @@ func _city(nation: String) -> void:
 		if is_instance_valid(walker_node) and walker_node.tree != null and walker_node.locomotion_blend() > 0.0:
 			animated += 1
 	print("DECK city %s: %d of %d walkers animated" % [civ, animated, walkers.size()])
+	await _wait(4.0)
+	var routed := 0
+	var worst := 0.0
+	var map := (view.get("_world") as Node3D).get_world_3d().navigation_map
+	for walker: Dictionary in walkers:
+		var walker_node := walker["node"] as UnitVisual
+		if not is_instance_valid(walker_node):
+			continue
+		if (walker["path"] as PackedVector3Array).size() > 0:
+			routed += 1
+		if bool(view.get("_navigable")):
+			var closest := NavigationServer3D.map_get_closest_point(map, walker_node.global_position)
+			var off := absf(closest.y - walker_node.global_position.y)
+			worst = maxf(worst, off)
+			if off > 0.5:
+				print("DECK city %s: off-surface walker at %s, closest %s, path %d, step %d, wait %.1f" % [civ, str(walker_node.global_position.snapped(Vector3.ONE * 0.01)), str(closest.snapped(Vector3.ONE * 0.01)),
+					(walker["path"] as PackedVector3Array).size(), int(walker["index"]), float(walker["wait"])])
+	var region := (view.get("_world") as Node3D).get_node_or_null("Paths") as NavigationRegion3D
+	if region and region.navigation_mesh:
+		var corners := region.navigation_mesh.get_vertices()
+		var box := AABB(corners[0], Vector3.ZERO) if corners.size() > 0 else AABB()
+		for corner in corners:
+			box = box.expand(corner)
+		print("DECK city %s: walkable mesh %d vertices %d polygons, bounds %s, first waypoints %s" % [civ, corners.size(), region.navigation_mesh.get_polygon_count(), str(box),
+			str((view.get("_waypoints") as Array).slice(0, 4))])
+	print("DECK city %s: walkable area %s, %d of %d walkers routed, highest above the walkable surface %.2f m" % [civ, str(view.get("_navigable")), routed, walkers.size(), worst])
 	if not walkers.is_empty():
 		var first := walkers[0]["node"] as UnitVisual
 		var close := Camera3D.new()
@@ -113,10 +139,38 @@ func _ready() -> void:
 	for nation: String in NATIONS:
 		if only.is_empty():
 			await _nation(nation)
+	if only.is_empty() or only.has("unlock"):
+		await _unlock_all("XPAztec")
+		await _unlock_all("British")
+		await _unlock_all("Chinese")
 	HomeCity.career = saved
+	HomeCity.save_career()
 	_check_shipping()
 	print("DECK done")
 	get_tree().quit()
+
+
+func _unlock_all(nation: String) -> void:
+	var civ := nation.to_lower()
+	HomeCity.career["nation"] = nation
+	HomeCity.career["cities"].erase(civ)
+	var empire := EditEmpire.new()
+	menu.add_child(empire)
+	await _wait(0.6)
+	var before := "level %d, %d cards, %d explorer upgrades, %d customizations" % [HomeCity.level_of(civ), HomeCity.owned(civ).size(), HomeCity.explorer_owned(civ).size(), HomeCity.props_owned(civ).size()]
+	_shot("unlock_%s_0_plain" % civ)
+	empire.call("_ask_unlock_all")
+	await _wait(0.3)
+	_shot("unlock_%s_1_ask" % civ)
+	var added := HomeCity.unlock_all(civ)
+	empire.call("_close_dialog")
+	empire.call("_refresh_all")
+	await _wait(0.4)
+	_shot("unlock_%s_2_done" % civ)
+	print("DECK unlock %s: before %s; added %s; now level %d of %d, %d of %d cards, %d explorer upgrades, %d of %d customizations" % [civ, before, str(added), HomeCity.level_of(civ), HomeCity.max_level(),
+		HomeCity.owned(civ).size(), HomeCity.cards_of(civ).size(), HomeCity.explorer_owned(civ).size(), HomeCity.props_owned(civ).size(), HomeCity.props_of(civ).size()])
+	empire.queue_free()
+	await _wait(0.3)
 
 
 func _nation(nation: String) -> void:

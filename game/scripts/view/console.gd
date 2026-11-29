@@ -47,6 +47,9 @@ const FLAG_ART := "art/ui/ingame/flag_%s_large_%s"
 const FLAG_SIZE := 38.0
 const XP_EMPTY_ART := "art/ui/core_ui/xp-bar_empty"
 const XP_FULL_ART := "art/ui/core_ui/xp-bar_full"
+const RESOURCE_ICON := "art/ui/ingame/ingame/resource_%s"
+const RANSOM_SLOT := 5
+const ANIMAL_TYPE := "AnimalPrey"
 const AGE_ICONS := ["art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_i", "art/ui/ingame/ingame/icon_age_overlay_ii",
 	"art/ui/ingame/ingame/icon_age_overlay_iii", "art/ui/ingame/ingame/icon_age_overlay_iv"]
 
@@ -526,8 +529,10 @@ func _process(_delta: float) -> void:
 
 func _selection_key() -> String:
 	var building := session.rts.selected_building
-	return "%d|%d|%d|%s" % [building.get_instance_id() if is_instance_valid(building) else 0, session.rts.selected.size(),
-		session.rts.selected[0].get_instance_id() if not session.rts.selected.is_empty() and is_instance_valid(session.rts.selected[0]) else 0, session.in_rts()]
+	var looked := session.rts.inspected
+	return "%d|%d|%d|%s|%d" % [building.get_instance_id() if is_instance_valid(building) else 0, session.rts.selected.size(),
+		session.rts.selected[0].get_instance_id() if not session.rts.selected.is_empty() and is_instance_valid(session.rts.selected[0]) else 0, session.in_rts(),
+		looked.get_instance_id() if is_instance_valid(looked) else 0]
 
 
 func _update_grid() -> void:
@@ -603,6 +608,16 @@ func _update_grid() -> void:
 					session.notice.emit("Can't advance: %s" % problem)})
 		if not building.queue.is_empty():
 			entries.append({"label": "Cancel", "action": building.cancel_last})
+		if Ransom.offered_at(building.unit_name):
+			var ransom_problem := Ransom.problem(building, session.hero)
+			entries.insert(mini(RANSOM_SLOT, entries.size()), {"ransom": true, "label": "Ransom|" + ransom_problem, "cost": Ransom.cost(player),
+				"locked": ransom_problem, "action": func() -> void:
+				var price := Ransom.cost(player)
+				var problem := Ransom.request(building, session.hero)
+				if problem != "":
+					session.notice.emit(problem)
+				elif not Net.is_client():
+					session.notice.emit(Ransom.paid_text(session.hero, price))})
 	elif session.rts.builders().is_empty() and _selected_wagon() != null:
 		var wagon := _selected_wagon()
 		for unit_name in wagon.special_buildings():
@@ -678,6 +693,18 @@ func _update_grid() -> void:
 				cell.texture_normal = UiArt.texture(age_art) if UiArt.texture(age_art) else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "Age %s" % Economy.AGE_NUMERALS[int(entry["age"])]
 				cell.tooltip_text = "Advance to the %s\n%s, %d s" % [Economy.AGE_NAMES[int(entry["age"])], Economy.cost_text(entry["cost"]), roundi(Economy.AGE_UP_SECONDS[int(entry["age"])])]
+			elif entry.has("ransom"):
+				var ransom_open := str(entry.get("locked", "")) == ""
+				var ransom_icon := UiArt.texture(Ransom.ICON_ART if ransom_open else Ransom.DISABLED_ART)
+				if ransom_icon == null:
+					ransom_icon = UiArt.texture(Ransom.ICON_ART)
+				if ransom_icon == null and is_instance_valid(session.hero):
+					ransom_icon = _picture(session.hero.unit_name)
+				cell.texture_normal = ransom_icon if ransom_icon else UiArt.texture("art/ui/ingame/ingame/button")
+				_cell_labels[index].text = "" if ransom_icon else Ransom.verb(session.hero).capitalize()
+				cell.tooltip_text = "%s\n%s" % [Ransom.rollover(session.hero), Economy.cost_text(entry["cost"])]
+				if not ransom_open:
+					cell.tooltip_text += "\n" + str(entry["locked"])
 			elif entry.has("produce"):
 				var produce_art := "art/ui/command/generate_%s_icon" % ("coin" if entry["produce"] == "Gold" else str(entry["produce"]).to_lower())
 				var produce_icon := UiArt.texture(produce_art)
@@ -804,14 +831,19 @@ func _selected_wagon() -> Unit:
 func _update_info() -> void:
 	var building := session.rts.selected_building
 	var units := session.rts.selected
+	var looked: Node3D = session.rts.inspected if is_instance_valid(session.rts.inspected) else null
 	if not session.in_rts():
 		units = [session.hero]
 		building = null
-	var show := building != null or not units.is_empty()
+		looked = null
+	var show := building != null or not units.is_empty() or looked != null
 	for node: Control in [_portrait, _title, _health, _details, _group_row, _queue_row]:
 		node.visible = show
 	if not show:
 		_set_work_rows([])
+		return
+	if looked and building == null and units.is_empty():
+		_show_inspected(looked)
 		return
 	if building:
 		_portrait.texture = _picture(building.unit_name)
@@ -845,6 +877,72 @@ func _update_info() -> void:
 	if units.size() == 1 and first.combat and first.combat.current():
 		_details.text += "\nAttack %d" % roundi(first.combat.current().damage)
 	_set_groups(groups if groups.size() > 1 else {})
+
+
+func _show_inspected(target: Node3D) -> void:
+	_set_queue([])
+	_set_groups({})
+	var site := target as ResourceSite
+	if site:
+		_portrait.texture = _picture(site.unit_name)
+		_title.text = site.display_name
+		var life := _animal_hitpoints(site)
+		_health.visible = life > 0.0
+		_health.value = 100.0
+		var lines: Array[String] = []
+		if life > 0.0:
+			lines.append("HP %d / %d" % [ceili(life), ceili(life)])
+		elif site.huntable:
+			lines.append("Slain")
+		if site.herd and site.owner_player > 0:
+			lines.append("Herded by %s" % _owner_name(site.owner_player))
+		_details.text = "\n".join(lines)
+		_set_work_rows([_resource_row(site)])
+		return
+	_set_work_rows([])
+	var unit := target as Unit
+	if unit:
+		_portrait.texture = unit.visual.portrait() if unit.visual else _picture(unit.unit_name)
+		_title.text = unit.display_name()
+		_health.visible = true
+		_health.value = unit.hp / maxf(unit.max_hp, 1.0) * 100.0
+		_details.text = "HP %d / %d\n%s" % [ceili(unit.hp), ceili(unit.max_hp), _owner_name(unit.player)]
+		return
+	var structure := target as Building
+	if structure:
+		_portrait.texture = _picture(structure.unit_name)
+		_title.text = structure.display_name
+		_health.visible = true
+		_health.value = structure.hp / maxf(structure.max_hp, 1.0) * 100.0
+		_details.text = "HP %d / %d%s\n%s" % [ceili(structure.hp), ceili(structure.max_hp),
+			"" if structure.is_complete() else "  -  %d %% built" % floori(structure.percent()), _owner_name(structure.player)]
+
+
+func _resource_row(site: ResourceSite) -> Dictionary:
+	var label := str(Economy.LABELS.get(site.kind, site.kind))
+	var icon := UiArt.texture(RESOURCE_ICON % site.kind.to_lower())
+	if is_inf(site.amount):
+		return {"icon": icon, "caption": "%s: unlimited" % label, "value": 1.0}
+	var full := maxf(site.capacity if site.herd else site.initial, site.amount)
+	return {"icon": icon, "caption": "%s %d / %d" % [label, ceili(site.amount), roundi(full)], "value": site.amount / maxf(full, 1.0)}
+
+
+func _animal_hitpoints(site: ResourceSite) -> float:
+	if not site.types.has(ANIMAL_TYPE) or not (site.alive or site.herd):
+		return 0.0
+	var proto: Dictionary = AssetCache.unit(site.unit_name).get("proto", {})
+	return float(proto.get("maxhitpoints", proto.get("initialhitpoints", 0.0)))
+
+
+func _owner_name(who: int) -> String:
+	if who == session.hero.player:
+		return "You"
+	if who <= 0 or who == GameConfig.GUARDIAN_PLAYER:
+		return "Nature"
+	var label := str(MatchSetup.slot_of(who).get("name", ""))
+	if label == "":
+		label = "Player %d" % who
+	return "%s (%s)" % [label, "enemy" if GameConfig.is_enemy(session.hero.player, who) else "ally"]
 
 
 func _building_work(building: Building) -> Array[Dictionary]:

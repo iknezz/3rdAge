@@ -335,6 +335,13 @@ func _destroy() -> void:
 	tween.tween_callback(queue_free)
 
 
+func demolish() -> void:
+	if dying or puppet:
+		return
+	hp = 0.0
+	_destroy()
+
+
 func is_complete() -> bool:
 	return progress >= build_points
 

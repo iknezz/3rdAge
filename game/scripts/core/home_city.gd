@@ -280,6 +280,40 @@ func unlock(civ: String, tech: String) -> bool:
 	return true
 
 
+func max_level() -> int:
+	_load()
+	var levels: Array = data.get("levels", {}).get("levels", [])
+	return maxi(levels.size() - 1, 1)
+
+
+func unlock_all(civ: String) -> Dictionary:
+	_load()
+	var entry := city(civ)
+	var levels: Array = data.get("levels", {}).get("levels", [])
+	if not levels.is_empty():
+		entry["xp"] = maxf(float(entry.get("xp", 0.0)), float((levels[levels.size() - 1] as Dictionary).get("xp", 0.0)))
+	var added := {"cards": 0, "explorer": 0, "props": 0}
+	var cards := owned(civ)
+	for card: Variant in cards_of(civ):
+		var tech := str((card as Dictionary).get("tech", "")) if card is Dictionary else ""
+		if tech != "" and not cards.has(tech):
+			cards.append(tech)
+			added["cards"] = int(added["cards"]) + 1
+	var explorer := explorer_owned(civ)
+	for tech: String in explorer_upgrades():
+		if not explorer.has(tech):
+			explorer.append(tech)
+			added["explorer"] = int(added["explorer"]) + 1
+	var props := props_owned(civ)
+	for prop: Dictionary in props_of(civ):
+		var prop_name := str(prop.get("name", ""))
+		if prop_name != "" and not props.has(prop_name):
+			props.append(prop_name)
+			added["props"] = int(added["props"]) + 1
+	save_career()
+	return added
+
+
 func load_career() -> void:
 	career = {}
 	if FileAccess.file_exists(CAREER_FILE):

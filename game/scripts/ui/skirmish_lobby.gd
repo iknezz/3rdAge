@@ -7,12 +7,41 @@ signal launch
 const KINDS := ["Open", "Closed", "Bot"]
 const KIND_VALUES := ["open", "closed", "bot"]
 const ROW_HEIGHT := 34.0
+const CELL_GAP := 6
+const CELL_PAD := 2
+const ROW_FONT := 15
+const COLUMNS := {"swatch": 10.0, "player": 214.0, "civ": 160.0, "color": 112.0, "team": 62.0, "level": 112.0}
+const HEADERS := [["swatch", ""], ["player", "Player"], ["civ", "Nation"], ["color", "Color"], ["team", "Team"], ["level", "Level"]]
+const FLAG_ART := "art/ui/ingame/flag_%s_large_normal"
+const FLAG_ICON := Vector2i(24, 18)
+const SWATCH_ICON := Vector2i(18, 12)
+const SWATCH_EDGE := Color(0.05, 0.03, 0.02)
+const TEXT_INSET := 10
+const DROPDOWN_STATES := ["normal", "hover", "pressed", "disabled"]
+const PREVIEW_SIDE := 196.0
+const START_DOT := 5.0
+const FILTER_WIDTH := 150.0
+const HANDMADE_NOTE := "The 3rdAge practice map: two towns, a river with two fords and a plateau."
+const CAMPAIGN_NOTE := "Original campaign map from your install. Towns are placed on open ground near the scenario's player areas."
+const RANDOM_NOTE := "Random map from your install."
+const CUSTOM_NOTE := "Custom map from your maps folder."
+
+static var _flags: Dictionary = {}
+static var _styles: Dictionary = {}
 
 var start_lan := false
 var _rows: Array[Dictionary] = []
+var _maps: Array[Dictionary] = []
 var _map_list: ItemList = null
 var _map_ids: Array[String] = []
+var _filter: OptionButton = null
+var _map_title: Label = null
+var _map_facts: Label = null
 var _map_info: Label = null
+var _preview: TextureRect = null
+var _preview_note: Label = null
+var _markers: Control = null
+var _shown_map := ""
 var _lan_box: CheckBox = null
 var _lan_panel: VBoxContainer = null
 var _games: ItemList = null
@@ -71,65 +100,150 @@ func _ready() -> void:
 	Lan.chat_received.connect(func(line: String) -> void: _chat_log.append_text(line + "\n"))
 	if start_lan:
 		_lan_box.button_pressed = true
+	set_process(false)
+	_rebuild_map_list()
 	_refresh()
+
+
+func _process(_delta: float) -> void:
+	_update_preview()
+
+
+static func flag_icon(civ: String) -> Texture2D:
+	if _flags.has(civ):
+		return _flags[civ]
+	var key := civ.to_lower().trim_prefix("xp")
+	var source := UiArt.texture(FLAG_ART % key)
+	if source == null:
+		source = UiArt.texture(FLAG_ART % key.trim_suffix("s"))
+	var icon: Texture2D = null
+	if source:
+		var image := source.get_image()
+		if image.is_compressed():
+			image.decompress()
+		image.clear_mipmaps()
+		image.convert(Image.FORMAT_RGBA8)
+		var used := image.get_used_rect()
+		if used.has_area():
+			image = image.get_region(used)
+		image.resize(FLAG_ICON.x, FLAG_ICON.y, Image.INTERPOLATE_LANCZOS)
+		icon = ImageTexture.create_from_image(image)
+	_flags[civ] = icon
+	return icon
+
+
+static func _dropdown_style(state: String) -> StyleBox:
+	if not _styles.has(state):
+		var style := UiArt.theme().get_stylebox(state, "OptionButton").duplicate() as StyleBox
+		style.content_margin_left = TEXT_INSET
+		_styles[state] = style
+	return _styles[state]
+
+
+static func _swatch_icon(color: Color) -> Texture2D:
+	var image := Image.create(SWATCH_ICON.x, SWATCH_ICON.y, false, Image.FORMAT_RGBA8)
+	image.fill(SWATCH_EDGE)
+	image.fill_rect(Rect2i(Vector2i.ONE, SWATCH_ICON - Vector2i(2, 2)), color)
+	return ImageTexture.create_from_image(image)
+
+
+func _dropdown() -> OptionButton:
+	var button := OptionButton.new()
+	button.fit_to_longest_item = false
+	button.clip_text = true
+	button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	button.add_theme_font_size_override("font_size", ROW_FONT)
+	for state: String in DROPDOWN_STATES:
+		button.add_theme_stylebox_override(state, _dropdown_style(state))
+	button.get_popup().add_theme_font_size_override("font_size", ROW_FONT)
+	return button
+
+
+func _table_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.custom_minimum_size.y = ROW_HEIGHT
+	row.add_theme_constant_override("separation", CELL_GAP)
+	return row
+
+
+func _cell(column: String, content: Control) -> MarginContainer:
+	var cell := MarginContainer.new()
+	cell.custom_minimum_size.x = float(COLUMNS[column])
+	for side: String in ["top", "bottom"]:
+		cell.add_theme_constant_override("margin_" + side, CELL_PAD)
+	for side: String in ["left", "right"]:
+		cell.add_theme_constant_override("margin_" + side, 0)
+	cell.add_child(content)
+	return cell
+
+
+func _text_pad() -> StyleBox:
+	var pad := StyleBoxEmpty.new()
+	pad.content_margin_left = TEXT_INSET
+	pad.content_margin_right = TEXT_INSET
+	return pad
 
 
 func _players_panel() -> Control:
 	var box := VBoxContainer.new()
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	box.size_flags_stretch_ratio = 1.4
-	box.add_theme_constant_override("separation", 6)
-	var header := HBoxContainer.new()
-	for item: Array in [["Player", 230], ["Nation", 150], ["Color", 120], ["Team", 70], ["Level", 110]]:
+	box.add_theme_constant_override("separation", 4)
+	var header := _table_row()
+	header.custom_minimum_size.y = 0
+	for column: Array in HEADERS:
 		var label := Label.new()
-		label.text = item[0]
-		label.custom_minimum_size.x = item[1]
+		label.text = str(column[1])
 		label.add_theme_color_override("font_color", UiArt.GOLD)
-		header.add_child(label)
+		label.clip_text = true
+		if label.text != "":
+			label.add_theme_stylebox_override("normal", _text_pad())
+		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		header.add_child(_cell(str(column[0]), label))
 	box.add_child(header)
 	for index in MatchSetup.MAX_PLAYERS:
-		var row := HBoxContainer.new()
-		row.custom_minimum_size.y = ROW_HEIGHT
-		row.add_theme_constant_override("separation", 8)
+		var row := _table_row()
 		var swatch := ColorRect.new()
-		swatch.custom_minimum_size = Vector2(10, ROW_HEIGHT - 6)
-		row.add_child(swatch)
-		var who := OptionButton.new()
-		who.custom_minimum_size.x = 212
+		var swatch_cell := _cell("swatch", swatch)
+		for side: String in ["top", "bottom"]:
+			swatch_cell.add_theme_constant_override("margin_" + side, CELL_PAD + 3)
+		row.add_child(swatch_cell)
+		var who := _dropdown()
 		for kind: String in KINDS:
 			who.add_item(kind)
 		who.item_selected.connect(func(choice: int) -> void: _set_kind(index, choice))
-		row.add_child(who)
+		var player_cell := _cell("player", who)
 		var name_label := Label.new()
-		name_label.custom_minimum_size.x = 212
 		name_label.clip_text = true
-		row.add_child(name_label)
-		var civ := OptionButton.new()
-		civ.custom_minimum_size.x = 150
+		name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		name_label.add_theme_font_size_override("font_size", ROW_FONT)
+		name_label.add_theme_color_override("font_color", UiArt.GOLD)
+		name_label.add_theme_stylebox_override("normal", _dropdown_style("normal"))
+		player_cell.add_child(name_label)
+		row.add_child(player_cell)
+		var civ := _dropdown()
 		for nation: String in MatchSetup.CIVS:
-			civ.add_item(MatchSetup.civ_label(nation))
+			var flag := flag_icon(nation)
+			if flag:
+				civ.add_icon_item(flag, MatchSetup.civ_label(nation))
+			else:
+				civ.add_item(MatchSetup.civ_label(nation))
 		civ.item_selected.connect(func(choice: int) -> void: _edit(index, {"civ": MatchSetup.CIVS[choice]}))
-		row.add_child(civ)
-		var color := OptionButton.new()
-		color.custom_minimum_size.x = 120
+		row.add_child(_cell("civ", civ))
+		var color := _dropdown()
 		for color_index in MatchSetup.COLORS.size():
-			var swatch_image := Image.create(14, 14, false, Image.FORMAT_RGBA8)
-			swatch_image.fill(MatchSetup.COLORS[color_index])
-			color.add_icon_item(ImageTexture.create_from_image(swatch_image), MatchSetup.COLOR_NAMES[color_index])
+			color.add_icon_item(_swatch_icon(MatchSetup.COLORS[color_index]), MatchSetup.COLOR_NAMES[color_index])
 		color.item_selected.connect(func(choice: int) -> void: _edit(index, {"color": choice}))
-		row.add_child(color)
-		var team := OptionButton.new()
-		team.custom_minimum_size.x = 70
+		row.add_child(_cell("color", color))
+		var team := _dropdown()
 		for team_name: String in MatchSetup.TEAM_NAMES:
 			team.add_item(team_name)
 		team.item_selected.connect(func(choice: int) -> void: _edit(index, {"team": choice}))
-		row.add_child(team)
-		var level := OptionButton.new()
-		level.custom_minimum_size.x = 110
+		row.add_child(_cell("team", team))
+		var level := _dropdown()
 		for difficulty: String in MatchSetup.DIFFICULTIES:
 			level.add_item(difficulty)
 		level.item_selected.connect(func(choice: int) -> void: _edit(index, {"difficulty": choice}))
-		row.add_child(level)
+		row.add_child(_cell("level", level))
 		box.add_child(row)
 		_rows.append({"row": row, "swatch": swatch, "who": who, "name": name_label, "civ": civ, "color": color, "team": team, "level": level})
 	var tip := Label.new()
@@ -200,20 +314,114 @@ func _side_panel() -> Control:
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", 8)
+	box.add_child(heading)
 	var label := Label.new()
 	label.text = "Map"
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_color_override("font_color", UiArt.GOLD)
-	box.add_child(label)
+	heading.add_child(label)
+	_filter = _dropdown()
+	_filter.custom_minimum_size = Vector2(FILTER_WIDTH, ROW_HEIGHT - CELL_PAD * 2)
+	_filter.tooltip_text = "Show only maps that have room for this many players."
+	_filter.add_item("All maps")
+	_filter.set_item_metadata(0, 0)
+	for count in range(2, MatchSetup.MAX_PLAYERS + 1):
+		_filter.add_item("%d players" % count)
+		_filter.set_item_metadata(_filter.item_count - 1, count)
+	_filter.item_selected.connect(func(_choice: int) -> void: _rebuild_map_list())
+	heading.add_child(_filter)
 	_map_list = ItemList.new()
 	_map_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_map_list.custom_minimum_size = Vector2(300, 200)
+	_map_list.custom_minimum_size = Vector2(300, 120)
 	_map_list.item_selected.connect(func(item: int) -> void:
-		if not _refreshing and _can_edit_match():
+		if not _refreshing and _can_edit_match() and _map_ids[item] != "":
 			MatchSetup.map_id = _map_ids[item]
 			MatchSetup.changed.emit())
 	box.add_child(_map_list)
+	_maps = MatchSetup.maps()
+	var details := HBoxContainer.new()
+	details.add_theme_constant_override("separation", 12)
+	box.add_child(details)
+	var frame := PanelContainer.new()
+	var edge := StyleBoxFlat.new()
+	edge.bg_color = Color(0.03, 0.025, 0.02)
+	edge.border_color = UiArt.PANEL_EDGE
+	edge.set_border_width_all(2)
+	edge.set_content_margin_all(2)
+	frame.add_theme_stylebox_override("panel", edge)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	details.add_child(frame)
+	_preview = TextureRect.new()
+	_preview.custom_minimum_size = Vector2(PREVIEW_SIDE, PREVIEW_SIDE)
+	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	frame.add_child(_preview)
+	_preview_note = Label.new()
+	_preview_note.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_preview_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_preview_note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_preview_note.add_theme_font_size_override("font_size", 14)
+	_preview_note.add_theme_color_override("font_color", UiArt.GOLD_DIM)
+	_preview.add_child(_preview_note)
+	_markers = Control.new()
+	_markers.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_markers.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_markers.draw.connect(_draw_markers)
+	_preview.add_child(_markers)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 4)
+	details.add_child(info)
+	_map_title = Label.new()
+	_map_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_title.add_theme_font_size_override("font_size", 19)
+	_map_title.add_theme_color_override("font_color", UiArt.GOLD)
+	info.add_child(_map_title)
+	_map_facts = Label.new()
+	_map_facts.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_facts.add_theme_font_size_override("font_size", 13)
+	_map_facts.add_theme_color_override("font_color", UiArt.GOLD_DIM)
+	info.add_child(_map_facts)
+	_map_info = Label.new()
+	_map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_map_info.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_map_info.add_theme_font_size_override("font_size", 14)
+	info.add_child(_map_info)
+	_fog_box = CheckBox.new()
+	_fog_box.text = "Fog of war"
+	_fog_box.toggled.connect(func(on: bool) -> void:
+		if not _refreshing and _can_edit_match():
+			MatchSetup.fog_of_war = on
+			MatchSetup.changed.emit())
+	info.add_child(_fog_box)
+	_cheat_box = CheckBox.new()
+	_cheat_box.text = "Allow cheats (type them in chat with Enter)"
+	_cheat_box.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cheat_box.toggled.connect(func(on: bool) -> void:
+		if not _refreshing and _can_edit_match():
+			MatchSetup.cheats = on
+			MatchSetup.changed.emit())
+	info.add_child(_cheat_box)
+	return box
+
+
+func _filter_count() -> int:
+	return int(_filter.get_item_metadata(_filter.selected)) if _filter.selected >= 0 else 0
+
+
+func _rebuild_map_list() -> void:
+	var count := _filter_count()
+	_refreshing = true
+	_map_list.clear()
+	_map_ids.clear()
 	var group := ""
-	for entry in MatchSetup.maps():
+	for entry: Dictionary in _maps:
+		if not MatchSetup.supports(entry, count):
+			continue
 		if str(entry["group"]) != group:
 			group = str(entry["group"])
 			var heading := _map_list.add_item("— %s —" % (group if group != "" else "Other"))
@@ -221,29 +429,98 @@ func _side_panel() -> Control:
 			_map_list.set_item_selectable(heading, false)
 			_map_list.set_item_custom_fg_color(heading, UiArt.GOLD)
 			_map_ids.append("")
-		var size: Array = entry["size"]
-		_map_list.add_item("   %s" % str(entry["title"]))
-		_map_list.set_item_tooltip(_map_list.item_count - 1, "%s  (%dx%d tiles, %d scenario players)" % [entry["title"], int(size[0]), int(size[1]), int(entry["players"])])
+		var tiles: Array = entry["size"]
+		var item := _map_list.add_item("   %s" % str(entry["title"]))
+		_map_list.set_item_tooltip(item, "%s  (%dx%d tiles, %s)" % [entry["title"], int(tiles[0]), int(tiles[1]), _players_text(entry)])
 		_map_ids.append(str(entry["id"]))
-	_map_info = Label.new()
-	_map_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_map_info.add_theme_font_size_override("font_size", 14)
-	box.add_child(_map_info)
-	_fog_box = CheckBox.new()
-	_fog_box.text = "Fog of war"
-	_fog_box.toggled.connect(func(on: bool) -> void:
-		if not _refreshing and _can_edit_match():
-			MatchSetup.fog_of_war = on
-			MatchSetup.changed.emit())
-	box.add_child(_fog_box)
-	_cheat_box = CheckBox.new()
-	_cheat_box.text = "Allow cheats (type them in chat with Enter)"
-	_cheat_box.toggled.connect(func(on: bool) -> void:
-		if not _refreshing and _can_edit_match():
-			MatchSetup.cheats = on
-			MatchSetup.changed.emit())
-	box.add_child(_cheat_box)
-	return box
+	_refreshing = false
+	_shown_map = ""
+	if not _map_ids.has(MatchSetup.map_id) and _can_edit_match():
+		for map_id: String in _map_ids:
+			if map_id != "":
+				MatchSetup.map_id = map_id
+				MatchSetup.changed.emit()
+				return
+	_refresh()
+
+
+func _players_text(entry: Dictionary) -> String:
+	if bool(entry.get("random", false)):
+		return "2–%d players" % MatchSetup.MAX_PLAYERS
+	var count := int(entry.get("players", 0))
+	return "1 player" if count == 1 else "%d players" % count
+
+
+func _facts(map_id: String) -> String:
+	var entry := MatchSetup.map_entry(map_id)
+	if entry.is_empty():
+		return ""
+	var tiles: Array = entry.get("size", [0, 0])
+	var kind := "3rdAge map" if map_id == MatchSetup.HANDMADE_MAP else ("Random map" if bool(entry.get("random", false)) else str(entry.get("group", "")))
+	return "%s  ·  %s  ·  %d×%d tiles" % [kind, _players_text(entry), int(tiles[0]), int(tiles[1])]
+
+
+func _description(map_id: String, text: String) -> String:
+	if map_id == MatchSetup.HANDMADE_MAP:
+		return HANDMADE_NOTE
+	var entry := MatchSetup.map_entry(map_id)
+	if bool(entry.get("random", false)):
+		return text if text != "" else RANDOM_NOTE
+	if str(entry.get("group", "")) == "Custom":
+		return text if text != "" else CUSTOM_NOTE
+	return CAMPAIGN_NOTE
+
+
+func _show_map() -> void:
+	var map_id := MatchSetup.map_id
+	var selected := _map_ids.find(map_id)
+	if map_id != _shown_map:
+		_shown_map = map_id
+		if selected >= 0:
+			_map_list.select(selected)
+			_map_list.ensure_current_is_visible()
+		else:
+			_map_list.deselect_all()
+		_map_title.text = MatchSetup.map_title(map_id)
+		_map_facts.text = _facts(map_id)
+		MapPreview.request(map_id)
+	elif selected >= 0 and not _map_list.is_selected(selected):
+		_map_list.select(selected)
+	_update_preview()
+
+
+func _update_preview() -> void:
+	var built := MapPreview.result(MatchSetup.map_id)
+	var waiting := built.is_empty()
+	var texture: Texture2D = built.get("texture", null)
+	if _preview.texture != texture:
+		_preview.texture = texture
+	_preview_note.visible = texture == null
+	_preview_note.text = "Drawing the map..." if waiting else "No preview"
+	_map_info.text = _description(MatchSetup.map_id, str(built.get("description", "")))
+	_markers.queue_redraw()
+	set_process(waiting)
+
+
+func _draw_markers() -> void:
+	var texture := _preview.texture
+	if texture == null:
+		return
+	var area := _markers.size
+	var picture := texture.get_size()
+	var drawn := picture * minf(area.x / picture.x, area.y / picture.y)
+	var origin := (area - drawn) * 0.5
+	var starts: PackedVector2Array = MapPreview.result(MatchSetup.map_id).get("starts", PackedVector2Array())
+	var colors: Array[Color] = []
+	for slot: Dictionary in MatchSetup.active():
+		colors.append(MatchSetup.COLORS[int(slot["color"]) % MatchSetup.COLORS.size()])
+	for index in starts.size():
+		var at := origin + starts[index] * drawn
+		if index < colors.size():
+			_markers.draw_circle(at, START_DOT + 1.5, UiArt.SHADOW)
+			_markers.draw_circle(at, START_DOT, colors[index])
+		else:
+			_markers.draw_arc(at, START_DOT, 0.0, TAU, 20, UiArt.GOLD, 1.5, true)
 
 
 func _can_edit_match() -> bool:
@@ -286,8 +563,10 @@ func _refresh() -> void:
 		who.disabled = Lan.joined or index == 0
 		if kind == MatchSetup.KIND_BOT:
 			who.set_item_text(2, "Bot: %s" % str(slot.get("name", "")))
+			who.tooltip_text = "Computer player: %s" % str(slot.get("name", ""))
 		else:
 			who.set_item_text(2, "Bot")
+			who.tooltip_text = ""
 		for key: String in ["civ", "color", "team"]:
 			var control := row[key] as OptionButton
 			control.visible = playing
@@ -303,12 +582,8 @@ func _refresh() -> void:
 	_cheat_box.button_pressed = MatchSetup.cheats
 	_fog_box.disabled = not _can_edit_match()
 	_cheat_box.disabled = not _can_edit_match()
-	var selected := _map_ids.find(MatchSetup.map_id)
-	if selected >= 0:
-		_map_list.select(selected)
-		_map_list.ensure_current_is_visible()
 	_map_list.mouse_filter = Control.MOUSE_FILTER_STOP if _can_edit_match() else Control.MOUSE_FILTER_IGNORE
-	_map_info.text = "%s\n%s" % [MatchSetup.map_title(MatchSetup.map_id), "Original campaign map from your install. Towns are placed on open ground near the scenario's player areas." if MatchSetup.map_id != MatchSetup.HANDMADE_MAP else "The 3rdAge practice map: two towns, a river with two fords and a plateau."]
+	_show_map()
 	var problem := MatchSetup.problem()
 	if Lan.joined:
 		problem = "Waiting for the host to start."

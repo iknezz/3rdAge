@@ -45,7 +45,10 @@ func setup(owner_world: Node3D) -> void:
 		var proto := str(obj.get("proto", ""))
 		if int(obj.get("player", 0)) != 0 or not proto.to_lower().begins_with("nugget"):
 			continue
-		spots.append([proto, WorldMap.data.to_world(obj["at"]), WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0]))])
+		var at: Vector3 = WorldMap.data.to_world(obj["at"])
+		if world.has_method("clear_spot"):
+			at = world.call("clear_spot", proto, at)
+		spots.append([proto, at, WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0]))])
 	for spot: Array in spots:
 		var choice := _choose(str(spot[0]), spot[1], types)
 		if not choice.is_empty():

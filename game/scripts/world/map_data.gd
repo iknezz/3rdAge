@@ -4,6 +4,7 @@ extends RefCounted
 const CUSTOM_DIR := "user://custom_maps"
 const NO_TEXTURE := 0xFFFF
 const NO_WATER := 0xFF
+const NUL_ESCAPE := "\\u0000"
 var unit_scale := GameConfig.AOE3_UNIT_SCALE
 
 var id := ""
@@ -36,6 +37,7 @@ var camera_tracks: Array = []
 var camera_start: Dictionary = {}
 var player_ai: Dictionary = {}
 var cliff_texture := ""
+var description := ""
 
 
 static func load_map(map_id: String) -> MapData:
@@ -49,7 +51,7 @@ static func load_map(map_id: String) -> MapData:
 			push_error("map %s is not in the asset cache" % map_id)
 			return null
 		json_path = AssetCache.cache_path(str(entry.get("json", "")))
-	var text := FileAccess.get_file_as_string(json_path)
+	var text := FileAccess.get_file_as_string(json_path).replace(NUL_ESCAPE, "")
 	var document: Variant = JSON.parse_string(text)
 	if not document is Dictionary:
 		push_error("map %s could not be read from %s" % [map_id, json_path])
@@ -99,7 +101,8 @@ func _read(document: Dictionary) -> bool:
 	camera_start = document.get("camera_start", {})
 	player_ai = document.get("player_ai", {})
 	cliff_texture = str(document.get("cliff_texture", ""))
-	size = Vector2(width, depth) * tile_size * unit_scale
+	description = str(document.get("description", ""))
+	size =Vector2(width, depth) * tile_size * unit_scale
 	var data_path := str(document.get("data", ""))
 	var full := base_dir.path_join(data_path.get_file()) if FileAccess.file_exists(base_dir.path_join(data_path.get_file())) else AssetCache.cache_path(data_path)
 	var bytes := FileAccess.get_file_as_bytes(full)

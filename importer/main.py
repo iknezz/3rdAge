@@ -20,6 +20,7 @@ import effects
 import fnmatch
 import gr2
 import homecity
+import personalities
 import randommap
 import scenario
 import triggers
@@ -55,7 +56,7 @@ DEFAULT_PROPS = ["art/terrain/new_england/cliff_rock_?_ne.gr2", "art/terrain/new
                  "art/terrain/cliffs/straight.gr2", "art/terrain/cliffs/bottom_diagonal.gr2", "art/terrain/cliffs/top_diagonal.gr2",
                  "art/terrain/great_plains/grass?_gp.gr2", "art/terrain/carolinas/grass_small?_car.gr2", "art/terrain/california/grass?_cal.gr2",
                  "art/terrain/bayou/grass?_bay.gr2", "art/terrain/andes/underbrush_grass?_and.gr2", "art/terrain/nwterritory/underbrush_grass?_nwt.gr2",
-                 "art/terrain/pampas/plant_grass_?_pam.gr2"]
+                 "art/terrain/pampas/plant_grass_?_pam.gr2", "art/homecity/*/*pathable*.gr2"]
 DEFAULT_MAPS = ["Campaign/**/*.age3scn", "Campaign/**/*.age3Xscn", "Campaign/**/*.age3Yscn"]
 DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", "ypBerryBush*", "Mine", "MineGold", "MineCopper", "MineTin", "MineSilver", "BerryBush", "Underbrush*", "*Rocks*",
                        "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
@@ -63,7 +64,7 @@ DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", 
                        "Nugget*", "Native*", "Socket*", "PropsNative*", "SM*"]
 EDITOR_ONLY_FLAG = "onlyineditor"
 DEFAULT_UI = ["art/ui/pregame/*.ddt", "art/ui/core_ui/*.ddt", "art/ui/ingame/*.ddt", "art/ui/ingame/ingame/*.ddt",
-              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt",
+              "art/ui/load_screen/*.ddt", "art/ui/resource/*.ddt", "art/ui/banners/*.ddt", "art/ui/command/trade_*.ddt", "art/ui/command/ransom_explorer*.ddt",
               "art/ui/home_city/*.ddt"]
 DEFAULT_FONTS = ["fonts/*.ttf"]
 EXECUTABLES = ["age3.exe", "age3x.exe", "age3y.exe"]
@@ -949,6 +950,10 @@ def run(args):
             map_strings = catalog.strings() if maps else {}
         except units.UnitError:
             map_strings = {}
+        try:
+            personality_section = personalities.read(root, catalog.strings())
+        except units.UnitError:
+            personality_section = personalities.read(root, {})
         map_section = write_maps(importer, archive_set, cache, maps, unit_files, cliff_library, map_strings)
         ui_section = import_ui(importer, archive_set, args.ui) if args.ui else []
         font_section = import_fonts(archive_set, cache, args.fonts) if args.fonts else {}
@@ -976,6 +981,7 @@ def run(args):
         "props": dict(sorted(props.items())),
         "maps": map_section,
         "civs": civ_section,
+        "personalities": personality_section,
         "techs": tech_file,
         "homecity": homecity_file,
         "nuggets": nugget_file,

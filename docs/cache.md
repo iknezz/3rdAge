@@ -148,6 +148,12 @@ and `props` (`name`, `type`, `title`, `description`, `level`, `unit`, `bone`, `b
 The top level also has `walker_groups` (culture group name: the cultures it covers) and `walkers`
 (`unit` the data-only `HCWalker_<group>_<name>` unit, `group`, `min`, `max`, `speed`): the citizens
 who stroll between the city skeleton's path nodes.
+Format 4 adds to each `scene` a `pathdata` (the art path of the city's walkable-area model, converted as a
+loose prop listed in the manifest's `props`) and `waypoints` (`bone`, and `exit`, `performance`, `vendor`,
+`shipment_end`, `shipment_start` when set): citizens path over the walkable area between these waypoints.
+
+The manifest's `personalities` section lists the AI personalities per nation (`{civ: [{name, file,
+tooltip, icon, chatset}]}`); lobby bots are named after them.
 
 ## Campaigns (`campaigns.json`)
 

@@ -93,6 +93,7 @@ const DANCE_RATE := 1.0
 const CHARGE_STANCE := "charge"
 const REST_SPEED := 0.05
 const REPATH_MIN := 1.0
+const BEELINE_REACH := 2.5
 const REPATH_SHARE := 0.25
 const REST_DELAY := 0.5
 const REST_CHECK := 0.5
@@ -517,8 +518,10 @@ func steer_towards(point: Vector3) -> Vector3:
 	var direction := agent.get_next_path_position() - global_position
 	direction.y = 0.0
 	if direction.length() < 0.05:
-		direction = flat - global_position
-		direction.y = 0.0
+		var straight := flat - global_position
+		straight.y = 0.0
+		var mapped := NavigationServer3D.map_get_iteration_id(agent.get_navigation_map()) > 0
+		direction = straight if not mapped or straight.length() <= BEELINE_REACH else Vector3.ZERO
 	return direction.normalized() if direction.length() > 0.001 else Vector3.ZERO
 
 

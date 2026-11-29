@@ -10,11 +10,16 @@ const CLICK_PIXELS := 6.0
 const RAY_LENGTH := 2000.0
 const UNIT_SCREEN_HEIGHT := 0.9
 const DOUBLE_CLICK_RADIUS := 40.0
+const DELETE_ACTION := "delete_selected"
+const INSPECT_COLOR := Color(0.92, 0.9, 0.82)
+const INSPECT_RING := 1.35
+const INSPECT_MIN_RING := 0.6
 
 var rig: CameraRig = null
 var pending_power: Dictionary = {}
 var placer: BuildPlacer = null
 var selected_building: Building = null
+var inspected: Node3D = null
 var player := GameConfig.LOCAL_PLAYER
 var selected: Array[Unit] = []
 var active := false:
@@ -44,6 +49,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			power_aimed.emit(pending_power["caster"], str(pending_power["power"]), pick_unit(press.position), aimed_point if aimed_point is Vector3 else Vector3.INF)
 		pending_power = {}
 		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(DELETE_ACTION):
+		if delete_selection() > 0:
+			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
@@ -84,6 +93,8 @@ func placement_yaw() -> float:
 
 
 func select(units: Array, additive := false, announce := false) -> void:
+	if not additive or not units.is_empty():
+		_set_inspected(null)
 	if not units.is_empty() and selected_building:
 		select_building(null)
 	var next: Array[Unit] = []
@@ -106,6 +117,62 @@ func select(units: Array, additive := false, announce := false) -> void:
 
 func select_in_rect(rect: Rect2, additive := false, announce := false) -> void:
 	select(units_in_rect(rect), additive, announce)
+
+
+func inspectable(target: Node3D) -> bool:
+	if target == null or not is_instance_valid(target) or not target.is_visible_in_tree():
+		return false
+	if target is ResourceSite:
+		return (target as ResourceSite).is_available()
+	if target is Unit:
+		return (target as Unit).player != player and (target as Unit).life != Unit.Life.DEAD
+	if target is Building:
+		return (target as Building).player != player and not (target as Building).dying
+	return false
+
+
+func inspect(target: Node3D) -> void:
+	select([], false)
+	select_building(null)
+	if inspectable(target):
+		_set_inspected(target)
+
+
+func _set_inspected(target: Node3D) -> void:
+	if is_instance_valid(inspected) and inspected != target:
+		_mark_inspected(inspected, false)
+	inspected = target if is_instance_valid(target) else null
+	if inspected:
+		_mark_inspected(inspected, true)
+
+
+func _mark_inspected(target: Node3D, shown: bool) -> void:
+	if target is Unit:
+		(target as Unit).set_selected(shown)
+	elif target is Building:
+		(target as Building).set_selected(shown)
+	elif target is ResourceSite:
+		var site := target as ResourceSite
+		if site.visual:
+			site.visual.set_selected(shown, INSPECT_COLOR, maxf(site.radius * INSPECT_RING, INSPECT_MIN_RING))
+
+
+func delete_selection() -> int:
+	var doomed: Array = []
+	var kept: Array[Unit] = []
+	if is_instance_valid(selected_building) and Demolition.allowed(selected_building, player):
+		doomed.append(selected_building)
+	for unit: Unit in selected:
+		if Demolition.allowed(unit, player):
+			doomed.append(unit)
+		elif is_instance_valid(unit):
+			kept.append(unit)
+	if doomed.is_empty():
+		return 0
+	if doomed.has(selected_building):
+		select_building(null)
+	select(kept)
+	return Demolition.request(doomed, player)
 
 
 static func speak_order(units: Array, order: Command) -> bool:
@@ -327,10 +394,15 @@ func _finish_selection(additive: bool) -> void:
 	if rect.size.length() < CLICK_PIXELS:
 		var unit := pick_unit(_drag_now)
 		var object := pick_object(_drag_now) if unit == null else null
+		var looked: Node3D = object
+		if unit:
+			looked = unit
 		if unit and unit.player == player and unit.life != Unit.Life.DEAD:
 			select(same_type_near(unit) if _double_click else [unit], additive, true)
 		elif object is Building and (object as Building).player == player and not additive:
 			select_building(object as Building)
+		elif not additive and inspectable(looked):
+			inspect(looked)
 		elif not additive:
 			select([], false)
 			select_building(null)
@@ -380,3 +452,7 @@ func _process(_delta: float) -> void:
 		_prune()
 	if selected_building and not is_instance_valid(selected_building):
 		selected_building = null
+	if not is_instance_valid(inspected):
+		inspected = null
+	elif not inspectable(inspected):
+		_set_inspected(null)

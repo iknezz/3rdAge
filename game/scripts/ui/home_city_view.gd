@@ -20,6 +20,15 @@ const HARBOUR_WATER := Color(0.06, 0.13, 0.2, 0.96)
 const WALK_SHARE := 0.6
 const RUN_SHARE := 2.0
 const NEAR_WAYPOINTS := 3
+const NAV_SETTLE_FRAMES := 2
+const NAV_SYNC_FRAMES := 120
+const ORIGIN_SLACK := 0.05
+const WAYPOINT_REACH := 3.0
+const ROUTE_TRIES := 4
+const PAUSE_CHANCE := 0.35
+const PAUSE_MIN := 1.5
+const PAUSE_MAX := 6.0
+const STEP_ARRIVE := 0.08
 const ARRIVE := 0.3
 const WALK_TURN := 6.0
 const FLY_SECONDS := 0.7
@@ -73,6 +82,7 @@ var _panel: Control = null
 var _fly: Tween = null
 var _walkers: Array[Dictionary] = []
 var _waypoints: Array[Vector3] = []
+var _navigable := false
 var _roam_button: Button = null
 var _explorer: UnitVisual = null
 var _roam_walk := ROAM_FALLBACK_SPEED
@@ -154,6 +164,7 @@ func _load_city() -> void:
 	_props.clear()
 	_walkers.clear()
 	_waypoints.clear()
+	_navigable = false
 	_explorer = null
 	_background = null
 	_collision_built = false
@@ -203,12 +214,26 @@ func _load_city() -> void:
 func _spawn_walkers() -> void:
 	if _city == null or _city.model == null or not HomeCity.is_ready():
 		return
-	for skeleton: Skeleton3D in _city.model.find_children("*", "Skeleton3D", true, false):
-		for index in skeleton.get_bone_count():
-			if skeleton.get_bone_name(index).to_lower().contains(PATH_BONE):
-				_waypoints.append((skeleton.global_transform * skeleton.get_bone_global_pose(index)).origin)
+	_collect_waypoints()
 	if _waypoints.size() < 2:
 		return
+	if _build_paths():
+		var map := _world.get_world_3d().navigation_map
+		for frame in NAV_SYNC_FRAMES:
+			await get_tree().physics_frame
+			if _world == null or not is_inside_tree():
+				return
+			if NavigationServer3D.map_get_iteration_id(map) > 0 and frame >= NAV_SETTLE_FRAMES and _paths_ready(map):
+				break
+		_navigable = NavigationServer3D.map_get_iteration_id(map) > 0 and _paths_ready(map)
+		if _navigable:
+			var reachable: Array[Vector3] = []
+			for point in _waypoints:
+				var snapped := NavigationServer3D.map_get_closest_point(map, point)
+				if snapped.distance_to(point) <= WAYPOINT_REACH and point.length() > ORIGIN_SLACK:
+					reachable.append(snapped)
+			if reachable.size() >= 2:
+				_waypoints = reachable
 	var culture := AssetCache.culture_of(_civ)
 	var groups: Dictionary = HomeCity.data.get("walker_groups", {})
 	var random := RandomNumberGenerator.new()
@@ -225,8 +250,130 @@ func _spawn_walkers() -> void:
 			var speed := float(walker.get("speed", 2.0)) * GameConfig.AOE3_UNIT_SCALE * WALK_SHARE
 			visual.finish(speed, speed * RUN_SHARE)
 			var start := random.randi() % _waypoints.size()
-			visual.global_position = _waypoints[start]
-			_walkers.append({"node": visual, "at": start, "to": _next_waypoint(start, random), "speed": speed, "random": random})
+			visual.global_position = _on_paths(_waypoints[start])
+			var entry := {"node": visual, "at": start, "speed": speed, "random": random, "path": PackedVector3Array(), "index": 0, "wait": random.randf_range(0.0, PAUSE_MAX)}
+			_walkers.append(entry)
+
+
+func _collect_waypoints() -> void:
+	var skeletons := _city.model.find_children("*", "Skeleton3D", true, false)
+	var named: Array = _scene.get("waypoints", [])
+	for entry: Variant in named:
+		if not entry is Dictionary:
+			continue
+		for node: Node in skeletons:
+			var skeleton := node as Skeleton3D
+			var bone := UnitVisual.find_bone(skeleton, str((entry as Dictionary).get("bone", "")))
+			if bone < 0:
+				continue
+			var spot := (skeleton.global_transform * skeleton.get_bone_global_pose(bone)).origin
+			if spot.distance_to(_city.model.global_position) > ORIGIN_SLACK and spot.length() > ORIGIN_SLACK:
+				_waypoints.append(spot)
+				break
+	if not _waypoints.is_empty():
+		return
+	for node: Node in skeletons:
+		var skeleton := node as Skeleton3D
+		for index in skeleton.get_bone_count():
+			if skeleton.get_bone_name(index).to_lower().contains(PATH_BONE):
+				_waypoints.append((skeleton.global_transform * skeleton.get_bone_global_pose(index)).origin)
+
+
+func _build_paths() -> bool:
+	var relative := _prop_model(str(_scene.get("pathdata", "")))
+	if relative == "":
+		return false
+	var area := AssetCache.instantiate(relative)
+	if area == null:
+		return false
+	_city.model.add_child(area)
+	var vertices := PackedVector3Array()
+	var indices := PackedInt32Array()
+	for mesh_instance: MeshInstance3D in area.find_children("*", "MeshInstance3D", true, false):
+		var posed: Mesh = mesh_instance.mesh
+		if posed == null:
+			continue
+		if mesh_instance.skin and mesh_instance.get_node_or_null(mesh_instance.skeleton) is Skeleton3D:
+			posed = mesh_instance.bake_mesh_from_current_skeleton_pose()
+		var frame := mesh_instance.global_transform
+		for surface in posed.get_surface_count():
+			var faces := _surface_faces(posed, surface)
+			for corner in range(0, faces.size() - 2, 3):
+				var a := frame * faces[corner]
+				var b := frame * faces[corner + 1]
+				var c := frame * faces[corner + 2]
+				var up := (b - a).cross(c - a).y
+				for point: Vector3 in ([a, c, b] if up > 0.0 else [a, b, c]):
+					indices.append(vertices.size())
+					vertices.append(point)
+	area.queue_free()
+	if indices.is_empty():
+		return false
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var walkable := ArrayMesh.new()
+	walkable.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var map := _world.get_world_3d().navigation_map
+	var navigation := NavigationMesh.new()
+	navigation.cell_size = NavigationServer3D.map_get_cell_size(map)
+	navigation.cell_height = NavigationServer3D.map_get_cell_height(map)
+	navigation.create_from_mesh(walkable)
+	var region := NavigationRegion3D.new()
+	region.name = "Paths"
+	region.navigation_mesh = navigation
+	_world.add_child(region)
+	return true
+
+
+func _prop_model(art_path: String) -> String:
+	if art_path == "":
+		return ""
+	var props: Dictionary = AssetCache.manifest.get("props", {})
+	for key: String in props:
+		if key.to_lower().replace("\\", "/") == art_path.to_lower():
+			return str(props[key])
+	return ""
+
+
+func _paths_ready(map: RID) -> bool:
+	var hits := 0
+	for point in _waypoints:
+		var snapped := NavigationServer3D.map_get_closest_point(map, point)
+		if snapped != Vector3.ZERO and snapped.distance_to(point) <= WAYPOINT_REACH:
+			hits += 1
+	return hits >= 2
+
+
+func _on_paths(point: Vector3) -> Vector3:
+	if not _navigable:
+		return point
+	var snapped := NavigationServer3D.map_get_closest_point(_world.get_world_3d().navigation_map, point)
+	return snapped if snapped != Vector3.ZERO else point
+
+
+func _route(walker: Dictionary) -> void:
+	var random: RandomNumberGenerator = walker["random"]
+	var node: UnitVisual = walker["node"]
+	if random.randf() < PAUSE_CHANCE:
+		walker["wait"] = random.randf_range(PAUSE_MIN, PAUSE_MAX)
+	for attempt in ROUTE_TRIES:
+		var target := random.randi() % _waypoints.size() if _navigable else _next_waypoint(int(walker["at"]), random)
+		if target == int(walker["at"]):
+			continue
+		var path := PackedVector3Array()
+		if _navigable:
+			path = NavigationServer3D.map_get_path(_world.get_world_3d().navigation_map, node.global_position, _waypoints[target], true)
+		else:
+			path = PackedVector3Array([_waypoints[target]])
+		if path.size() >= 1:
+			walker["at"] = target
+			walker["path"] = path
+			walker["index"] = 0
+			return
+	walker["path"] = PackedVector3Array()
+	walker["index"] = 0
 
 
 func _next_waypoint(from: int, random: RandomNumberGenerator) -> int:
@@ -243,15 +390,25 @@ func _walk(delta: float) -> void:
 		var node: UnitVisual = walker["node"]
 		if not is_instance_valid(node):
 			continue
-		var goal: Vector3 = _waypoints[int(walker["to"])]
+		var speed := float(walker["speed"])
+		if float(walker["wait"]) > 0.0:
+			walker["wait"] = float(walker["wait"]) - delta
+			node.set_locomotion_speed(0.0)
+			continue
+		var path: PackedVector3Array = walker["path"]
+		var index := int(walker["index"])
+		if index >= path.size():
+			_route(walker)
+			node.set_locomotion_speed(0.0)
+			continue
+		var goal := path[index]
 		var offset := goal - node.global_position
 		var flat := Vector3(offset.x, 0.0, offset.z)
-		var speed := float(walker["speed"])
-		if flat.length() < speed * delta * 2.0 + ARRIVE:
-			walker["at"] = walker["to"]
-			walker["to"] = _next_waypoint(int(walker["at"]), walker["random"])
+		if flat.length() <= speed * delta + STEP_ARRIVE:
+			node.global_position = goal
+			walker["index"] = index + 1
 			continue
-		node.global_position += offset.normalized() * minf(speed * delta, offset.length())
+		node.global_position += offset * (speed * delta / flat.length())
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(-flat.x, -flat.z), 1.0 - exp(-WALK_TURN * delta))
 		node.set_locomotion_speed(speed)
 

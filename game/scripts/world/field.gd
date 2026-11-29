@@ -8,7 +8,7 @@ const TILE_METERS := 6.0
 const CLIFF_TILE_METERS := 9.0
 const WATER_TILE_METERS := 14.0
 const WATER_FRAME_RATE := 8.0
-const AGENT_RADIUS := 0.5
+const AGENT_RADIUS := 0.7
 const AGENT_HEIGHT := 2.0
 const AGENT_CLIMB := 0.25
 const AGENT_SLOPE := 40.0
@@ -235,7 +235,7 @@ func _tile_mesh() -> MeshInstance3D:
 			normals[j * count_x + i] = Vector3(-slope_x, 1.0, -slope_z).normalized()
 	for j in count_z - 1:
 		for i in count_x - 1:
-			if cliffs.tiles.has(Vector2i(i, j)):
+			if cliffs.covers_tile(i, j):
 				continue
 			var a := j * count_x + i
 			var b := a + 1

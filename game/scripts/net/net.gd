@@ -271,6 +271,18 @@ func request_cancel(building: Building) -> void:
 	_cancel.rpc_id(1, id_of(building))
 
 
+func request_ransom(building: Building) -> void:
+	_ransom_request.rpc_id(1, id_of(building))
+
+
+func request_delete(targets: Array) -> void:
+	var ids: Array[int] = []
+	for target: Variant in targets:
+		if is_instance_valid(target):
+			ids.append(id_of(target as Node))
+	_delete_request.rpc_id(1, ids)
+
+
 func _physics_process(delta: float) -> void:
 	if is_host():
 		_host_tick(delta)
@@ -818,3 +830,25 @@ func _cancel(id: int) -> void:
 	var building := node_of(id) as Building
 	if is_host() and _owned_by_sender(building):
 		building.cancel_last()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ransom_request(id: int) -> void:
+	var building := node_of(id) as Building
+	if not is_host() or not _owned_by_sender(building):
+		return
+	var hero := Ransom.downed_hero(get_tree(), building.player)
+	var price := Ransom.cost(building.player)
+	var problem := Ransom.pay(building)
+	notify(building.player, problem if problem != "" else Ransom.paid_text(hero, price))
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _delete_request(ids: Array) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if not is_host() or player <= 0:
+		return
+	for id: Variant in ids:
+		var target := node_of(int(id))
+		if Demolition.allowed(target, player):
+			Demolition.carry_out(target)

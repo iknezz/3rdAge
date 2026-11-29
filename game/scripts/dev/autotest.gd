@@ -2,6 +2,11 @@ class_name AutoTest
 extends Node
 
 const SCENARIOS := {
+	"inspect_ransom": [
+		[1.0, "tab", null],
+		[1.2, "inspect_ransom", null],
+		[0.0, "quit", null],
+	],
 	"m1": [
 		[1.5, "shot", "01_third_idle"],
 		[0.0, "move", Vector2(0, -1)],
@@ -793,6 +798,20 @@ const SCENARIOS := {
 		[0.0, "cliff_shot", ["cliffs_05_low", "low"]],
 		[0.0, "quit", null],
 	],
+	"berry_check": [
+		[1.5, "berry_check_start", null],
+		[15.0, "berry_check_report", null],
+		[0.0, "quit", null],
+	],
+	"town_debug": [
+		[2.0, "town_debug", null],
+		[0.0, "quit", null],
+	],
+	"cliff_path": [
+		[2.0, "cliff_path_start", null],
+		[60.0, "cliff_path_report", null],
+		[0.0, "quit", null],
+	],
 	"plateau": [
 		[1.5, "camera_shot", ["plateau_01_west", Vector3(30.0, 9.0, 40.0), Vector3(58.0, 3.5, 48.0), 55.0]],
 		[0.0, "camera_shot", ["plateau_02_ramp", Vector3(40.0, 12.0, 18.0), Vector3(62.0, 3.0, 40.0), 55.0]],
@@ -1196,6 +1215,10 @@ const SCENARIOS := {
 		[16.0, "speed", 1.0],
 		[0.0, "tc_ui_report", "17.5 s"],
 		[0.0, "shot", "gather_ui_04_town_center_later"],
+		[0.0, "quit", null],
+	],
+	"squad_retaliate": [
+		[1.5, "squad_retaliate_test", null],
 		[0.0, "quit", null],
 	],
 }
@@ -1789,6 +1812,8 @@ func _run() -> void:
 					"fog":
 						if main.fog:
 							main.fog.set_process(not main.fog.is_processing())
+			"squad_retaliate_test":
+				await _squad_retaliate_test()
 			"hero_powers_test":
 				await _hero_powers_test()
 			"stress_spawn":
@@ -1862,6 +1887,36 @@ func _run() -> void:
 				await _asian_test()
 			"round4_test":
 				await _round4_test()
+			"berry_check_start":
+				var home: Vector3 = main.town_center.global_position
+				var bush: ResourceSite = null
+				for node in get_tree().get_nodes_in_group("resources"):
+					var site := node as ResourceSite
+					if site and site.family() == "AbstractFruit" and (bush == null or site.global_position.distance_to(home) < bush.global_position.distance_to(home)):
+						bush = site
+				_berry_food = Economy.amount(GameConfig.LOCAL_PLAYER, "Food")
+				for index in 2:
+					var at := bush.global_position + Vector3(6.0 + index, 0.0, 2.0 * index)
+					var picker: Unit = main.spawn_settler(at, GameConfig.LOCAL_PLAYER)
+					(picker.controller as AIController).command(Command.gather(bush))
+					_berry_pickers.append(picker)
+				print("AUTOTEST berry check: 2 settlers sent to %s (%s, radius %.2f, %.0f left) at %s" % [bush.name, bush.unit_name, bush.radius, bush.amount, str(bush.global_position.snapped(Vector3.ONE * 0.1))])
+			"berry_check_report":
+				for picker in _berry_pickers:
+					var order: Command = (picker.controller as AIController).current()
+					print("AUTOTEST berry check: %s at %s, order %s, working %s" % [picker.name, str(picker.global_position.snapped(Vector3.ONE * 0.1)), str(Command.Kind.keys()[order.kind]) if order else "none",
+						str(picker.visual.is_working()) if picker.visual else "-"])
+				print("AUTOTEST berry check: food %.1f -> %.1f" % [_berry_food, Economy.amount(GameConfig.LOCAL_PLAYER, "Food")])
+			"town_debug":
+				var center: Building = main.town_center
+				print("AUTOTEST town debug: civ '%s', villager '%s', settlers %d, units of player %d: %s, town center %s complete %s trains %s" % [MatchSetup.civ_selector(GameConfig.LOCAL_PLAYER),
+					Economy.villager_for(GameConfig.LOCAL_PLAYER), _settlers().size(), GameConfig.LOCAL_PLAYER,
+					str(get_tree().get_nodes_in_group("units").filter(func(node: Node) -> bool: return (node as Unit).player == GameConfig.LOCAL_PLAYER).map(func(node: Node) -> String: return (node as Unit).unit_name)),
+					str(center.unit_name) if center else "none", str(center.is_complete()) if center else "-", str(center.trains) if center else "-"])
+			"cliff_path_start":
+				_cliff_path_start()
+			"cliff_path_report":
+				_cliff_path_report()
 			"revolution_test":
 				var hero: Unit = main.hero
 				var player := hero.player
@@ -3410,6 +3465,8 @@ func _run() -> void:
 				await _tech_civ()
 			"tech_civ_report":
 				_tech_civ_report()
+			"inspect_ransom":
+				await _inspect_ransom_test()
 			"quit":
 				print("AUTOTEST done")
 				get_tree().quit()
@@ -4515,6 +4572,43 @@ func _m9_place(unit_name: String, at: Vector3, player: int) -> Building:
 	return building
 
 
+var _climbers: Array[Unit] = []
+var _berry_pickers: Array[Unit] = []
+var _berry_food := 0.0
+
+
+func _cliff_path_start() -> void:
+	var target := Vector3(WorldMap.PLATEAU_CENTER.x, 0.0, WorldMap.PLATEAU_CENTER.y)
+	target.y = WorldMap.height(target.x, target.z)
+	var index := 0
+	for unit_name: String in ["Settler", "Hussar", "Musketeer"]:
+		var start := Vector3(WorldMap.PLATEAU_CENTER.x + WorldMap.PLATEAU_HALF.x + 6.0, 0.0, WorldMap.PLATEAU_CENTER.y + (index - 1) * 4.0)
+		start.y = WorldMap.height(start.x, start.z)
+		var climber: Unit = main.spawn(unit_name, start, {}, GameConfig.local_player)
+		var ai := AIController.new()
+		climber.set_controller(ai)
+		ai.command(Command.move_to(target))
+		_climbers.append(climber)
+		index += 1
+	print("AUTOTEST cliff path: %d units sent from the east foot of the plateau to its top at %s" % [_climbers.size(), str(target.snapped(Vector3.ONE * 0.1))])
+
+
+func _cliff_path_report() -> void:
+	var target := Vector3(WorldMap.PLATEAU_CENTER.x, 0.0, WorldMap.PLATEAU_CENTER.y)
+	for climber in _climbers:
+		if not is_instance_valid(climber):
+			continue
+		var flat := Vector2(climber.global_position.x - target.x, climber.global_position.z - target.z).length()
+		print("AUTOTEST cliff path: %s at %s, %.1f m from the target, height %.1f (top %.1f)" % [climber.unit_name, str(climber.global_position.snapped(Vector3.ONE * 0.1)), flat,
+			climber.global_position.y, WorldMap.PLATEAU_HEIGHT])
+		var route := climber.agent.get_current_navigation_path()
+		var map := climber.agent.get_navigation_map()
+		print("AUTOTEST cliff path: %s agent target %s, finished %s, path %d points ending %s, closest to the top %s, map iteration %d, regions %d" % [climber.unit_name,
+			str(climber.agent.target_position.snapped(Vector3.ONE * 0.1)), str(climber.agent.is_navigation_finished()), route.size(),
+			str(route[route.size() - 1].snapped(Vector3.ONE * 0.1)) if route.size() > 0 else "-", str(NavigationServer3D.map_get_closest_point(map, Vector3(target.x, WorldMap.PLATEAU_HEIGHT, target.z)).snapped(Vector3.ONE * 0.1)),
+			NavigationServer3D.map_get_iteration_id(map), NavigationServer3D.map_get_regions(map).size()])
+
+
 func _round4_test() -> void:
 	var hero: Unit = main.hero
 	var player := hero.player
@@ -4903,3 +4997,457 @@ func _hero_powers_test() -> void:
 	main.rig.focus_on(hero.global_position)
 	await _wait(0.5)
 	await _shot("hero_ring_rts")
+
+
+func _squad_retaliate_test() -> void:
+	var squad: SquadOrders = main.session.squad
+	var hero: Unit = main.hero
+	var press := func(code: Key) -> void:
+		var event := InputEventKey.new()
+		event.physical_keycode = code
+		event.pressed = true
+		GameConfig.ignore_player_input = false
+		squad._unhandled_input(event)
+		GameConfig.ignore_player_input = true
+		print("AUTOTEST retaliate pressed %s" % OS.get_keycode_string(code))
+	var targeting := func(foe: Node3D) -> int:
+		var count := 0
+		for node in get_tree().get_nodes_in_group("units"):
+			var unit := node as Unit
+			if unit == null or unit.player != hero.player or not (unit.controller is AIController) or unit == hero:
+				continue
+			var order := (unit.controller as AIController).current()
+			if order and order.target == foe:
+				count += 1
+		return count
+	var aim_at_point := func(point: Vector3) -> void:
+		var offset: Vector3 = point - hero.visual.head_global_position()
+		main.session.direct.aim_yaw = atan2(-offset.x, -offset.z)
+		main.session.direct.aim_pitch = atan2(offset.y, Vector2(offset.x, offset.z).length())
+	var foe_spawn := func(at: Vector3, label: String) -> Unit:
+		var foe: Unit = main.spawn("Musketeer", at, main._civ(GameConfig.ENEMY_PLAYER), GameConfig.ENEMY_PLAYER)
+		foe.name = label
+		return foe
+	var before := 0.0
+	var waited := 0.0
+	var how := ""
+	var cleared := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var other := node as Unit
+		if other and other.player == GameConfig.ENEMY_PLAYER and other.is_alive():
+			other.take_damage(100000.0, "Siege", null)
+			cleared += 1
+	print("AUTOTEST retaliate cleared %d practice enemies" % cleared)
+	var keys: Array[String] = []
+	for index in SquadOrders.ACTIONS.size():
+		keys.append("%s=%s" % [SquadOrders.LABELS[index], squad.hotkey(index as SquadOrders.Order)])
+	print("AUTOTEST retaliate keys: %s" % ", ".join(keys))
+	squad.open_menu()
+	var slots: Array[String] = []
+	for slot in SquadOrders.WHEEL.size():
+		var angle := TAU * slot / SquadOrders.WHEEL.size()
+		squad.menu_cursor = Vector2(sin(angle), -cos(angle)) * 100.0
+		var choice := squad.wheel_order(slot)
+		slots.append("%d %s [%s] picked %d" % [slot, squad.label(choice), squad.hotkey(choice), squad.menu_choice()])
+	print("AUTOTEST retaliate wheel (%d entries): %s" % [SquadOrders.WHEEL.size(), " | ".join(slots)])
+	var step := TAU / SquadOrders.WHEEL.size()
+	squad.menu_cursor = Vector2(sin(step), -cos(step)) * 100.0
+	await _wait(0.3)
+	await _shot("squad_wheel")
+	squad.close_menu(false)
+	press.call(KEY_F1)
+	await _wait(3.0)
+	_squad_report("retaliate F1 follow me")
+	var forward: Vector3 = -main.session.direct.aim_basis().z
+	forward.y = 0.0
+	forward = forward.normalized()
+	var side := forward.cross(Vector3.UP)
+	var raider: Unit = foe_spawn.call(hero.global_position + forward * 14.0, "Raider")
+	var raider_ai := AIController.new()
+	raider.set_controller(raider_ai)
+	raider_ai.command(Command.attack(hero))
+	before = hero.hp
+	waited = 0.0
+	while hero.hp >= before and waited < 4.0:
+		await _wait(0.1)
+		waited += 0.1
+	how = "its own attack after %.1f s" % waited
+	if hero.hp >= before:
+		how = "scripted hit with it as the source"
+		for _attempt in 5:
+			if hero.hp < before or not is_instance_valid(raider):
+				break
+			hero.take_damage(6.0, "Ranged", raider)
+	print("AUTOTEST retaliate raider hit the hero: %s, hp %.0f -> %.0f" % [how, before, hero.hp])
+	await _wait(0.3)
+	_squad_report("retaliate after the raider hit the hero")
+	print("AUTOTEST retaliate %d fighting, %d on the raider" % [squad.fighters().size(), targeting.call(raider)])
+	waited = 0.0
+	while is_instance_valid(raider) and raider.is_alive() and waited < 15.0:
+		await _wait(0.25)
+		waited += 0.25
+	print("AUTOTEST retaliate raider %s after %.1f s" % [Unit.Life.keys()[raider.life] if is_instance_valid(raider) else "gone", waited])
+	await _wait(1.0)
+	main.session.direct.scripted_move = Vector2(1, 0)
+	await _wait(3.0)
+	main.session.direct.scripted_move = Vector2.ZERO
+	await _wait(1.0)
+	_squad_report("retaliate raider dead and hero walked away")
+	print("AUTOTEST retaliate still fighting after the kill: %d" % squad.fighters().size())
+	await _shot("squad_fighting_hud")
+	var crew := squad.fighters()
+	var center := hero.global_position
+	if not crew.is_empty():
+		center = Vector3.ZERO
+		for unit in crew:
+			center += unit.global_position
+		center /= float(crew.size())
+	var skirmisher: Unit = foe_spawn.call(center + forward * 8.0, "Skirmisher")
+	skirmisher.set_controller(AIController.new())
+	await _wait(2.0)
+	print("AUTOTEST retaliate %d fighters on the nearby skirmisher" % targeting.call(skirmisher))
+	waited = 0.0
+	while is_instance_valid(skirmisher) and skirmisher.is_alive() and waited < 12.0:
+		await _wait(0.25)
+		waited += 0.25
+	print("AUTOTEST retaliate skirmisher %s after %.1f s" % [Unit.Life.keys()[skirmisher.life] if is_instance_valid(skirmisher) else "gone", waited])
+	if is_instance_valid(skirmisher) and skirmisher.is_alive():
+		skirmisher.take_damage(100000.0, "Siege", null)
+	press.call(KEY_F2)
+	await _wait(5.0)
+	_squad_report("retaliate F2 return to formation")
+	print("AUTOTEST retaliate fighting after Return to Formation: %d" % squad.fighters().size())
+	press.call(KEY_F3)
+	await _wait(3.0)
+	var sniper: Unit = foe_spawn.call(hero.global_position + forward * 14.0, "Sniper")
+	var sniper_ai := AIController.new()
+	sniper.set_controller(sniper_ai)
+	sniper_ai.command(Command.attack(hero))
+	before = hero.hp
+	waited = 0.0
+	while hero.hp >= before and waited < 4.0:
+		await _wait(0.1)
+		waited += 0.1
+	how = "its own attack after %.1f s" % waited
+	if hero.hp >= before:
+		how = "scripted hit with it as the source"
+		for _attempt in 5:
+			if hero.hp < before or not is_instance_valid(sniper):
+				break
+			hero.take_damage(6.0, "Ranged", sniper)
+	print("AUTOTEST retaliate sniper hit the hero: %s, hp %.0f -> %.0f" % [how, before, hero.hp])
+	await _wait(0.5)
+	_squad_report("retaliate F3 stand your ground, hero hit")
+	print("AUTOTEST retaliate fighting while standing ground: %d" % squad.fighters().size())
+	if is_instance_valid(sniper) and sniper.is_alive():
+		sniper.take_damage(100000.0, "Siege", null)
+	press.call(KEY_F1)
+	await _wait(2.5)
+	var mark: Unit = foe_spawn.call(hero.global_position + forward * 18.0, "Mark")
+	await _wait(0.5)
+	_aim_at(mark)
+	await _wait(0.3)
+	press.call(KEY_F4)
+	await _wait(0.5)
+	_squad_report("retaliate F4 charge at the crosshair target")
+	print("AUTOTEST retaliate %d charging the aimed-at Mark" % targeting.call(mark))
+	waited = 0.0
+	while is_instance_valid(mark) and mark.is_alive() and waited < 15.0:
+		await _wait(0.25)
+		waited += 0.25
+	await _wait(1.5)
+	_squad_report("retaliate mark down after %.1f s, squad follows again" % waited)
+	var bull: Unit = foe_spawn.call(hero.global_position + side * 12.0, "Bull")
+	aim_at_point.call(hero.global_position - side * 20.0 + Vector3.UP * 1.5)
+	await _wait(0.5)
+	press.call(KEY_F4)
+	await _wait(0.5)
+	_squad_report("retaliate F4 charge with nothing aimed at")
+	print("AUTOTEST retaliate %d charging the nearest enemy Bull" % targeting.call(bull))
+	await _wait(4.0)
+	if is_instance_valid(bull) and bull.is_alive():
+		bull.take_damage(100000.0, "Siege", null)
+	press.call(KEY_F2)
+	await _wait(3.0)
+	var barracks: Building = main.place_building("Barracks", hero.global_position + forward * 16.0, GameConfig.ENEMY_PLAYER, true)
+	if barracks:
+		await _wait(0.5)
+		aim_at_point.call(barracks.global_position + Vector3.UP * 2.0)
+		await _wait(0.3)
+		var aimed: bool = main.session.direct.crosshair_building == barracks
+		if not aimed:
+			main.session.direct.crosshair_building = barracks
+		press.call(KEY_F4)
+		await _wait(0.5)
+		_squad_report("retaliate F4 charge at an aimed building")
+		print("AUTOTEST retaliate %d attacking the Barracks (crosshair %s)" % [targeting.call(barracks), "by aim" if aimed else "set by the test"])
+		barracks.take_damage(barracks.hp + 1.0, "Siege", null)
+		press.call(KEY_F2)
+		await _wait(3.0)
+	else:
+		print("AUTOTEST retaliate no Barracks for the enemy civ, building charge skipped")
+	var outpost: Building = main.place_building("Outpost", hero.global_position + forward * 14.0, GameConfig.ENEMY_PLAYER, true)
+	if outpost:
+		before = hero.hp
+		waited = 0.0
+		while hero.hp >= before and waited < 6.0:
+			await _wait(0.1)
+			waited += 0.1
+		how = "its own attack after %.1f s" % waited
+		if hero.hp >= before:
+			how = "scripted hit with it as the source"
+			for _attempt in 5:
+				if hero.hp < before or not is_instance_valid(outpost):
+					break
+				hero.take_damage(6.0, "Ranged", outpost)
+		print("AUTOTEST retaliate outpost shot the hero: %s, hp %.0f -> %.0f" % [how, before, hero.hp])
+		await _wait(0.3)
+		_squad_report("retaliate after the outpost hit the hero")
+		print("AUTOTEST retaliate %d fighting, %d on the Outpost" % [squad.fighters().size(), targeting.call(outpost)])
+		if is_instance_valid(outpost):
+			outpost.take_damage(outpost.hp + 1.0, "Siege", null)
+	else:
+		print("AUTOTEST retaliate no Outpost for the enemy civ, building fire skipped")
+	press.call(KEY_F5)
+	await _wait(0.5)
+	_squad_report("retaliate F5 return to work")
+
+
+func _inspect_ransom_test() -> void:
+	var player := GameConfig.LOCAL_PLAYER
+	var console: Console = main.hud._console
+	var rts: RtsControls = main.rts
+	var center: Building = main.town_center
+	var hero: Unit = main.hero
+	var home := center.global_position
+	var outward := hero.global_position - home
+	outward.y = 0.0
+	outward = outward.normalized() if outward.length() > 0.1 else Vector3.FORWARD
+	var side := outward.cross(Vector3.UP)
+	var spot := home + outward * 24.0
+	main.session.notice.connect(func(text: String) -> void: print("AUTOTEST inspect notice: %s" % text))
+	var report := func(label: String) -> void:
+		var rows: Array[String] = []
+		for row: Dictionary in console._work_rows:
+			if (row["root"] as Control).visible:
+				rows.append("%s [%s]" % [(row["caption"] as Label).text, (row["percent"] as Label).text])
+		var looked: Node3D = rts.inspected
+		var ring := false
+		if looked is ResourceSite and (looked as ResourceSite).visual and (looked as ResourceSite).visual._ring:
+			ring = (looked as ResourceSite).visual._ring.visible
+		elif looked is Unit:
+			ring = (looked as Unit).selected
+		print("AUTOTEST inspect %s: inspected %s, selected %d, building %s, title '%s', details '%s', hp bar %s %.0f, rows %s, portrait %s, ring %s" % [label,
+			looked.name if is_instance_valid(looked) else "-", rts.selected.size(), rts.selected_building.name if is_instance_valid(rts.selected_building) else "-",
+			console._title.text, console._details.text.replace("\n", " | "), console._health.visible, console._health.value, "; ".join(rows),
+			console._portrait.texture != null, ring])
+	var click := func(screen: Vector2) -> void:
+		GameConfig.ignore_player_input = false
+		_click(screen, false)
+		GameConfig.ignore_player_input = true
+	var picks: Array[ResourceSite] = []
+	var layout := [["BerryBush", Vector3.ZERO], ["Deer", side * 7.0], ["MineGold", -side * 10.0], ["TreeGreatLakes", side * 13.0]]
+	for entry: Array in layout:
+		var placed: ResourceSite = main.place_resource(str(entry[0]), spot + (entry[1] as Vector3), 0.0)
+		print("AUTOTEST inspect placed %s: %s" % [entry[0], placed != null])
+		if placed:
+			picks.append(placed)
+	main.field.bake_now()
+	for site: ResourceSite in picks:
+		main.rig.focus_on(site.global_position)
+		await _wait(0.9)
+		click.call(main.rig.camera.unproject_position(site.global_position + Vector3.UP * 0.6))
+		await _wait(0.4)
+		report.call(site.unit_name)
+		await _shot("inspect_%s" % site.unit_name.to_lower())
+	var bush: ResourceSite = picks[0]
+	for node in get_tree().get_nodes_in_group("resources"):
+		var wild := node as ResourceSite
+		if wild and not picks.has(wild) and wild.family() == "Tree" and wild.is_available() and wild.global_position.distance_to(home) < 80.0 \
+				and (bush == picks[0] or wild.global_position.distance_to(home) < bush.global_position.distance_to(home)):
+			bush = wild
+	print("AUTOTEST inspect live tree: %s (%s)" % [bush.name, "map tree" if bush != picks[0] else "placed bush"])
+	var gatherer: Unit = _settlers()[0]
+	var approach := home - bush.global_position
+	approach.y = 0.0
+	_place(gatherer, bush.global_position + approach.normalized() * 5.0)
+	rts.select([gatherer])
+	main.rig.focus_on(bush.global_position)
+	await _wait(0.9)
+	var bush_screen: Vector2 = main.rig.camera.unproject_position(bush.global_position + Vector3.UP * 0.6)
+	rts.order_at_screen(bush_screen)
+	var order: Command = (gatherer.controller as AIController).current()
+	print("AUTOTEST inspect right-click gather: %s order %s on %s" % [gatherer.name, Command.Kind.keys()[order.kind] if order else "-",
+		order.target.name if order and is_instance_valid(order.target) else "-"])
+	Engine.time_scale = 4.0
+	await _wait(8.0)
+	Engine.time_scale = 1.0
+	var working: Command = (gatherer.controller as AIController).current()
+	for node in get_tree().get_nodes_in_group("resources"):
+		var near := node as ResourceSite
+		if near and near.family() == "Tree" and near.amount < near.initial and near.global_position.distance_to(gatherer.global_position) < 8.0:
+			bush = near
+	print("AUTOTEST inspect gatherer works on %s (%.2f left), order target %s" % [bush.name, bush.amount,
+		working.target.name if working and is_instance_valid(working.target) else "-"])
+	main.rig.focus_on(bush.global_position)
+	await _wait(0.9)
+	bush_screen = main.rig.camera.unproject_position(bush.global_position + Vector3.UP * 0.6)
+	click.call(bush_screen)
+	await _wait(0.4)
+	report.call("tree before gathering")
+	Engine.time_scale = 4.0
+	await _wait(24.0)
+	Engine.time_scale = 1.0
+	await _wait(0.3)
+	report.call("tree after 24 s of gathering")
+	var later: Command = (gatherer.controller as AIController).current() if is_instance_valid(gatherer) else null
+	print("AUTOTEST inspect gatherer: %s amount %.2f, gatherer order %s, %.1f m from the tree, rate %s, food %.1f" % [gatherer.name, bush.amount if is_instance_valid(bush) else -1.0,
+		Command.Kind.keys()[later.kind] if later else "-", gatherer.global_position.distance_to(bush.global_position) if is_instance_valid(bush) else -1.0, str(gatherer.gather_rate_for(bush)) if is_instance_valid(bush) else "?", Economy.amount(GameConfig.LOCAL_PLAYER, "Food")])
+	var taken := bush.take(55.0)
+	await _wait(0.3)
+	report.call("tree after take(%.0f), the call gathering uses" % taken)
+	bush.take(100.0)
+	await _wait(0.3)
+	report.call("tree after another take(100)")
+	await _shot("inspect_tree_gathered")
+	var deer: ResourceSite = picks[1]
+	main.rig.focus_on(deer.global_position)
+	await _wait(0.9)
+	click.call(main.rig.camera.unproject_position(deer.global_position + Vector3.UP * 0.6))
+	await _wait(0.4)
+	report.call("deer alive")
+	deer.kill()
+	await _wait(0.5)
+	report.call("deer slain")
+	var wolf: Unit = main.spawn("Wolf", spot - outward * 6.0 - side * 4.0, {}, GameConfig.GUARDIAN_PLAYER)
+	if wolf:
+		wolf.aggressive = false
+		var hold := AIController.new()
+		wolf.set_controller(hold)
+		hold.command(Command.hold())
+		main.rig.focus_on(wolf.global_position)
+		await _wait(1.0)
+		click.call(main.rig.camera.unproject_position(wolf.global_position + Vector3.UP * RtsControls.UNIT_SCREEN_HEIGHT * 0.5))
+		await _wait(0.4)
+		report.call("guardian wolf")
+		await _shot("inspect_wolf")
+	var view := get_viewport().get_visible_rect().size
+	click.call(Vector2(view.x * 0.5, view.y * 0.1))
+	await _wait(0.4)
+	report.call("after clicking empty ground")
+	var press_delete := func() -> void:
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_DELETE
+		key.keycode = KEY_DELETE
+		key.pressed = true
+		GameConfig.ignore_player_input = false
+		rts._unhandled_input(key)
+		GameConfig.ignore_player_input = true
+	var house_name := Economy.house_for(player)
+	var built: Building = main.place_building(house_name, spot - outward * 10.0 + side * 12.0, player, true, 0.0)
+	var frame: Building = main.place_building(house_name, spot - outward * 10.0 - side * 12.0, player, false, 0.0)
+	var foreign: Building = main.place_building(Economy.house_for(GameConfig.ENEMY_PLAYER), spot - outward * 18.0, GameConfig.ENEMY_PLAYER, true, 0.0)
+	main.rig.focus_on(built.global_position)
+	await _wait(0.9)
+	rts.select_building(built)
+	await _wait(0.3)
+	await _shot("delete_01_house_selected")
+	press_delete.call()
+	await _wait(0.5)
+	print("AUTOTEST delete built %s: dying %s, hp %.0f, selection cleared %s" % [built.display_name, built.dying, built.hp, rts.selected_building == null])
+	await _shot("delete_02_house_collapsing")
+	main.rig.focus_on(frame.global_position)
+	await _wait(0.9)
+	rts.select_building(frame)
+	print("AUTOTEST delete foundation %s: complete %s, %.0f %% built, hp %.0f / %.0f" % [frame.display_name, frame.is_complete(), frame.percent(), frame.hp, frame.max_hp])
+	press_delete.call()
+	await _wait(0.5)
+	print("AUTOTEST delete foundation: dying %s" % frame.dying)
+	var doomed: Unit = main.spawn_settler(spot - outward * 6.0, player)
+	await _wait(0.3)
+	rts.select([doomed, hero])
+	press_delete.call()
+	await _wait(0.3)
+	print("AUTOTEST delete units: settler %s, hero %s (still selected %s), selected now %d" % [Unit.Life.keys()[doomed.life], Unit.Life.keys()[hero.life],
+		rts.selected.has(hero), rts.selected.size()])
+	rts.select_building(foreign)
+	press_delete.call()
+	await _wait(0.3)
+	print("AUTOTEST delete enemy %s: allowed %s, dying %s" % [foreign.display_name, Demolition.allowed(foreign, player), foreign.dying])
+	var kept: Building = main.place_building(house_name, spot - outward * 14.0 + side * 18.0, player, true, 0.0)
+	rts.select_building(kept)
+	main.session.toggle_rts()
+	await _wait(0.4)
+	press_delete.call()
+	await _wait(0.3)
+	print("AUTOTEST delete in %s view: house dying %s" % [CameraRig.Mode.keys()[main.rig.mode], kept.dying])
+	await _wait(3.0)
+	print("AUTOTEST delete after collapse: house freed %s, foundation freed %s, enemy house alive %s" % [not is_instance_valid(built), not is_instance_valid(frame),
+		is_instance_valid(foreign) and not foreign.dying])
+	var target: Building = main.place_building(Economy.house_for(GameConfig.ENEMY_PLAYER), spot + outward * 14.0, GameConfig.ENEMY_PLAYER, false, 0.0)
+	print("AUTOTEST torch foundation %s: hp %.0f / %.0f, built %.0f %%, targetable %s, hero siege %s" % [target.display_name, target.hp, target.max_hp,
+		target.percent(), target.is_targetable(), hero.combat.siege != null])
+	var stand := target.global_position + Vector3(0.0, 0.0, target.radius + 1.2)
+	_place(hero, Vector3(stand.x, WorldMap.height(stand.x, stand.z) + 0.2, stand.z))
+	hero.rotation.y = 0.0
+	main.session.direct.aim_yaw = 0.0
+	main.session.direct.aim_pitch = deg_to_rad(-8.0)
+	await _wait(0.8)
+	var torch_target: Building = main.session.direct.torch_target()
+	print("AUTOTEST torch target: %s" % (torch_target.display_name if torch_target else "none"))
+	main.session.direct.scripted_torch = true
+	Engine.time_scale = 3.0
+	var samples: Array[String] = []
+	for _tick in 45:
+		await _wait(1.0)
+		samples.append("%.0f" % target.hp if is_instance_valid(target) else "gone")
+		if not is_instance_valid(target) or target.dying:
+			break
+	Engine.time_scale = 1.0
+	main.session.direct.scripted_torch = false
+	print("AUTOTEST torch foundation hp samples: %s; destroyed %s" % [", ".join(samples), not is_instance_valid(target) or target.dying])
+	await _shot("torch_foundation_destroyed")
+	main.session.toggle_rts()
+	await _wait(1.0)
+	_place(hero, spot + outward * 20.0)
+	hero.take_damage(hero.hp + 100000.0, "Hand", null)
+	await _wait(0.4)
+	print("AUTOTEST ransom hero %s (%s) knocked out: %s, view %s, %.1f m from the Town Center" % [hero.display_name(), hero.unit_name,
+		Unit.Life.keys()[hero.life], CameraRig.Mode.keys()[main.rig.mode], hero.global_position.distance_to(home)])
+	print("AUTOTEST ransom price %s (age %d), offered at the Town Center %s" % [Economy.cost_text(Ransom.cost(player)), Economy.age(player), Ransom.offered_at(center.unit_name)])
+	Economy.set_stock(player, {"Food": 500.0, "Wood": 500.0, "Gold": 40.0})
+	rts.select_building(center)
+	main.rig.focus_on(home + outward * 6.0)
+	await _wait(0.9)
+	var ransom_cell := -1
+	for index in console._cells.size():
+		if console._cells[index].visible and console._cells[index].tooltip_text.contains("back to this building"):
+			ransom_cell = index
+	print("AUTOTEST ransom cell %d, poor: tooltip '%s', tint %s" % [ransom_cell, console._cells[ransom_cell].tooltip_text.replace("\n", " | ") if ransom_cell >= 0 else "-",
+		str(console._cells[ransom_cell].modulate) if ransom_cell >= 0 else "-"])
+	if ransom_cell >= 0:
+		console._cells[ransom_cell].pressed.emit()
+	await _wait(0.3)
+	print("AUTOTEST ransom while poor: hero %s, coin %.0f" % [Unit.Life.keys()[hero.life], Economy.amount(player, "Gold")])
+	Economy.set_stock(player, {"Food": 500.0, "Wood": 500.0, "Gold": 350.0})
+	await _wait(0.5)
+	for index in console._cells.size():
+		if console._cells[index].visible and console._cells[index].tooltip_text.contains("back to this building"):
+			ransom_cell = index
+	print("AUTOTEST ransom cell %d, rich: tooltip '%s', tint %s, icon %s" % [ransom_cell, console._cells[ransom_cell].tooltip_text.replace("\n", " | "),
+		str(console._cells[ransom_cell].modulate), "ransom art" if console._cells[ransom_cell].texture_normal == UiArt.texture(Ransom.ICON_ART) else "fallback"])
+	await _shot("ransom_01_button")
+	console._cells[ransom_cell].pressed.emit()
+	await _wait(0.1)
+	var gap := Vector2(hero.global_position.x - home.x, hero.global_position.z - home.z).length() - center.radius
+	print("AUTOTEST ransom paid: hero %s, hp %.0f / %.0f, coin %.0f, %.1f m from the Town Center edge" % [Unit.Life.keys()[hero.life], hero.hp, hero.max_hp,
+		Economy.amount(player, "Gold"), gap])
+	await _wait(0.8)
+	print("AUTOTEST ransom later: hero %s, hp %.0f, view %s" % [Unit.Life.keys()[hero.life], hero.hp, CameraRig.Mode.keys()[main.rig.mode]])
+	await _wait(0.4)
+	print("AUTOTEST ransom cell after revive: tooltip '%s', tint %s" % [console._cells[ransom_cell].tooltip_text.replace("\n", " | "), str(console._cells[ransom_cell].modulate)])
+	await _shot("ransom_02_revived_at_town_center")
+	main.session.toggle_rts()
+	await _wait(1.2)
+	print("AUTOTEST ransom tab: view %s, hero controller %s" % [CameraRig.Mode.keys()[main.rig.mode], hero.controller.get_script().get_global_name() if hero.controller else "-"])
+	await _shot("ransom_03_third_person")

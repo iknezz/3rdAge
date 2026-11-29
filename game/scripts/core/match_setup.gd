@@ -19,8 +19,12 @@ const COLORS := [Color(0.16, 0.36, 0.95), Color(0.86, 0.12, 0.09), Color(0.95, 0
 const TEAM_NAMES := ["-", "1", "2", "3", "4"]
 const DIFFICULTIES := ["Easy", "Moderate", "Hard", "Expert"]
 const DEFAULT_DIFFICULTY := 1
-const BOT_NAMES := ["Admiral Jacques", "Duke of Wellesley", "Elisabet Ramsey", "Captain Morgan", "Lady Isabella",
-	"Baron Lindqvist", "General Obreg", "Pasha Selim"]
+const BOT_LEADERS := {"British": "Queen Elizabeth", "French": "Napoleon", "Spanish": "Queen Isabella", "Dutch": "Maurice of Nassau",
+	"Portuguese": "Henry the Navigator", "Germans": "Frederick the Great", "Russians": "Ivan the Terrible", "Ottomans": "Suleiman",
+	"XPIroquois": "Hiawatha", "XPSioux": "Gall", "XPAztec": "Cuauhtemoc", "Japanese": "Tokugawa", "Chinese": "Kangxi", "Indians": "Akbar"}
+const NUMERALS := ["", "", "II", "III", "IV", "V", "VI", "VII", "VIII"]
+const RANDOM_MAP_GROUP := "Random Maps"
+const RANDOM_MAP_PREFIX := "rm_"
 
 var map_id := HANDMADE_MAP
 var lan := false
@@ -30,6 +34,7 @@ var player_name := "Explorer"
 var slots: Array[Dictionary] = []
 var game_seed := 0
 var _titles: Dictionary = {}
+var _entries: Dictionary = {}
 
 
 func _ready() -> void:
@@ -42,7 +47,8 @@ func reset() -> void:
 		slots.append({"kind": KIND_OPEN if index < 2 else KIND_CLOSED, "name": "", "civ": CIVS[index % CIVS.size()],
 			"color": index, "team": 0, "peer": 0})
 	slots[0] = {"kind": KIND_HUMAN, "name": player_name, "civ": "British", "color": 0, "team": 1, "peer": 1}
-	slots[1] = {"kind": KIND_BOT, "name": BOT_NAMES[1], "civ": "French", "color": 1, "team": 2, "peer": 0, "difficulty": DEFAULT_DIFFICULTY}
+	slots[1] = {"kind": KIND_BOT, "name": "", "civ": "French", "color": 1, "team": 2, "peer": 0, "difficulty": DEFAULT_DIFFICULTY}
+	name_bots()
 	map_id = HANDMADE_MAP
 	fog_of_war = true
 	cheats = true
@@ -58,12 +64,47 @@ func set_slot(index: int, values: Dictionary) -> void:
 	var slot := slots[index]
 	for key: String in values:
 		slot[key] = values[key]
-	if slot["kind"] == KIND_BOT and str(slot["name"]) == "":
-		slot["name"] = BOT_NAMES[index % BOT_NAMES.size()]
 	if slot["kind"] in [KIND_OPEN, KIND_CLOSED]:
 		slot["name"] = ""
 		slot["peer"] = 0
+	if values.has("kind") or values.has("civ") or (slot["kind"] == KIND_BOT and str(slot["name"]) == ""):
+		name_bots()
 	changed.emit()
+
+
+func leaders_of(civ: String) -> Array[String]:
+	var result: Array[String] = []
+	var imported: Dictionary = AssetCache.manifest.get("personalities", {})
+	for entry: Variant in imported.get(civ.to_lower(), []):
+		var leader := str((entry as Dictionary).get("name", "")) if entry is Dictionary else str(entry)
+		if leader != "" and not result.has(leader):
+			result.append(leader)
+	if result.is_empty():
+		result.append(str(BOT_LEADERS.get(civ, civ_label(civ))))
+	return result
+
+
+func name_bots() -> void:
+	var used: Array[String] = []
+	for slot in slots:
+		if slot["kind"] != KIND_BOT:
+			continue
+		var leaders := leaders_of(str(slot["civ"]))
+		var chosen := ""
+		for leader in leaders:
+			if not used.has(leader):
+				chosen = leader
+				break
+		var number := 2
+		while chosen == "" and number < NUMERALS.size():
+			var numbered := "%s %s" % [leaders[0], NUMERALS[number]]
+			if not used.has(numbered):
+				chosen = numbered
+			number += 1
+		if chosen == "":
+			chosen = "%s %d" % [leaders[0], used.size() + 1]
+		slot["name"] = chosen
+		used.append(chosen)
 
 
 func active() -> Array[Dictionary]:
@@ -186,8 +227,13 @@ func maps() -> Array[Dictionary]:
 	for custom in MapData.custom_maps():
 		result.append(custom)
 	_titles.clear()
+	_entries.clear()
 	for entry: Dictionary in result:
+		var random := str(entry["group"]) == RANDOM_MAP_GROUP or str(entry["id"]).begins_with(RANDOM_MAP_PREFIX)
+		entry["random"] = random
+		entry["max_players"] = MAX_PLAYERS if random else int(entry["players"])
 		_titles[str(entry["id"])] = str(entry["title"])
+		_entries[str(entry["id"])] = entry
 	return result
 
 
@@ -195,3 +241,13 @@ func map_title(id: String) -> String:
 	if not _titles.has(id):
 		maps()
 	return str(_titles.get(id, id))
+
+
+func map_entry(id: String) -> Dictionary:
+	if not _entries.has(id):
+		maps()
+	return _entries.get(id, {})
+
+
+func supports(entry: Dictionary, count: int) -> bool:
+	return count <= 0 or int(entry.get("max_players", entry.get("players", 0))) >= count

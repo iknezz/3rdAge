@@ -134,6 +134,8 @@ All keys can be changed under **Options › Controls**.
 | **Q / E** or middle-drag | Rotate |
 | **Wheel** | Zoom |
 | **Space** | Jump to the hero |
+| **Click** a tree, bush, mine or animal | See what is left on it |
+| **Delete** | Destroy your selected building |
 | **B** | Build menu |
 | **H** | Home City shipments |
 
@@ -143,12 +145,12 @@ All keys can be changed under **Options › Controls**.
 | ⛵ Aboard a ship | 🗣️ Squad orders (1st / 3rd person) | 🏛️ Home City walk | 🎵 Other |
 |---|---|---|---|
 | **W / S** sail and slow down | **Q** (hold) order wheel | **Walk** button to start | **Enter** chat |
-| **A / D** turn | **F1** follow me | **WASD** walk · **Shift** run | **M** music on / off |
-| **Left-click** guns on the side you look at | **F2** hold here | **Right-drag** turn the camera | **N** next track |
-| **R** broadside | **F3** attack my target | **Wheel** zoom | **F10** game menu |
-| **G** go ashore | **F4** charge · **F5** return to work | **Esc** / **Stop walking** | |
+| **A / D** turn | **F1** Follow Me | **WASD** walk · **Shift** run | **M** music on / off |
+| **Left-click** guns on the side you look at | **F2** Return to Formation | **Right-drag** turn the camera | **N** next track |
+| **R** broadside | **F3** Stand your Ground | **Wheel** zoom | **F10** game menu |
+| **G** go ashore | **F4** Charge · **F5** Return to Work | **Esc** / **Stop walking** | |
 
-Squad orders go to the units you selected in RTS view; with nothing selected, to your units within 30 m, who then stay your squad until you send them back with **F5**.
+Squad orders go to the units you selected in RTS view; with nothing selected, to your units within 30 m, who then stay your squad until you send them back with **F5**. Charge goes for the enemy under your crosshair (or the nearest one). When someone attacks you, your followers fight back on their own and keep fighting until you order **Return to Formation** or **Follow Me**.
 
 <details>
 <summary><b>🏗️ Economy, ages and the build menu</b></summary>
@@ -189,7 +191,7 @@ Artillery unlimbers before it fires and its shells hurt everything around the im
 
 <br>
 
-The red Musketeers 18 m ahead are training dummies that never fight back and respawn. The three red Musketeers further away attack anything that comes close. If the Explorer drops to 0 HP he is knocked out: the game switches to the RTS view, and a friendly unit next to him revives him (or he gets up after 30 s).
+The red Musketeers 18 m ahead are training dummies that never fight back and respawn. The three red Musketeers further away attack anything that comes close. If the Explorer drops to 0 HP he is knocked out: the game switches to the RTS view, and a friendly unit next to him revives him (or he gets up after 30 s). You can also ransom him at your Town Center for coin, and he gets up beside it.
 
 **Economy:** your town (Town Center, a Manor, five Settlers) is to the left behind you, with berry bushes, a gold mine and a forest. In RTS view select Settlers and right-click a tree, bush or mine to gather (food, wood and coin show at the top), or use the build buttons under the selection to place a Manor (135 wood, +10 population) or a Town Center; right-click an unfinished building to help build it. Click the Town Center to train Settlers (100 food). In 1st/3rd person press **B** to put a building ghost at your crosshair (B again for the next one), left-click to place it: nearby Settlers come to build it.
 

@@ -1,7 +1,7 @@
 class_name Command
 extends RefCounted
 
-enum Kind { MOVE_TO, ATTACK, GATHER, BUILD, FOLLOW, HOLD, CHARGE, HEAL }
+enum Kind { MOVE_TO, ATTACK, GATHER, BUILD, FOLLOW, HOLD, CHARGE, HEAL, FIGHT }
 
 var kind: Kind = Kind.HOLD
 var position := Vector3.ZERO
@@ -71,6 +71,13 @@ static func attack(victim: Node3D, chosen_automatically := false) -> Command:
 	command.kind = Kind.ATTACK
 	command.target = victim
 	command.automatic = chosen_automatically
+	return command
+
+
+static func fight(foe: Node3D) -> Command:
+	var command := Command.new()
+	command.kind = Kind.FIGHT
+	command.target = foe
 	return command
 
 

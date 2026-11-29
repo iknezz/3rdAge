@@ -135,8 +135,8 @@ const INPUT_KEYS := {
 	"release_mouse": [KEY_ESCAPE],
 	"squad_menu": [KEY_Q],
 	"squad_follow": [KEY_F1],
-	"squad_hold": [KEY_F2],
-	"squad_attack": [KEY_F3],
+	"squad_formation": [KEY_F2],
+	"squad_hold": [KEY_F3],
 	"squad_charge": [KEY_F4],
 	"squad_return": [KEY_F5],
 	"build_menu": [KEY_B],
@@ -151,6 +151,7 @@ const INPUT_KEYS := {
 	"power_5": [KEY_7],
 	"power_6": [KEY_8],
 	"game_menu": [KEY_F10],
+	"delete_selected": [KEY_DELETE],
 }
 
 var ignore_player_input := false

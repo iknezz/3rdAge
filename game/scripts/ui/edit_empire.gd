@@ -212,27 +212,36 @@ func _build_strip() -> void:
 	_image(strip, _region(DECK_ART, STRIP_REGION), Rect2(Vector2.ZERO, STRIP_REGION.size))
 	_nation = OptionButton.new()
 	for civ: String in MatchSetup.CIVS:
-		_nation.add_item(MatchSetup.civ_label(civ))
+		var flag := SkirmishLobby.flag_icon(civ)
+		if flag:
+			_nation.add_icon_item(flag, MatchSetup.civ_label(civ))
+		else:
+			_nation.add_item(MatchSetup.civ_label(civ))
 	_nation.position = Vector2(131, 4)
 	_nation.size = Vector2(218, 27)
 	_nation.focus_mode = Control.FOCUS_NONE
 	_nation.tooltip_text = "Nation"
 	_nation.add_theme_font_size_override("font_size", 15)
+	_inset(_nation)
 	_nation.item_selected.connect(func(_index: int) -> void:
 		_store_names()
 		_load_nation())
 	strip.add_child(_nation)
 	_color = OptionButton.new()
 	for index in MatchSetup.COLOR_NAMES.size():
-		_color.add_item(MatchSetup.COLOR_NAMES[index])
+		_color.add_icon_item(SkirmishLobby._swatch_icon(MatchSetup.COLORS[index]), MatchSetup.COLOR_NAMES[index])
 	_color.position = Vector2(359, 4)
-	_color.size = Vector2(90, 27)
+	_color.size = Vector2(92, 27)
 	_color.focus_mode = Control.FOCUS_NONE
 	_color.tooltip_text = "Player color"
 	_color.add_theme_font_size_override("font_size", 14)
+	_color.clip_text = true
+	_color.fit_to_longest_item = false
+	_inset(_color)
 	_color.item_selected.connect(func(index: int) -> void: HomeCity.career["color"] = index)
 	strip.add_child(_color)
-	_flag = _image(strip, null, Rect2(460, 4, 42, 27))
+	_flag = _image(strip, null, Rect2(470, 8, 32, 21))
+	_flag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_flag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_explorer = _flat_edit(strip, Rect2(512, 4, 156, 27), "Explorer name", 15)
 	_explorer.text_changed.connect(func(text: String) -> void: HomeCity.city(_civ)["explorer_name"] = text.strip_edges())
@@ -321,8 +330,10 @@ func _build_bottom() -> void:
 	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_help.clip_text = false
 	_help.size = Vector2(316, 54)
-	_button(bottom, "Reset", Rect2(24, 424, 140, 28), _reset_deck)
-	_button(bottom, "Close", Rect2(184, 424, 140, 28), close)
+	_button(bottom, "Reset", Rect2(16, 424, 100, 28), _reset_deck)
+	var unlock_button := _button(bottom, "Unlock All", Rect2(124, 424, 100, 28), _ask_unlock_all)
+	unlock_button.tooltip_text = "Raise this Home City to the highest level and unlock every card, explorer upgrade and customization"
+	_button(bottom, "Close", Rect2(232, 424, 100, 28), close)
 	_label(bottom, "Inventory", Rect2(362, 7, 160, 22), 17, UiArt.GOLD)
 	_header_new = _label(bottom, "", Rect2(530, 7, 260, 22), 15, UiArt.PARCHMENT, HORIZONTAL_ALIGNMENT_CENTER)
 	_total = _label(bottom, "", Rect2(800, 7, 205, 22), 17, UiArt.GOLD, HORIZONTAL_ALIGNMENT_RIGHT)
@@ -381,10 +392,15 @@ func _load_nation() -> void:
 
 
 func _flag_texture() -> Texture2D:
-	var flag := UiArt.texture(FLAG_ART % _civ)
+	var flag := SkirmishLobby.flag_icon(_civ)
 	if flag == null:
-		flag = UiArt.texture(FLAG_ART % AssetCache.culture_of(_civ))
+		flag = UiArt.cropped(FLAG_ART % _civ.trim_prefix("xp"))
 	return flag
+
+
+static func _inset(button: OptionButton) -> void:
+	for state: String in SkirmishLobby.DROPDOWN_STATES:
+		button.add_theme_stylebox_override(state, SkirmishLobby._dropdown_style(state))
 
 
 func _refresh_all() -> void:
@@ -410,8 +426,8 @@ func _refresh_level() -> void:
 	var xp := roundi(float(HomeCity.city(_civ).get("xp", 0.0)))
 	var progress := HomeCity.level_progress(_civ)
 	_level.text = "Home City Level %d" % level
-	_level_bar.value = progress.x / maxf(progress.y, 1.0)
-	_xp.text = "%s XP  -  %s to the next level" % [_thousands(xp), _thousands(maxi(0, roundi(progress.y - progress.x)))]
+	_level_bar.value = progress.x / maxf(progress.y, 1.0) if level < HomeCity.max_level() else 1.0
+	_xp.text = "%s XP  -  %s to the next level" % [_thousands(xp), _thousands(maxi(0, roundi(progress.y - progress.x)))] if level < HomeCity.max_level() else "%s XP  -  the highest level" % _thousands(xp)
 	var fresh := HomeCity.new_cards(_civ)
 	_new_count.text = str(fresh)
 	_header_new.text = "New Cards Available: %d" % fresh
@@ -794,6 +810,38 @@ func _ask_unlock(tech: String) -> void:
 			_say("%s joined your Home City." % Techs.display(tech))
 		_refresh_tabs()
 		_refresh_inventory())
+	_button(_dialog, "Cancel", Rect2(paper.position + Vector2(234, 206), Vector2(150, 30)), _close_dialog)
+
+
+func _ask_unlock_all() -> void:
+	_close_dialog()
+	_dialog = Control.new()
+	_dialog.size = CANVAS
+	_dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+	_canvas.add_child(_dialog)
+	var shade := ColorRect.new()
+	shade.color = Color(0, 0, 0, 0.45)
+	shade.size = CANVAS
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dialog.add_child(shade)
+	var paper := Rect2(292, 236, 440, 262)
+	var parchment := _image(_dialog, UiArt.cropped(ACCEPT_ART), paper)
+	if parchment.texture == null:
+		var plain := ColorRect.new()
+		plain.color = UiArt.PARCHMENT
+		plain.position = paper.position
+		plain.size = paper.size
+		_dialog.add_child(plain)
+	var heading := _ink(_dialog, "Unlock All", Rect2(paper.position + Vector2(30, 26), Vector2(380, 30)), 22, HORIZONTAL_ALIGNMENT_CENTER)
+	heading.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
+	_ink(_dialog, "Raise %s to Home City level %d and unlock every card, explorer upgrade and customization of this nation? Your decks stay as they are." % [HomeCity.city_name(_civ), HomeCity.max_level()],
+		Rect2(paper.position + Vector2(34, 76), Vector2(372, 110)), 15, HORIZONTAL_ALIGNMENT_CENTER)
+	_button(_dialog, "Unlock All", Rect2(paper.position + Vector2(56, 206), Vector2(150, 30)), func() -> void:
+		_close_dialog()
+		var added := HomeCity.unlock_all(_civ)
+		_say("Unlocked: %d cards, %d explorer upgrades, %d customizations. %s is level %d." % [int(added["cards"]), int(added["explorer"]), int(added["props"]),
+			HomeCity.city_name(_civ), HomeCity.level_of(_civ)])
+		_refresh_all())
 	_button(_dialog, "Cancel", Rect2(paper.position + Vector2(234, 206), Vector2(150, 30)), _close_dialog)
 
 

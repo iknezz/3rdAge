@@ -11,9 +11,9 @@ const ACTION_LABELS := [
 	["power_4", "Hero power 4"], ["power_5", "Hero power 5"], ["power_6", "Hero power 6"], ["toggle_view", "1st / 3rd person"],
 	["swap_shoulder", "Swap shoulder"], ["fov_down", "Narrower view (1st person)"], ["fov_up", "Wider view (1st person)"],
 	["toggle_rts", "Hero / RTS view"], ["build_menu", "Build menu"], ["home_city", "Home City shipments"], ["squad_menu", "Squad order wheel (hold)"],
-	["squad_follow", "Squad: follow me"], ["squad_hold", "Squad: hold here"], ["squad_attack", "Squad: attack my target"],
-	["squad_charge", "Squad: charge"], ["squad_return", "Squad: return to work"], ["rts_rotate_left", "RTS: rotate left"],
-	["rts_rotate_right", "RTS: rotate right"], ["rts_focus_hero", "RTS: jump to the hero"], ["game_menu", "Game menu"],
+	["squad_follow", "Squad: Follow Me"], ["squad_formation", "Squad: Return to Formation"], ["squad_hold", "Squad: Stand your Ground"],
+	["squad_charge", "Squad: Charge"], ["squad_return", "Squad: Return to Work"], ["rts_rotate_left", "RTS: rotate left"],
+	["rts_rotate_right", "RTS: rotate right"], ["rts_focus_hero", "RTS: jump to the hero"], ["delete_selected", "RTS: delete selected"], ["game_menu", "Game menu"],
 	["release_mouse", "Free the mouse"], ["music_mute", "Music on / off"], ["music_next", "Next track"],
 ]
 const FIXED := [["Attack", "Left mouse button"], ["Aim", "Right mouse button (hold)"], ["Look", "Mouse"], ["Camera distance / RTS zoom", "Mouse wheel"]]

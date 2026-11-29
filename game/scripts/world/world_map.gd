@@ -15,7 +15,7 @@ const PLATEAU_CENTER := Vector2(88.0, 52.0)
 const PLATEAU_HALF := Vector2(30.0, 26.0)
 const PLATEAU_HEIGHT := 7.0
 const PLATEAU_EDGE := 1.0
-const RAMP_CENTER := Vector2(60.0, 40.0)
+const RAMP_CENTER := Vector2(49.5, 40.0)
 const RAMP_HALF_WIDTH := 6.0
 const RAMP_LENGTH := 22.0
 const HILLS := [
@@ -51,6 +51,10 @@ static func half_extents() -> Vector2:
 static func height(x: float, z: float) -> float:
 	if data:
 		return data.height(x, z)
+	return handmade_height(x, z)
+
+
+static func handmade_height(x: float, z: float) -> float:
 	var point := Vector2(x, z)
 	var h := 0.0
 	for hill: Array in HILLS:
@@ -107,6 +111,10 @@ static func start_spots() -> Array[Vector3]:
 static func forest_weight(x: float, z: float) -> float:
 	if data:
 		return 0.0
+	return handmade_forest(x, z)
+
+
+static func handmade_forest(x: float, z: float) -> float:
 	var best := 0.0
 	for forest: Array in FORESTS:
 		var offset: Vector2 = (Vector2(x, z) - (forest[0] as Vector2)).abs() / (forest[1] as Vector2)

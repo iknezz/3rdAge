@@ -18,7 +18,8 @@ ROUTE_TYPES_SOURCE = "art/terrain/traderoutes.xml.xmb"
 ROUTE_LEVELS_SOURCE = "data/traderoutes.xml.xmb"
 TRADE_UNITS = ["TradingPost", "Travois", "Stagecoach", "TrainEngine", "TrainCoalcar", "TrainCar", "TrainCarWood", "TrainCarFood",
                "TrainCarCoin", "TrainCaboose"]
-HOMECITY_FORMAT = 3
+HOMECITY_FORMAT = 4
+WAYPOINT_FLAGS = {"exit": "exit", "performancearea": "performance", "vendorentry": "vendor", "shipmentend": "shipment_end", "shipmentstart": "shipment_start"}
 SHIP_SUBTYPES = {"freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"}
 LAND_NUGGET_LIMIT = 99
 TIER_ROWS = [(10, [1, 2]), (25, [3, 4]), (40, [5, 6]), (10 ** 6, [7])]
@@ -249,7 +250,17 @@ def read_scene(sources, civ, root, strings, all_props, synthetic):
         "lightset": read_lightset(sources, text(root, "lightset")),
         "buildings": [],
         "props": [],
+        "pathdata": ("art/homecity/" + text(root, "pathdata").replace("\\", "/")) if text(root, "pathdata") else "",
+        "waypoints": [],
     }
+    waypoints = techs.find(root, "waypoints")
+    for waypoint in techs.find_all(waypoints, "waypoint") if waypoints is not None else []:
+        entry = {"bone": text(waypoint, "bone")}
+        for tag, key in WAYPOINT_FLAGS.items():
+            if text(waypoint, tag) == "1":
+                entry[key] = True
+        if entry["bone"]:
+            scene["waypoints"].append(entry)
     for building in techs.find_all(root, "building"):
         visual = techs.find(building, "visual")
         name = text(building, "name")

@@ -37,7 +37,7 @@ const CREDITS := [
 ]
 const HELP_SECTIONS := [
 	["Hero", "Tab switches between the hero (1st/3rd person) and the RTS view. WASD move, Shift run, left click attack, right click aim, 1 musket, 2 sword, V first/third person, C shoulder, G board or leave a ship, T torch."],
-	["Squad", "Hold Q for the order wheel. F1 follow, F2 hold, F3 attack my target, F4 charge, F5 back to work."],
+	["Squad", "Hold Q for the order wheel. F1 Follow Me, F2 Return to Formation, F3 Stand your Ground, F4 Charge, F5 Return to Work. Followers fight back when the hero is attacked until you call them back."],
 	["RTS", "Drag to select, right click to move, gather, build or attack. B opens the build menu, H the Home City shipments. WASD or the screen edges pan the camera."],
 	["Menus", "F10 or the Menu button opens the game menu. Enter opens the chat, which also takes the original cheat codes. Every key can be changed under Options > Controls."],
 	["Single Player", "Set up to 8 players with bots, nations, colours, teams and difficulty, and pick a map: the 3rdAge map, a random map, the original campaign maps from your install, or your own maps made with the World Generator."],

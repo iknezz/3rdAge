@@ -145,7 +145,29 @@ func intent(delta: float) -> UnitIntent:
 				queue.pop_front()
 			else:
 				_charge_intent(victim, result)
+		Command.Kind.FIGHT:
+			_fight_intent(order, live, result)
 	return result
+
+
+func _fight_intent(order: Command, live: Node3D, result: UnitIntent) -> void:
+	var structure := live as Building
+	if structure and not structure.is_targetable():
+		structure = null
+	var victim := live as Unit
+	if victim and not victim.is_targetable():
+		victim = null
+	if victim == null and structure == null:
+		order.target = _spotted
+		victim = _spotted
+	elif victim == null and _spotted:
+		victim = _spotted
+	if victim:
+		_attack_intent(victim, true, result)
+	elif structure and unit.naval:
+		_naval_attack(structure, true, result)
+	elif structure:
+		_raze_intent(structure, result)
 
 
 func _seek_patient(order: Command) -> void:

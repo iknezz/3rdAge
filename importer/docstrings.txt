@@ -1549,3 +1549,17 @@ randommap.py api_set_object_def_trade_route_id, beside_route, grouping_clear, sh
     only placed where none of their objects lands within GROUPING_ROUTE_CLEARANCE of a road; one placed
     at a fixed spot is moved sideways off the road. The version bump regenerates the random maps.
 
+homecity.py read_scene: pathdata and waypoints (HOMECITY_FORMAT 4)
+    The scene now also has "pathdata" (the art path of the city's walkable-area model) and "waypoints"
+    ([{bone, exit, performance, vendor, shipment_end, shipment_start}], only the flags that are set). The
+    walkable models (art/homecity/*/*pathable*.gr2) are converted as loose props (main.py DEFAULT_PROPS).
+
+personalities.py
+    Reads the install's AI personalities (AI3, then AI2, then AI; a file name already seen in a newer folder
+    is skipped) into the manifest's "personalities" section: {civ lower-case: [{name, file, tooltip, icon,
+    chatset}]}. name = the nameID string from the string table (Queen Elizabeth, Napoleon, Gall, ...), else
+    the capitalized file name. The game names lobby bots after these (MatchSetup.leaders_of).
+main.py - personalities
+    run() calls personalities.read(root, catalog.strings()) (with {} when the string table cannot be
+    read) and writes the result as manifest["personalities"].
+main.py DEFAULT_UI: art/ui/command/ransom_explorer*.ddt (the Town Center's ransom button icons).
