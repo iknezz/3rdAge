@@ -48,7 +48,7 @@
 | 💣 **Artillery** | Guns unlimber before they fire; shells hit everything around the impact and batter buildings down. |
 | 🔥 **AoE3's own visuals** | The original particle effects, impact sounds, burning and collapsing buildings, sinking wrecks, turning windmills and billowing sails. |
 | 🗺️ **Maps galore** | The campaign maps, AoE3's random maps generated from their own scripts, and your own maps from two images, with natural rock cliffs and steep hills. |
-| 🌦️ **A living world** | Day and night with sun, moon and stars, random weather, fog of war, chat and the classic cheat codes. |
+| 🌦️ **A living world** | Day and night with sun, moon and stars, random weather with mist on rainy, snowy and some foggy nights, wandering wild game that flees when shot, fog of war, chat and the classic cheat codes. |
 | ⚡ **Big battles** | Hundreds of units at once: 300 fighting units run at about 26 fps in the RTS view, and shaders are prepared while the match loads. |
 
 See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
@@ -87,7 +87,7 @@ Or open `game/project.godot` in the Godot editor and press **Play**.
 
 The game starts in the main menu.
 
-- **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), the original campaign maps from your install, AoE3's random maps, or maps made with the World Generator.
+- **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), AoE3's random maps, or maps made with the World Generator (the campaign maps stay in Campaign).
 - **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town.
   - 🌍 **Over the internet:** hosting asks your router to open the game port (UPnP) and shows the address internet players can join. If the router refuses, use a relay: someone with a reachable PC runs `Godot --headless --path game -- --relay` (UDP port 27462); the host types the relay's address and presses **Host via relay**, and the others join with the room code it shows, as CODE@relay-address.
   - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
@@ -95,7 +95,7 @@ The game starts in the main menu.
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
 - In a match, **F10** or the **Menu** button opens the game menu.
 
-The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (rain, snow on winter maps, fog), and days pass with sunrise, dusk and night.
+The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (clear, cloudy, rain, snow on winter maps), and days pass with sunrise, dusk and night. Mist only rolls in with rain or snow and on some nights; sunny days and sunsets stay clear.
 
 ## 🎮 Controls
 
@@ -109,7 +109,7 @@ All keys can be changed under **Options › Controls**.
 |---|---|
 | **WASD** / **Shift** | Move / run |
 | **Mouse** | Look |
-| **Left-click** | Attack |
+| **Left-click** | Attack (hold at your unfinished or damaged building: build or repair it) |
 | **Right-click** (hold) | Aim |
 | **1** / **2** | Musket / sword |
 | **V** | 1st ↔ 3rd person |
@@ -129,12 +129,13 @@ All keys can be changed under **Options › Controls**.
 |---|---|
 | **Tab** | RTS view ↔ hero |
 | **Drag / click** | Select (**Shift** adds) |
-| **Right-click** | Move · attack an enemy · follow a friend · with a building selected: set its gather point |
+| **Right-click** | Move · attack an enemy · follow a friend · build or repair your building · with a building selected: set its gather point |
+| **Click** / **Shift**-click a unit button | Train one / train a batch of 5 at once |
 | **WASD** / screen edges | Pan |
 | **Q / E** or middle-drag | Rotate |
 | **Wheel** | Zoom |
 | **Space** | Jump to the hero |
-| **Click** a tree, bush, mine or animal | See what is left on it |
+| **Click** a tree, bush, mine or animal (alive or slain) | See what is left on it |
 | **Delete** | Destroy your selected building |
 | **B** | Build menu |
 | **H** | Home City shipments |
@@ -157,9 +158,17 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 <br>
 
-**B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever.
+**B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever; the settlers who built it start farming it right away.
 
-In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building.
+**Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once. A building queues up to 25 units, as far as your resources and houses allow.
+
+**Hunting:** wild animals graze and wander around their spot, keep away from water, and bolt when shot (the rest of the herd runs too). Settlers walk up to about 9 m, raise their musket and shoot (a settler's shot does 12 damage to game, so a guanaco needs two); a wounded animal runs and the settler follows, then butchers the carcass. Your Explorer's and soldiers' shots hurt animals too. Click a slain animal to see the food left, or right-click it to send settlers back to it.
+
+**Repair and garrison:** settlers (right-click) and your Explorer (hold left-click) repair your damaged buildings for free. The Town Center's **Garrison** button (the town bell) sends every villager within 60 m running inside, where nothing can hurt them; **Release** brings them out again, back to the work they were doing. If the Town Center falls, everyone inside comes out. Idle settlers fight back when attacked, and any settler can be ordered to attack.
+
+**Building spots:** buildings sit flush on slopes (the downhill side no longer floats) and can't be placed on or right beside trade routes. Deep water can't be waded; units cross rivers at the shallow fords.
+
+In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
 
 **Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
 
@@ -204,7 +213,18 @@ The red Musketeers 18 m ahead are training dummies that never fight back and res
 
 <br>
 
-Press **Enter** to chat; with "Allow cheats" ticked in the lobby the AoE3 cheats work: *medium rare please*, *nova & orion*, *&lt;insert cheesy line about wood&gt;*, *give me liberty or give me coin*, *speed always wins*, *x marks the spot*, *this is too hard*.
+Press **Enter** to chat; with "Allow cheats" ticked in the lobby these cheats work:
+
+| Cheat | Effect |
+| --- | --- |
+| *medium rare please* | 10,000 food |
+| *&lt;censored&gt;* | 10,000 wood |
+| *give me liberty or give me coin* | 10,000 coin |
+| *nova & orion* | 10,000 XP |
+| *a whole lot of love* | 10,000 food, wood, coin and export |
+| *speed always wins* | building, training and ages 100x faster (type again to turn off) |
+| *x marks the spot* or *no fog* | reveals the map and all enemy units |
+| *this is too hard* or *blah blah blah* | immediate victory |
 
 </details>
 
