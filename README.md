@@ -24,14 +24,13 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.0**
-> - 🏰 **Every nation** of the original game, The WarChiefs and The Asian Dynasties, with the full tech tree, the revolution, the Consulate and Wonders
-> - 📜 **The campaigns** from your install, act by act, with their triggers, objectives and cinematics
-> - 🏛️ **Your Home City in 3D**, the original deck builder, and a **Walk** button to explore your city as your explorer
-> - 🌐 **Online play** through UPnP or a relay with room codes, rejoining, and host takeover
-> - 🪨 **Natural cliffs**, faster big battles, and many fixes
+> **🆕 New in v0.2.8**
+> - 🏆 **Real win conditions:** Supremacy (wipe out the army, villagers, Town Centers and production buildings), **Resign** in the game menu, bots that resign when beaten, and the **Trade Monopoly** with its 5-minute countdown
+> - 🧭 **No more stuck units:** units on raised ground or wedged at a forest's edge get moving again, on every map
+> - 🐎 **Smooth following:** cavalry match your pace instead of stop-and-go
+> - 🛒 **A smarter start:** villagers open the starting crates, builders walk on to the next foundation, wagons resume their building, and the Settler Wagon shows its cart and mule
 >
-> Full notes: **[v0.2.0 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.0)** · Updating from v0.1.x? Run `python importer/main.py` again.
+> Full notes: **[v0.2.8 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.8)** · No importer run needed when updating from v0.2.7.
 
 ## ✨ Highlights
 
@@ -104,7 +103,9 @@ The game starts in the main menu.
   - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
 - **Edit Empire** opens your Home City in 3D: cards and decks, customizations, explorer upgrades, and **Walk** to explore the city as your explorer.
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
-- In a match, **F10** or the **Menu** button opens the game menu.
+- In a match, **F10** or the **Menu** button opens the game menu, with **Resign** in skirmishes.
+
+**Winning:** in a skirmish a player is out once their army, villagers, wagons, Town Centers and every building that trains units are gone (houses, walls and unfinished foundations don't count); whatever they have left then falls. The last team standing wins. Beaten bots resign on their own. In the Industrial Age, a team that holds more than half of all Trading Post sites (trade routes and native villages) can research **Trade Monopoly** at a Trading Post (500 food, wood and coin): if they still hold more than half when its 5-minute countdown ends, they win. Campaign scenarios are won and lost by their own objectives.
 
 The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (clear, cloudy, rain, snow on winter maps), and days pass with sunrise, dusk and night. Mist only rolls in with rain or snow and on some nights; sunny days and sunsets stay clear.
 
@@ -173,7 +174,7 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once. A building queues up to 25 units, as far as your resources and houses allow.
 
-**Gathering:** every bush, tree, mine, carcass and field has its own free work spots; settlers each take one, spread around a cluster, pick reachable trees at a forest's edge, and move on to the next resource when one is full.
+**Gathering:** your starting settlers open the crates beside the Town Center first. Every bush, tree, mine, carcass and field has its own free work spots; settlers each take one, spread around a cluster, pick reachable trees at a forest's edge, and move on to the next resource when one is full. A settler who finishes a building walks on to the nearest unfinished one.
 
 **Hunting:** wild animals graze and wander around their spot, keep away from water, and bolt when shot (the rest of the herd runs too). Settlers walk up to about 9 m, raise their musket and shoot (a settler's shot does 12 damage to game, so a guanaco needs two); a wounded animal runs and the settler follows, then butchers the carcass. Your Explorer's and soldiers' shots hurt animals too. Click a slain animal to see the food left, or right-click it to send settlers back to it.
 
@@ -185,7 +186,7 @@ In RTS view the bottom console shows the minimap (click to move the camera), pop
 
 **Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
 
-**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later. Wagons build their building for free (a Covered Wagon builds a Town Center). After the match, the XP you earned raises your Home City level.
+**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
 
 **Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour, citizens strolling the streets and, in the native cities, the chief, elders and craftsmen at their work. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match). **Walk** puts your explorer (or War Chief, or monk) in the city: walk its streets and harbour with W A S D, Shift runs, and Walk again or Esc brings the city view back.
 
@@ -217,7 +218,7 @@ The red Musketeers 18 m ahead are training dummies that never fight back and res
 
 **Economy:** your town (Town Center, a Manor, five Settlers) is to the left behind you, with berry bushes, a gold mine and a forest. In RTS view select Settlers and right-click a tree, bush or mine to gather (food, wood and coin show at the top), or use the build buttons under the selection to place a Manor (135 wood, +10 population) or a Town Center; right-click an unfinished building to help build it. Click the Town Center to train Settlers (100 food). In 1st/3rd person press **B** to put a building ghost at your crosshair (B again for the next one), left-click to place it: nearby Settlers come to build it.
 
-**Enemy:** a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no buildings and no Settlers left, and lose the same way.
+**Enemy:** a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no army, Settlers, Town Center or other building that trains units left, or when it resigns, and lose the same way.
 
 </details>
 
