@@ -6,6 +6,8 @@
 
 *A free, non-commercial game in Godot: play the hero of a colony and switch at any moment between first person, third person and a classic top-down RTS view of the same live match.*
 
+[![Latest release](https://img.shields.io/github/v/release/iknezz/3rdAge?label=release&color=d4a017&logo=github)](https://github.com/iknezz/3rdAge/releases/latest)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/bZfjkdCPX)
 [![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](#-requirements)
@@ -21,19 +23,33 @@
 > [!IMPORTANT]
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
+> [!TIP]
+> **🆕 New in v0.2.0**
+> - 🏰 **Every nation** of the original game, The WarChiefs and The Asian Dynasties, with the full tech tree, the revolution, the Consulate and Wonders
+> - 📜 **The campaigns** from your install, act by act, with their triggers, objectives and cinematics
+> - 🏛️ **Your Home City in 3D**, the original deck builder, and a **Walk** button to explore your city as your explorer
+> - 🌐 **Online play** through UPnP or a relay with room codes, rejoining, and host takeover
+> - 🪨 **Natural cliffs**, faster big battles, and many fixes
+>
+> Full notes: **[v0.2.0 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.0)** · Updating from v0.1.x? Run `python importer/main.py` again.
+
 ## ✨ Highlights
 
 | | |
 |---|---|
 | 🎥 **Three views, one battle** | Fight as the Explorer in first or third person, then press **Tab** for the RTS view of the same live match. |
-| 🏰 **Every nation** | The eight European nations, the Iroquois, Sioux and Aztecs with their Fire Pit dances, and the Japanese, Chinese and Indians with their Wonders, powers and banner armies: units, buildings and ages straight from the game data, with real damage, bonuses and armor. |
+| 🏰 **Every nation** | The eight European nations, the Iroquois, Sioux and Aztecs with their Fire Pit dances, and the Japanese, Chinese and Indians with their Wonders, powers and banner armies: units, buildings, techs and ages straight from the game data, with real damage, bonuses and armor. |
+| 👑 **Revolution & Consulate** | Revolt in the Industrial Age with one of your nation's two leaders and turn your villagers into militia, or trade Export at the Consulate for allied armies and improvements. |
+| 📜 **The campaigns** | Blood, Ice and Steel, Fire and Shadow and The Asian Dynasties from your install, act by act: all 145 scenarios with their triggers, objectives, dialogue and camera cinematics. |
+| 🏛️ **Your Home City** | The original deck builder with every nation's card trees, your city in 3D with its customizations, and a **Walk** mode to stroll through it as your explorer. |
 | 🪶 **Native allies** | Build a Trading Post in a native village to ally with its tribe and train its warriors, on random and campaign maps alike. |
-| 🌐 **Skirmish & LAN** | Up to 8 players with bots, nations, colours and teams; play over LAN, Radmin VPN or Hamachi. |
+| 🌐 **Skirmish & online** | Up to 8 players with bots, nations, colours and teams; play over LAN, the internet (UPnP or a relay with room codes), Radmin VPN or Hamachi. Dropped players rejoin, and if the host leaves another player takes over. |
 | ⛵ **Naval warfare** | Docks, fishing boats and warships. Side guns only fire to the side, so turn for the broadside. Board a ship with your Explorer and sail it yourself. |
 | 💣 **Artillery** | Guns unlimber before they fire; shells hit everything around the impact and batter buildings down. |
 | 🔥 **AoE3's own visuals** | The original particle effects, impact sounds, burning and collapsing buildings, sinking wrecks, turning windmills and billowing sails. |
-| 🗺️ **Maps galore** | The campaign maps, AoE3's random maps generated from their own scripts, and your own maps from two images. |
+| 🗺️ **Maps galore** | The campaign maps, AoE3's random maps generated from their own scripts, and your own maps from two images, with natural rock cliffs and steep hills. |
 | 🌦️ **A living world** | Day and night with sun, moon and stars, random weather, fog of war, chat and the classic cheat codes. |
+| ⚡ **Big battles** | Hundreds of units at once: 300 fighting units run at about 26 fps in the RTS view, and shaders are prepared while the match loads. |
 
 See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
 
@@ -64,12 +80,18 @@ godot --path game
 
 Or open `game/project.godot` in the Godot editor and press **Play**.
 
+> [!NOTE]
+> **Updating?** Download the new version over your old folder (or `git pull`), then run `python importer/main.py` again: new versions often need new data, and only the new parts are converted.
+
 ## 🏁 Playing
 
 The game starts in the main menu.
 
 - **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), the original campaign maps from your install, AoE3's random maps, or maps made with the World Generator.
-- **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town (on Radmin VPN or Hamachi as well). Over the internet without a VPN, use a relay: someone with a reachable PC runs `Godot --headless --path game -- --relay` (UDP port 27462); the host types the relay's address and presses Host via relay, and the others join with the room code it shows, as CODE@relay-address. If the host drops out mid-match, the player with the lowest id takes over and the others reconnect to them.
+- **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town.
+  - 🌍 **Over the internet:** hosting asks your router to open the game port (UPnP) and shows the address internet players can join. If the router refuses, use a relay: someone with a reachable PC runs `Godot --headless --path game -- --relay` (UDP port 27462); the host types the relay's address and presses **Host via relay**, and the others join with the room code it shows, as CODE@relay-address.
+  - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
+- **Edit Empire** opens your Home City in 3D: cards and decks, customizations, explorer upgrades, and **Walk** to explore the city as your explorer.
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
 - In a match, **F10** or the **Menu** button opens the game menu.
 
@@ -118,13 +140,13 @@ All keys can be changed under **Options › Controls**.
 </td></tr>
 </table>
 
-| ⛵ Aboard a ship | 🗣️ Squad orders (1st / 3rd person) | 🎵 Other |
-|---|---|---|
-| **W / S** sail and slow down | **Q** (hold) order wheel | **Enter** chat |
-| **A / D** turn | **F1** follow me | **M** music on / off |
-| **Left-click** guns on the side you look at | **F2** hold here | **N** next track |
-| **R** broadside | **F3** attack my target | **F10** game menu |
-| **G** go ashore | **F4** charge · **F5** return to work | |
+| ⛵ Aboard a ship | 🗣️ Squad orders (1st / 3rd person) | 🏛️ Home City walk | 🎵 Other |
+|---|---|---|---|
+| **W / S** sail and slow down | **Q** (hold) order wheel | **Walk** button to start | **Enter** chat |
+| **A / D** turn | **F1** follow me | **WASD** walk · **Shift** run | **M** music on / off |
+| **Left-click** guns on the side you look at | **F2** hold here | **Right-drag** turn the camera | **N** next track |
+| **R** broadside | **F3** attack my target | **Wheel** zoom | **F10** game menu |
+| **G** go ashore | **F4** charge · **F5** return to work | **Esc** / **Stop walking** | |
 
 Squad orders go to the units you selected in RTS view; with nothing selected, to your units within 30 m, who then stay your squad until you send them back with **F5**.
 
@@ -141,9 +163,11 @@ In RTS view the bottom console shows the minimap (click to move the camera), pop
 
 **Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later. Wagons build their building for free (a Covered Wagon builds a Town Center). After the match, the XP you earned raises your Home City level.
 
-**Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match).
+**Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour, citizens strolling the streets and, in the native cities, the chief, elders and craftsmen at their work. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match). **Walk** puts your explorer (or War Chief, or monk) in the city: walk its streets and harbour with W A S D, Shift runs, and Walk again or Esc brings the city view back.
 
 **Edit Empire** (the deck builder, from the Home City): choose your nation, colour, explorer name and city name, and build your decks in the original deck builder. The inventory shows your nation's card buildings (New World Trading Company, Military Academy, Cathedral, Manufacturing Plant, Harbor for the Europeans; Chief, War Leader, Shaman, Wise Woman, Messenger for the Sioux; each nation its own) with their card trees by level, or your cards By Age. Your Home City starts with its basic cards; every Home City level you earn in skirmish, multiplayer or campaign games gives one new card: click a glowing card to add it. Click a card you own to put it in your deck, click a deck card to take it out; the deck grows from 20 cards to more at levels 10, 20 and up.
+
+**Revolution, Consulate and Wonders:** a European nation can revolt from its Town Center in the Industrial Age with one of its two leaders (the British with Washington or Louverture, and so on): your Settlers become Colonial Militia, your deck turns into the revolution cards, and the Imperial Age is off the table. Asian nations gather Export while their villagers work and spend it at the Consulate on allied units, armies and improvements; they advance by building a Wonder, which also gives its own power. Native nations dance at their Fire Pit, and many buildings have modes (Shrines, Rice Paddies, Factories, Dojos...).
 
 **Treasures, trade routes and natives:** treasures guarded by bears, wolves, outlaws and pirates lie around the map; defeat the guardians and walk up with your Explorer or a soldier to collect food, wood, coin, XP or new units. On random maps, trade routes cross the land with a Travois that turns into a Stagecoach and later a train; build a Trading Post on a route socket to earn XP or coin each time it passes. Native villages stand on the maps too: a Trading Post on their socket lets you train their warriors and research their techs. The Saloon hires outlaws.
 
