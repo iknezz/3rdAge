@@ -9,11 +9,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from locate import find_install
+from locate import FROZEN, HOME, WORK, find_install
 
-REPO = Path(__file__).resolve().parent.parent
-OUT_DIR = REPO / "importer" / "out"
-DEFAULT_EXTRACT_DIR = REPO / "extracted"
+REPO = HOME
+OUT_DIR = WORK if FROZEN else REPO / "importer" / "out"
+DEFAULT_EXTRACT_DIR = WORK / "extracted" if FROZEN else REPO / "extracted"
 
 HEADER = struct.Struct("<4sII264sIIII")
 HEADER_MAGIC = b"ESPN"

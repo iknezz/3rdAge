@@ -37,3 +37,23 @@ main()
     the lock as soon as you click or press Alt, so it cannot get stuck), starts the GUI build with
     SW_SHOWNOACTIVATE and with stdout and stderr passed through explicitly (Python only hands pipes to the
     child when they are given), then waits for Godot and returns its exit code.
+
+tools/package_release.py
+========================
+Builds the standalone Windows package: python tools/package_release.py (from the repository root).
+
+    1. Exports the game with Godot's "Windows Desktop" preset (game/export_presets.cfg) into
+       build/3rdAge/3rdAge.exe, with the game data embedded in the exe. Needs the Godot 4.7.2 export
+       templates (Editor > Manage Export Templates, or Godot_v4.7.2-stable_export_templates.tpz).
+    2. Builds importer/out/granny/grn_helper.exe if needed (Visual Studio C++ Build Tools on the
+       packaging PC only) and packs the importer with PyInstaller into one folder,
+       "3rdAge Importer.exe" with its own Python, numpy, scipy and pillow, the compiled Granny helper
+       and the World Generator palette.
+    3. Copies the importer into build/3rdAge/Importer, adds legaldisclaimer.txt, LICENSE and a
+       README.txt for players, and zips build/3rdAge into build/3rdAge-v<version>-windows.zip (the
+       version comes from game/project.godot).
+
+    --skip-game and --skip-importer reuse the previous export or importer build. GODOT_CONSOLE
+    overrides the Godot console executable (default D:\Godot\Godot_v4.7.2-stable_win64_console.exe).
+    The package holds no Age of Empires III file: the Granny helper is 3rdAge's own program and loads
+    granny2.dll from the player's install at run time. build/ is ignored by git.

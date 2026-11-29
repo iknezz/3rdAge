@@ -234,7 +234,9 @@ func _engine_line() -> String:
 
 
 static func notice_text() -> String:
+	var beside := OS.get_executable_path().get_base_dir().path_join(NOTICE_FILE.get_file())
 	var path := ProjectSettings.globalize_path("res://").path_join(NOTICE_FILE).simplify_path()
-	if FileAccess.file_exists(path):
-		return FileAccess.get_file_as_string(path).strip_edges()
+	for candidate: String in ([beside, path] if OS.has_feature("template") else [path]):
+		if FileAccess.file_exists(candidate):
+			return FileAccess.get_file_as_string(candidate).strip_edges()
 	return CREDITS_FALLBACK

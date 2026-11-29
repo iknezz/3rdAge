@@ -4,6 +4,7 @@ const CACHE_DIR := "user://aoe3_cache"
 const MANIFEST := "manifest.json"
 const SUPPORTED_LAYOUT := 1
 const ALPHA_CUTOFF := 0.5
+const IMPORTER_EXE := "Importer/3rdAge Importer.exe"
 const ALPHA_TEST_USAGE := 1
 
 var manifest: Dictionary = {}
@@ -17,6 +18,7 @@ var _clip_rests: Dictionary = {}
 var _textures: Dictionary = {}
 var _mipmapped: Dictionary = {}
 var _stand_ins: Dictionary = {}
+var needs_clean := false
 var _texture_stems: Dictionary = {}
 var _units: Dictionary = {}
 var _sounds: Dictionary = {}
@@ -35,14 +37,28 @@ func _exit_tree() -> void:
 	_templates.clear()
 
 
+static func importer_path() -> String:
+	if not OS.has_feature("template"):
+		return ""
+	var path := OS.get_executable_path().get_base_dir().path_join(IMPORTER_EXE)
+	return path if FileAccess.file_exists(path) else ""
+
+
+func importer_hint(clean := false) -> String:
+	if importer_path() != "":
+		return "Press the button below (or run %s%s) to build it from your Age of Empires III install." % [IMPORTER_EXE, " --clean" if clean else ""]
+	return "Run the importer first:\n    python importer/main.py%s" % (" --clean" if clean else "")
+
+
 func reload() -> bool:
 	manifest = {}
 	error = ""
+	needs_clean = false
 	_soundsets.clear()
 	var path := cache_path(MANIFEST)
 	if not FileAccess.file_exists(path):
-		error = "No asset cache found in\n%s\n(user data folder: %s)\n\nRun the importer first:\n    python importer/main.py" % [
-			global_cache_dir(), OS.get_user_data_dir()]
+		error = "No asset cache found in\n%s\n(user data folder: %s)\n\n%s" % [
+			global_cache_dir(), OS.get_user_data_dir(), importer_hint()]
 		return false
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():
@@ -51,13 +67,15 @@ func reload() -> bool:
 		return false
 	var json := JSON.new()
 	if json.parse(text) != OK or not json.data is Dictionary:
-		error = "The asset cache manifest is damaged:\n%s\nline %d: %s\n\nRe-run: python importer/main.py --clean" % [
-			ProjectSettings.globalize_path(path), json.get_error_line(), json.get_error_message()]
+		needs_clean = true
+		error = "The asset cache manifest is damaged:\n%s\nline %d: %s\n\n%s" % [
+			ProjectSettings.globalize_path(path), json.get_error_line(), json.get_error_message(), importer_hint(true)]
 		return false
 	var data: Dictionary = json.data
 	if int(data.get("cache_layout", 0)) != SUPPORTED_LAYOUT:
-		error = "The asset cache in %s has layout %s; this build needs %d.\nRe-run: python importer/main.py --clean" % [
-			global_cache_dir(), str(data.get("cache_layout")), SUPPORTED_LAYOUT]
+		needs_clean = true
+		error = "The asset cache in %s has layout %s; this build needs %d.\n%s" % [
+			global_cache_dir(), str(data.get("cache_layout")), SUPPORTED_LAYOUT, importer_hint(true)]
 		return false
 	manifest = data
 	return true

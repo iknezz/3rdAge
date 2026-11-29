@@ -7,10 +7,10 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-from locate import detect_content, find_install, registry_info
+from locate import FROZEN, HOME, WORK, detect_content, find_install, registry_info
 
-REPO = Path(__file__).resolve().parent.parent
-OUT_DIR = REPO / "importer" / "out"
+REPO = HOME
+OUT_DIR = WORK if FROZEN else REPO / "importer" / "out"
 FORMATS_MD = REPO / "docs" / "formats.md"
 INVENTORY_HEADING = "## 1. Install inventory"
 

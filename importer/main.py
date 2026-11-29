@@ -19,6 +19,7 @@ import ddt
 import effects
 import fnmatch
 import gr2
+import locate
 import homecity
 import personalities
 import randommap
@@ -37,7 +38,7 @@ CACHE_LAYOUT = 1
 MATERIAL_VERSION = 2
 WHEEL_VERSION = 1
 SKIN_VERSION = 1
-GENERATOR_PALETTE = Path(__file__).resolve().parent.parent / "World Generator" / "palette.json"
+GENERATOR_PALETTE = (locate.BUNDLE if locate.FROZEN else Path(__file__).resolve().parent.parent) / "World Generator" / "palette.json"
 UNITS_VERSION = 3
 CLIP_VERSION = 2
 NO_ANIMATION = "animation index out of range"
@@ -810,8 +811,22 @@ def safe_to_clean(directory):
     return directory.name == CACHE_FOLDER and len(directory.parts) > 3
 
 
+def ask_install():
+    if not locate.FROZEN or not sys.stdin or not sys.stdin.isatty():
+        return None
+    print("Age of Empires III was not found automatically.")
+    while True:
+        answer = input("Paste the folder of your Age of Empires III install (the one with age3.exe), or press Enter to quit: ").strip().strip('"')
+        if not answer:
+            return None
+        found = find_install(answer)
+        if found:
+            return found
+        print(f"No age3.exe in {answer}.")
+
+
 def run(args):
-    root = find_install(args.install)
+    root = find_install(args.install) or ask_install()
     if root is None:
         print("AoE3 install not found. Pass --install with the folder that contains age3.exe.", file=sys.stderr)
         return 1
@@ -1032,6 +1047,7 @@ def build_parser():
     parser.add_argument("--no-sounds", dest="sounds", action="store_false")
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument("--no-pause", dest="pause", action="store_false")
     return parser
 
 
@@ -1039,10 +1055,15 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     try:
-        return run(args)
+        code = run(args)
     except (BarError, gr2.GrannyError) as error:
         print(f"error: {error}", file=sys.stderr)
-        return 1
+        code = 1
+    if locate.FROZEN and args.pause and sys.stdin and sys.stdin.isatty():
+        print()
+        print("Done: start 3rdAge.exe to play." if code == 0 else "The importer stopped with an error (see above).")
+        input("Press Enter to close this window.")
+    return code
 
 
 if __name__ == "__main__":

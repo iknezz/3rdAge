@@ -1,6 +1,7 @@
 extends Control
 
 const GAME_SCENE := "res://scenes/main.tscn"
+const BUILD_CACHE_ARGUMENT := "--build-cache"
 const FRAME_ART := "art/ui/pregame/pregame_menu_main"
 const EXIT_ART := "art/ui/pregame/pregame_menu_exit"
 const FRAME_CROP_TOP := 172
@@ -275,10 +276,47 @@ func _launch() -> void:
 
 
 func _missing_cache() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column := VBoxContainer.new()
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 18)
+	add_child(column)
 	var label := Label.new()
 	label.text = "3rdAge\n\n" + AssetCache.error
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 20)
-	label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(label)
+	column.add_child(label)
+	var importer := AssetCache.importer_path()
+	if importer == "":
+		return
+	var button := Button.new()
+	button.text = "Build the asset cache"
+	button.custom_minimum_size = Vector2(320, 48)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override("font_size", 20)
+	column.add_child(button)
+	button.pressed.connect(func() -> void:
+		var arguments := PackedStringArray(["--clean"] if AssetCache.needs_clean else [])
+		if OS.get_cmdline_user_args().has(BUILD_CACHE_ARGUMENT):
+			arguments.append("--no-pause")
+		var pid := OS.create_process(importer, arguments, true)
+		if pid <= 0:
+			label.text = "3rdAge\n\nCould not start %s." % importer
+			return
+		button.disabled = true
+		label.text = "3rdAge\n\nBuilding the asset cache from your Age of Empires III install.\nFollow the importer window; the first run takes a few minutes.\nThe menu opens by itself when it is done."
+		_watch_importer(pid, label, button))
+	if OS.get_cmdline_user_args().has(BUILD_CACHE_ARGUMENT):
+		button.pressed.emit()
+
+
+func _watch_importer(pid: int, label: Label, button: Button) -> void:
+	while OS.is_process_running(pid):
+		await get_tree().create_timer(1.0).timeout
+	if AssetCache.reload():
+		get_tree().reload_current_scene()
+		return
+	label.text = "3rdAge\n\n" + AssetCache.error
+	button.disabled = false

@@ -1567,3 +1567,16 @@ gr2.py find_texture / IMAGE_SUFFIXES
     A material may name its texture by an artist's file (C:\age3w\art\...\name.tga). When that exact path is
     not in the archives, the same name with .ddt is tried (in its folder, then anywhere when it is unique).
     Older caches keep the white material until the importer runs again; the game substitutes the texture.
+Frozen importer (locate.py FROZEN, HOME, BUNDLE, WORK; bar.py; inventory.py; granny/build.py; main.py ask_install, --no-pause)
+    When the importer runs as the packed "3rdAge Importer.exe" (PyInstaller sets sys.frozen):
+    - HOME is the exe's folder (in place of the repository), BUNDLE the folder PyInstaller unpacks
+      its data to, and work files (staging, extracted) go to %LOCALAPPDATA%\3rdAge\importer (WORK),
+      so the package can sit in a read-only folder.
+    - granny/build.py returns the bundled, already compiled grn_helper.exe instead of compiling it;
+      no Visual Studio is needed on the player's PC.
+    - The install search also looks above the exe's folder (as it does above the repository).
+    - When no install is found and a console is attached, ask_install asks for the folder.
+    - At the end it says whether it worked and waits for Enter, so a double-clicked window does not
+      vanish; --no-pause skips that (used by the game's --build-cache start option).
+    The cache still goes to %APPDATA%\Godot\app_userdata\3rdAge\aoe3_cache, where the exported game
+    reads it. Run from Python, nothing changes.

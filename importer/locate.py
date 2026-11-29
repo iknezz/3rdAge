@@ -3,6 +3,11 @@ import re
 import sys
 from pathlib import Path
 
+FROZEN = bool(getattr(sys, "frozen", False))
+HOME = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent.parent
+BUNDLE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+WORK = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "3rdAge" / "importer"
+
 REGISTRY_PRODUCTS = {
     "base": "Age of Empires 3",
     "warchiefs": "Age of Empires 3 Expansion Pack",
@@ -99,7 +104,7 @@ def steam_candidates():
 
 
 def ancestor_candidates():
-    return list(Path(__file__).resolve().parents)
+    return list(Path(sys.executable if FROZEN else __file__).resolve().parents)
 
 
 def find_install(explicit=None):

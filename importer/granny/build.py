@@ -4,6 +4,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+FROZEN = bool(getattr(sys, "frozen", False))
+BUNDLED = Path(getattr(sys, "_MEIPASS", HERE)) / "granny" / "grn_helper.exe"
 SOURCE = HERE / "grn_helper.c"
 OUT_DIR = HERE.parent / "out" / "granny"
 EXE = OUT_DIR / "grn_helper.exe"
@@ -36,6 +38,10 @@ def is_current():
 
 
 def build(force=False, quiet=False):
+    if FROZEN:
+        if BUNDLED.is_file():
+            return BUNDLED
+        raise RuntimeError(f"the bundled Granny helper is missing: {BUNDLED}")
     if not force and is_current():
         return EXE
     vcvars = find_vcvars32()

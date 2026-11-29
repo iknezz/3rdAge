@@ -23,3 +23,6 @@ game/.import/
 *.ttf
 custom_maps/
 World Generator/templates/colors_preview.png
+
+# Standalone builds (tools/package_release.py)
+build/

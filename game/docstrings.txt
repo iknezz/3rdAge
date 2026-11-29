@@ -3101,3 +3101,13 @@ dev/autotest.gd cheat_check, animal_facing, hunt_gun, panel_shots, garrison_chec
     animal_facing compares walking animals' model forward with their movement; hunt_gun follows one settler
     hunt (animation, gun, hits, chase, butchering); panel_shots and garrison_check shoot the right panel
     and ring and release the Town Center bell with six gathering villagers.
+Standalone build (game/export_presets.cfg; core/asset_cache.gd importer_path, importer_hint, needs_clean; ui/main_menu.gd _missing_cache, _watch_importer, --build-cache; ui/credits_screen.gd notice_text)
+    The "Windows Desktop" preset exports 3rdAge.exe with the game data embedded (see
+    tools/package_release.py). In an exported build (feature "template") with
+    Importer/3rdAge Importer.exe beside the exe, the missing or outdated cache screen tells the player
+    to press "Build the asset cache": the button starts the importer in its own console window (with
+    --clean when the cache is damaged or of an old layout), shows that it is working, checks every
+    second whether the importer still runs, and when it has finished reloads the cache and opens the
+    menu (or shows the new error). Started with --build-cache, the screen presses the button itself
+    and the importer does not wait for Enter at the end. The credits read legaldisclaimer.txt from
+    beside the exe in an exported build, from the repository otherwise.
