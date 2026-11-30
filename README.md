@@ -24,13 +24,16 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.9**
+> **🆕 New in v0.2.10**
+> - 🚶 **Original animation pace:** walking and running animations play at their own pace again, as in v0.2.8
+>
+> **Since v0.2.8**
 > - 🛑 **No more sliding:** your Explorer and your units are no longer pushed backwards while they walk and run, and units following you walk around trees
-> - 👣 **Feet keep up:** walking and running animations match each unit's real speed, for every nation and cavalry too, and everyone moves smoothly
+> - 👣 **Smooth movement:** soldiers and villagers move smoothly instead of in little jolts
 > - 🏞️ **Great Lakes fixed:** both bases stand on dry land beside the lake instead of under water
 > - 🧗 **F to climb:** climb onto your wall posts and man your Outposts, War Huts and Castles
 >
-> Full notes: **[v0.2.9 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.9)** · Updating from v0.2.8? Run the importer once so Great Lakes is regenerated.
+> Full notes: **[v0.2.10 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.10)** · No importer run needed from v0.2.9; from v0.2.8, run it once so Great Lakes is regenerated.
 
 ## ✨ Highlights
 
