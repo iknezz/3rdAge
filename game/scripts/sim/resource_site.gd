@@ -6,6 +6,7 @@ signal depleted(site: ResourceSite)
 const MIN_HEIGHT := 1.0
 const SETTLE_RADIUS := 1.2
 const HERD_TYPE := "Herdable"
+const HERD_FATTEN_ACTION := "AutoGather"
 const CONVERTER_TYPE := "ConvertsHerds"
 const CONVERT_RANGE := 6.0
 const PEN_SEEK_RANGE := 80.0
@@ -218,6 +219,12 @@ func _read_herd(proto: Dictionary) -> void:
 	walk_speed = float(proto.get("maxvelocity", 4.0)) * GameConfig.AOE3_UNIT_SCALE
 	_pen_angle = randf() * TAU
 	_think = randf() * HERD_THINK
+	_read_herd_rates(proto)
+
+
+func _read_herd_rates(proto: Dictionary) -> void:
+	fatten_rates.clear()
+	xp_rate = 0.0
 	var actions: Variant = proto.get("protoaction", [])
 	for action: Variant in (actions if actions is Array else [actions]):
 		if not action is Dictionary:
@@ -236,7 +243,18 @@ func claim_herd(player: int) -> void:
 	if owner_player == player:
 		return
 	owner_player = player
+	refresh_from_techs()
 	Net.unit_event(self, "herd", [owner_player, _goal, _walking])
+
+
+func refresh_from_techs() -> void:
+	if herd and owner_player > 0:
+		_read_herd_rates(Techs.proto(owner_player, unit_name))
+
+
+func set_initial_amount(value: float) -> void:
+	initial = value
+	amount = value
 
 
 func _physics_process(delta: float) -> void:
@@ -256,7 +274,7 @@ func _physics_process(delta: float) -> void:
 		var pen := _pen_in_reach()
 		var pace := Economy.speed_factor(owner_player) if owner_player > 0 else 1.0
 		if pen and _held <= 0.0:
-			amount = minf(capacity, amount + _fatten_rate(pen) * delta * pace)
+			amount = minf(capacity, amount + _fatten_rate(pen) * Techs.workrate_factor(owner_player, HERD_TYPE, HERD_FATTEN_ACTION) * delta * pace)
 		if owner_player > 0 and xp_rate > 0.0:
 			HomeCity.add_xp(owner_player, xp_rate * delta * pace)
 	_walk(delta)

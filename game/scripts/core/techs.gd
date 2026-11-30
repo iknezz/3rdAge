@@ -3,22 +3,36 @@ extends Node
 signal researched(player: int, tech: String)
 signal changed(player: int)
 signal revolted(player: int, tech: String)
+signal units_granted(player: int, tech: String, at: Vector3)
+signal transform_requested(player: int, from_name: String, to_name: String)
+signal muster_requested(player: int, building_type: String, action_name: String)
 
 const PREFIX := "tech:"
 const AGE_TECH_NAMES := ["", "Colonialize", "Fortressize", "Industrialize", "Imperialize"]
 const PROTO_SUBTYPES := ["hitpoints", "damage", "damagebonus", "maximumrange", "los", "maximumvelocity", "workrate", "workratespecific",
-	"trainpoints", "buildpoints", "cost", "populationcapaddition", "buildlimit", "allowedage", "damagearea", "armor", "rof", "hitpercent", "hitpercenttype"]
-const PLAYER_SUBTYPES := ["populationcap", "resource", "resourcetricklerate"]
+	"trainpoints", "buildpoints", "cost", "populationcapaddition", "buildlimit", "allowedage", "damagearea", "armor", "rof", "hitpercent", "hitpercenttype",
+	"populationcount", "buildbounty", "buildingworkrate", "inventoryamount", "addtrain", "damageforallhandlogicactions"]
+const PLAYER_SUBTYPES := ["populationcap", "resource", "resourcetricklerate", "market", "unitregenrate", "actionadd", "workrate"]
+const SHIP_IF_TECH := "freehomecityunitiftechobtainable"
+const TEAM_FLAG := "TeamTech"
+const HOME_CITY_FLAG := "HomeCity"
+const TRIBE_CARDS := {"hcnativetreaties": ["NativeTreaty", "ypNativeTreaty"], "yphcnativetradetax": ["ypNativeTradeTreaty"]}
+const CONSULATE_RELATIONS := "yphcconsulaterelations"
+const CONSULATE_RELATIONS_PREFIX := "ypConsulateRelations"
+const POWER_CARDS := {"powerballoon": {"cards": ["HCShipBalloons"], "units": ["explorer"]}, "powerswashbuckler": {"cards": ["HCXPWarChiefSioux2"], "units": ["xplakotawarchief"]}}
+const HAND_WORD := "hand"
+const RATE_FIELDS := ["buildingworkrate"]
 const TECH_TARGETS := ["tech", "techwithflag", "techall"]
 const RESOURCES := ["Food", "Wood", "Gold", "Trade"]
 const FIELDS := {"hitpoints": ["maxhitpoints", "initialhitpoints"], "los": ["los"], "maximumvelocity": ["maxvelocity", "maxrunvelocity"],
 	"trainpoints": ["trainpoints"], "buildpoints": ["buildpoints"], "populationcapaddition": ["populationcapaddition"],
-	"buildlimit": ["buildlimit"], "allowedage": ["allowedage"]}
+	"buildlimit": ["buildlimit"], "allowedage": ["allowedage"], "populationcount": ["populationcount"], "buildbounty": ["buildbounty"],
+	"buildingworkrate": ["buildingworkrate"]}
 const ACTION_FIELDS := {"damage": "damage", "maximumrange": "maxrange", "damagearea": "damagearea", "rof": "rof", "hitpercent": "hitpercent"}
 const HIDDEN_FLAGS := ["HomeCity", "AgeUpgrade"]
 const SALOON_TECHS := ["SaloonTechOutlawPistol", "SaloonTechOutlawRider", "SaloonTechOutlawRifleman"]
 const WATER_SALOON_TECH := "SaloonTechPirate"
-const BLOCKING_EFFECTS := ["setage", "blockade", "transformunit", "resourceexchange"]
+const BLOCKING_EFFECTS := ["setage", "blockade"]
 const REVOLT_FLAG := "RevoltTech"
 const REVOLUTION := "XPRevolution"
 const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
@@ -45,6 +59,7 @@ var commands: Dictionary = {}
 var tactic_commands: Dictionary = {}
 var abilities: Dictionary = {}
 var powers: Dictionary = {}
+var _dependents: Dictionary = {}
 
 
 func _ready() -> void:
@@ -120,7 +135,8 @@ func _open_saloon(player: int) -> void:
 func setup_player(player: int, civ: String) -> void:
 	_load()
 	_state[player] = {"civ": civ.to_lower(), "active": {}, "order": [], "status": {}, "effects": [], "tech_effects": [], "enabled": {}, "tactics": {},
-		"actions": {}, "names": {}, "pop_bonus": 0.0, "trickle": {}, "protos": {}, "ally": "", "applying": {}}
+		"actions": {}, "names": {}, "pop_bonus": 0.0, "trickle": {}, "protos": {}, "ally": "", "applying": {}, "regen": {}, "workrates": {},
+		"on_building_death": []}
 	var ages := age_techs(player)
 	if not ages.is_empty():
 		activate(player, ages[0], false)
@@ -292,6 +308,8 @@ func activate(player: int, name: String, announce := true) -> void:
 		state["ally"] = ""
 	for effect: Dictionary in data.get("effects", []):
 		_apply_effect(player, state, effect)
+	_engine_card(player, key)
+	_promote_dependents(player, state)
 	if infinite:
 		state["applying"].erase(key)
 		if not state["status"].has(key):
@@ -320,6 +338,17 @@ func _apply_effect(player: int, state: Dictionary, effect: Dictionary) -> void:
 		"setname":
 			if str(effect.get("name", "")) != "":
 				state["names"][str(effect.get("proto", "")).to_lower()] = str(effect["name"])
+		"transformunit":
+			transform_requested.emit(player, str(effect.get("fromprotoid", "")), str(effect.get("toprotoid", "")))
+		"resourceexchange":
+			if Net.simulates():
+				var from_kind := str(effect.get("fromresource", ""))
+				var have := Economy.amount(player, from_kind)
+				if have > 0.0:
+					Economy.add(player, from_kind, -have)
+					Economy.add(player, str(effect.get("toresource", "")), have * _number(effect.get("multiplier", 1.0)))
+		"setonbuildingdeathtech":
+			state["on_building_death"].append(effect)
 		"data", "data2":
 			var subtype := str(effect.get("subtype", "")).to_lower()
 			var target_type := str(effect.get("target_type", "")).to_lower()
@@ -359,6 +388,119 @@ func _apply_player_effect(player: int, state: Dictionary, subtype: String, effec
 			var current := float(factors.get(component, 1.0))
 			factors[component] = amount if str(effect.get("relativity", "")).to_lower() in ["absolute", "assign"] else current * amount
 			state["market"] = factors
+		"unitregenrate":
+			var kind := str(effect.get("unittype", "")).to_lower()
+			var regen: Dictionary = state["regen"]
+			regen[kind] = combine(float(regen.get(kind, 0.0)), 0.0, amount, str(effect.get("relativity", "Absolute")).to_lower())
+		"actionadd":
+			if amount > 0.0:
+				muster_requested.emit(player, str(effect.get("unittype", "")), str(effect.get("action", "")))
+		"workrate":
+			var key := (str(effect.get("unittype", "")) + "|" + str(effect.get("action", ""))).to_lower()
+			var rates: Dictionary = state["workrates"]
+			rates[key] = combine(float(rates.get(key, 1.0)), 1.0, amount, str(effect.get("relativity", "Absolute")).to_lower())
+
+
+func workrate_factor(player: int, unit_type: String, action_name: String) -> float:
+	return float(_state.get(player, {}).get("workrates", {}).get((unit_type + "|" + action_name).to_lower(), 1.0))
+
+
+func regen_override(player: int, unit_name: String) -> float:
+	var regen: Dictionary = _state.get(player, {}).get("regen", {})
+	if regen.is_empty():
+		return NAN
+	for kind: String in types_of(unit_name):
+		if regen.has(kind):
+			return float(regen[kind])
+	return NAN
+
+
+func building_lost(player: int, at: Vector3) -> void:
+	for effect: Dictionary in _state.get(player, {}).get("on_building_death", []):
+		var chance := _number(effect.get("amount2", 0.0)) / 100.0 if _number(effect.get("amount2", 0.0)) > 0.0 else _number(effect.get("amount", 0.0))
+		if randf() < chance:
+			units_granted.emit(player, str(effect.get("target", "")), at)
+
+
+func power_locked(player: int, unit_name: String, power_name: String) -> bool:
+	var rule: Dictionary = POWER_CARDS.get(power_name.to_lower(), {})
+	if rule.is_empty() or not (rule["units"] as Array).has(unit_name.to_lower()):
+		return false
+	for card: String in rule["cards"]:
+		if is_active(player, card):
+			return false
+	return true
+
+
+func flag_techs() -> Dictionary:
+	if not _dependents.has("_flags"):
+		var found := {}
+		for key: String in techs:
+			for effect: Dictionary in techs[key].get("effects", []):
+				if str(effect.get("tech", "")) != "":
+					found[str(effect["tech"]).to_lower()] = true
+		_dependents["_flags"] = found
+	return _dependents["_flags"]
+
+
+func dependents_of(name: String) -> Array:
+	if not _dependents.has("_built"):
+		_dependents["_built"] = []
+		for key: String in techs:
+			var needs: Array = techs[key].get("prereqs", [])
+			var from_card := false
+			for needed: Variant in needs:
+				if (entry(str(needed)).get("flags", []) as Array).has(HOME_CITY_FLAG):
+					from_card = true
+			if not from_card:
+				continue
+			for needed: Variant in needs:
+				var listed: Array = _dependents.get(str(needed).to_lower(), [])
+				listed.append(key)
+				_dependents[str(needed).to_lower()] = listed
+	return _dependents.get(name.to_lower(), [])
+
+
+func _promote_dependents(player: int, state: Dictionary) -> void:
+	for key: String in state["active"].keys():
+		for dependent: String in dependents_of(key):
+			var lowered := dependent.to_lower()
+			if state["active"].has(lowered) or state["status"].has(lowered):
+				continue
+			var ready := true
+			for needed: Variant in techs[dependent].get("prereqs", []):
+				if not state["active"].has(str(needed).to_lower()):
+					ready = false
+			if ready:
+				state["status"][lowered] = "obtainable"
+
+
+func allied_tribes(player: int) -> Array[String]:
+	var result: Array[String] = []
+	for key: String in natives:
+		var age_tech := str(natives[key].get("age_tech", ""))
+		if age_tech != "" and is_active(player, age_tech):
+			result.append(key.to_lower())
+			result.append(age_tech.trim_prefix("yp").trim_prefix("Native").to_lower())
+	return result
+
+
+func _engine_card(player: int, key: String) -> void:
+	if TRIBE_CARDS.has(key):
+		var tribes := allied_tribes(player)
+		for dependent: String in dependents_of(key):
+			for prefix: String in TRIBE_CARDS[key]:
+				if dependent.begins_with(prefix) and tribes.has(dependent.trim_prefix(prefix).to_lower()):
+					activate(player, dependent, false)
+					units_granted.emit(player, dependent, Vector3.INF)
+	elif key == CONSULATE_RELATIONS:
+		var current := ally(player)
+		if current == "":
+			return
+		var relation := canonical(CONSULATE_RELATIONS_PREFIX + current.trim_prefix(ALLY_PREFIX))
+		if not entry(relation).is_empty():
+			activate(player, relation, false)
+			units_granted.emit(player, relation, Vector3.INF)
 
 
 func market_factor(player: int, component: String) -> float:
@@ -461,8 +603,11 @@ func _modify(result: Dictionary, base: Dictionary, effect: Dictionary) -> void:
 	var relativity := str(effect.get("relativity", "Absolute")).to_lower()
 	if FIELDS.has(subtype):
 		for field: String in FIELDS[subtype]:
+			if not result.has(field) and RATE_FIELDS.has(field):
+				result[field] = 1.0
 			if result.has(field) or relativity == "assign":
-				result[field] = combine(_number(result.get(field)), _number(base.get(field)), amount, relativity)
+				var base_value := _number(base.get(field)) if base.has(field) or not RATE_FIELDS.has(field) else 1.0
+				result[field] = combine(_number(result.get(field)), base_value, amount, relativity)
 		return
 	match subtype:
 		"cost":
@@ -477,6 +622,31 @@ func _modify(result: Dictionary, base: Dictionary, effect: Dictionary) -> void:
 				var field: String = ACTION_FIELDS[subtype]
 				if pair[0].has(field) or relativity == "assign":
 					pair[0][field] = combine(_number(pair[0].get(field)), _number(pair[1].get(field)), amount, relativity)
+		"addtrain":
+			var trained := str(effect.get("unittype", ""))
+			var listed := _list(result.get("train", [])).duplicate()
+			var present := listed.any(func(item: Variant) -> bool: return (_text(item) if item is Dictionary else str(item)).to_lower() == trained.to_lower())
+			if amount > 0.0 and not present and trained != "":
+				listed.append({"#text": trained})
+			elif amount <= 0.0:
+				listed = listed.filter(func(item: Variant) -> bool: return (_text(item) if item is Dictionary else str(item)).to_lower() != trained.to_lower())
+			result["train"] = listed
+		"inventoryamount":
+			var held: Variant = result.get("initialresource")
+			var original: Variant = base.get("initialresource")
+			var kind := str(effect.get("resource", ""))
+			if held is Dictionary and (kind == "" or str(held.get("@resourcetype", "")) == kind):
+				var changed: Dictionary = held.duplicate()
+				changed["#text"] = str(combine(_number(held.get("#text", 0.0)), _number(original.get("#text", 0.0)) if original is Dictionary else 0.0, amount, relativity))
+				result["initialresource"] = changed
+		"damageforallhandlogicactions":
+			var actions := _list(result.get("protoaction", []))
+			var originals := _list(base.get("protoaction", []))
+			for index in actions.size():
+				var action: Variant = actions[index]
+				if action is Dictionary and str(action.get("name", "")).to_lower().contains(HAND_WORD) and action.has("damage"):
+					var first: Variant = originals[index] if index < originals.size() else {}
+					action["damage"] = combine(_number(action.get("damage")), _number(first.get("damage")) if first is Dictionary else 0.0, amount, relativity)
 		"damagebonus":
 			var against := str(effect.get("unittype", ""))
 			for pair: Array in _matching_actions(result, base, effect):
@@ -695,38 +865,66 @@ func is_supported(name: String) -> bool:
 		return _supported[key]
 	_supported[key] = false
 	var result := false
-	for effect: Dictionary in entry(key).get("effects", []):
+	var effects: Array = entry(key).get("effects", [])
+	for effect: Dictionary in effects:
 		if BLOCKING_EFFECTS.has(str(effect.get("type", "")).to_lower()):
 			result = false
 			break
 		if _effect_supported(effect):
 			result = true
+	if effects.is_empty() and not entry(key).is_empty():
+		result = _engine_handled(key)
 	_supported[key] = result
 	return result
+
+
+func _engine_handled(name: String) -> bool:
+	var key := name.to_lower()
+	if TRIBE_CARDS.has(key) or key == CONSULATE_RELATIONS or not dependents_of(key).is_empty() or flag_techs().has(key):
+		return true
+	var data := entry(name)
+	if not (data.get("flags", []) as Array).has(HOME_CITY_FLAG) and not (data.get("cost", {}) as Dictionary).is_empty():
+		return true
+	for rule: Dictionary in POWER_CARDS.values():
+		for card: String in rule["cards"]:
+			if card.to_lower() == key:
+				return true
+	return false
 
 
 func _effect_supported(effect: Dictionary) -> bool:
 	var kind := str(effect.get("type", "")).to_lower()
 	var subtype := str(effect.get("subtype", "")).to_lower()
 	var target_type := str(effect.get("target_type", "")).to_lower()
+	var target := str(effect.get("target", ""))
 	match kind:
 		"techstatus":
-			return str(effect.get("status", "")).to_lower() == "active" and is_supported(str(effect.get("target", "")))
-		"setname":
-			return false
+			if str(effect.get("status", "")).to_lower() == "active":
+				return is_supported(target)
+			return not entry(target).is_empty()
+		"initiaterevolution", "resourceexchange":
+			return true
+		"transformunit":
+			return not AssetCache.unit(str(effect.get("fromprotoid", ""))).is_empty() and not AssetCache.unit(str(effect.get("toprotoid", ""))).is_empty()
+		"setonbuildingdeathtech":
+			return not entry(target).is_empty()
 		"data", "data2":
 			if subtype == "tacticenable":
 				return true
 			if subtype == "upgradetraderoute":
 				return TradeRoutes.current != null and not TradeRoutes.current.routes.is_empty()
+			if SHIP_SUBTYPES.has(subtype) or subtype == SHIP_IF_TECH:
+				return not AssetCache.unit(str(effect.get("unittype", ""))).is_empty()
+			if TECH_TARGETS.has(target_type):
+				return subtype == "cost" or subtype == "researchpoints"
 			if target_type == "protounit":
 				if subtype == "enable" or subtype == "actionenable":
-					return not AssetCache.unit(str(effect.get("target", ""))).is_empty()
+					return target != ""
 				return PROTO_SUBTYPES.has(subtype)
-			if SHIP_SUBTYPES.has(subtype):
-				return not AssetCache.unit(str(effect.get("unittype", ""))).is_empty()
 			if target_type == "player":
-				return PLAYER_SUBTYPES.has(subtype) and (subtype == "populationcap" or RESOURCES.has(str(effect.get("resource", ""))) or str(effect.get("resource", "")) == "XP")
+				if subtype == "resource" or subtype == "resourcetricklerate":
+					return RESOURCES.has(str(effect.get("resource", ""))) or str(effect.get("resource", "")) == "XP"
+				return PLAYER_SUBTYPES.has(subtype)
 	return false
 
 
@@ -912,5 +1110,9 @@ func _flush() -> void:
 		var building := node as Building
 		if building and players.has(building.player):
 			building.refresh_from_techs()
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.herd and players.has(site.owner_player):
+			site.refresh_from_techs()
 	for player: int in players:
 		changed.emit(player)

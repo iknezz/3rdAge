@@ -145,6 +145,9 @@ func _ready() -> void:
 	HomeCity.shipment_sent.connect(_on_shipment_sent)
 	HomeCity.shipment_arrived.connect(_on_shipment_arrived)
 	Techs.revolted.connect(_on_revolted)
+	Techs.units_granted.connect(_on_units_granted)
+	Techs.transform_requested.connect(_on_transform_requested)
+	Techs.muster_requested.connect(_on_muster_requested)
 	_build_map_features()
 	if Net.is_client():
 		_place_treasures()
@@ -242,7 +245,10 @@ func adopt_building(building: Building) -> void:
 	if not building.trained.is_connected(_on_trained):
 		building.trained.connect(_on_trained)
 		building.researched_here.connect(_on_researched_here)
-		building.destroyed.connect(func(_building: Building) -> void: field.request_rebake())
+		building.destroyed.connect(func(lost: Building) -> void:
+			field.request_rebake()
+			if Net.simulates():
+				Techs.building_lost(lost.player, lost.global_position))
 		if building.unit_name == TradeRoutes.POST and trade_routes:
 			trade_routes.claim(building)
 		if not MatchSetup.is_bot(building.player):
@@ -481,11 +487,11 @@ func _on_wonder_finished(building: Building) -> void:
 	Techs.activate(building.player, tech)
 	Net.world_event("tech", [building.player, tech])
 	var index := 0
-	for item: Array in HomeCity.shipped(tech):
+	for item: Array in HomeCity.shipped(tech, building.player):
 		for count in int(item[1]):
 			_deliver_unit(building.player, str(item[0]), building, index)
 			index += 1
-	var shipment := HomeCity.card_text(tech)
+	var shipment := HomeCity.card_text(tech, building.player)
 	_tell(building.player, "%s is built%s" % [Techs.display(tech), (" and ships " + shipment) if shipment != "" else ""])
 
 
@@ -820,6 +826,38 @@ func _on_trained(building: Building, unit_name: String) -> void:
 		unit.visual.sounds.voice("Select")
 
 
+func spawn_trained_by(trainer: Unit, unit_name: String) -> void:
+	var player := trainer.player
+	var names: Array[String] = []
+	var members := Techs.army_members(player, unit_name)
+	if members.is_empty():
+		names.append(unit_name)
+	for member: Variant in members:
+		var member_name := str(member[0]) if member is Array else str(member)
+		var count := int(member[1]) if member is Array and (member as Array).size() > 1 else 1
+		for _index in count:
+			names.append(member_name)
+	var behind := trainer.global_basis.z
+	var side := trainer.global_basis.x
+	var first: Unit = null
+	for index in names.size():
+		if AssetCache.unit(names[index]).is_empty():
+			continue
+		var at := trainer.global_position + behind * (trainer.hit_radius() + GameConfig.SPAWN_GAP + floori(index / 5.0) * GameConfig.FORMATION_SPACING) + side * (index % 5 - 2) * GameConfig.FORMATION_SPACING
+		if Techs.types_of(names[index]).has(ResourceSite.HERD_TYPE.to_lower()):
+			var animal := place_resource(names[index], at, randf() * TAU)
+			if animal:
+				animal.claim_herd(player)
+			continue
+		var unit: Unit = spawn_settler(at, player) if names[index] == Economy.villager_for(player) else spawn(names[index], at, _civ(player), player)
+		if unit and not unit.controller is AIController:
+			unit.set_controller(AIController.new())
+		if first == null:
+			first = unit
+	if first and first.visual and player == GameConfig.local_player:
+		first.visual.sounds.voice("Select")
+
+
 func spawn_army(building: Building, members: Array, first_slot := 0) -> Array[Unit]:
 	var army: Array[Unit] = []
 	var slot := first_slot
@@ -874,11 +912,11 @@ func _on_researched_here(building: Building, tech: String) -> void:
 	if not Net.simulates():
 		return
 	var index := 0
-	for item: Array in HomeCity.shipped(tech):
+	for item: Array in HomeCity.shipped(tech, building.player):
 		for count in int(item[1]):
 			_deliver_unit(building.player, str(item[0]), building, index)
 			index += 1
-	var shipment := HomeCity.card_text(tech)
+	var shipment := HomeCity.card_text(tech, building.player)
 	if shipment != "":
 		_tell(building.player, "%s arrived at the %s: %s" % [Techs.display(tech), Techs.unit_display(building.player, building.unit_name), shipment])
 
@@ -890,13 +928,76 @@ func _on_shipment_arrived(player: int, card: String) -> void:
 	if home == null:
 		return
 	var index := 0
-	for item: Array in HomeCity.shipped(card):
+	for item: Array in HomeCity.shipped(card, player):
 		var unit_name := str(item[0])
 		for count in int(item[1]):
 			_deliver_unit(player, unit_name, home, index)
 			index += 1
-	var text := HomeCity.card_text(card)
+	var text := HomeCity.card_text(card, player)
 	_tell(player, "Shipment arrived: %s%s" % [Techs.display(card), " (%s)" % text if text != "" else ""])
+
+
+func _on_units_granted(player: int, tech: String, at: Vector3) -> void:
+	if not Net.simulates():
+		return
+	var home := _home_of(player)
+	if home == null:
+		return
+	var index := 0
+	var delivered: Array[String] = []
+	for item: Array in HomeCity.shipped(tech, player):
+		for count in int(item[1]):
+			if at == Vector3.INF:
+				_deliver_unit(player, str(item[0]), home, index)
+			else:
+				var unit := spawn(str(item[0]), at + Vector3(cos(index * 1.3), 0.0, sin(index * 1.3)) * (2.5 + index * 0.4), _civ(player), player)
+				unit.set_controller(AIController.new())
+			index += 1
+		delivered.append("%d %s" % [int(item[1]), Techs.unit_display(player, str(item[0]))])
+	if not delivered.is_empty():
+		_tell(player, "%s: %s" % [Techs.display(tech), ", ".join(delivered)])
+
+
+func _on_transform_requested(player: int, from_name: String, to_name: String) -> void:
+	if not Net.simulates() or AssetCache.unit(to_name).is_empty():
+		return
+	var changed := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var old := node as Unit
+		if old == null or old.player != player or old.life != Unit.Life.ALIVE or old.unit_name.to_lower() != from_name.to_lower() or old == hero:
+			continue
+		var share := old.hp / maxf(old.max_hp, 1.0)
+		var replacement := spawn(to_name, old.global_position, _civ(player), player)
+		replacement.rotation.y = old.rotation.y
+		replacement.set_controller(AIController.new())
+		replacement.hp = replacement.max_hp * share
+		if old.controller is AIController and replacement.controller is AIController:
+			(replacement.controller as AIController).queue = (old.controller as AIController).queue.duplicate()
+		old.remove_quietly()
+		changed += 1
+	if changed > 0:
+		_tell(player, "%d %s became %s." % [changed, Techs.unit_display(player, from_name), Techs.unit_display(player, to_name)])
+
+
+func _on_muster_requested(player: int, building_type: String, action_name: String) -> void:
+	if not Net.simulates():
+		return
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or building.player != player or building.dying or not building.is_complete():
+			continue
+		if not Techs.types_of(building.unit_name).has(building_type.to_lower()):
+			continue
+		var action := Techs.tactic_action(building.unit_name, action_name)
+		var rate: Variant = action.get("rate", {})
+		if not rate is Dictionary:
+			continue
+		var unit_name := str(rate.get("@type", ""))
+		var count := maxi(int(Techs._number(rate.get("#text", 1))), 1)
+		if unit_name == "":
+			continue
+		for index in count:
+			_deliver_unit(player, unit_name, building, index)
 
 
 func _home_of(player: int) -> Building:
@@ -921,7 +1022,9 @@ func _deliver_unit(player: int, unit_name: String, home: Building, index: int) -
 	var ring := home.global_basis.x.rotated(Vector3.UP, index * 0.7) * (home.radius + 2.5 + (index / 9) * 1.6)
 	var at := home.global_position + ring
 	if types.has("abstractresourcecrate"):
-		place_resource(unit_name, at, randf() * TAU)
+		var crate := place_resource(unit_name, at, randf() * TAU)
+		if crate:
+			crate.set_initial_amount(float(Techs._number(Techs.proto(player, unit_name).get("initialresource", {}).get("#text", crate.initial))))
 		return
 	if types.has("ship"):
 		if WaterGrid.current == null:

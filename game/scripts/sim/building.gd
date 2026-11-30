@@ -150,7 +150,7 @@ func _read_stats(proto: Dictionary) -> void:
 	gather_options.clear()
 	heal_rate = 0.0
 	var heal_action := Techs.tactic_action(unit_name, Unit.HEAL_ACTION)
-	if not heal_action.is_empty():
+	if not heal_action.is_empty() and Techs.action_enabled(player, unit_name, Unit.HEAL_ACTION):
 		var heal_entry: Variant = heal_action.get("rate", {})
 		heal_rate = float(heal_entry.get("#text", 0.0)) if heal_entry is Dictionary else 0.0
 		heal_range = float(heal_action.get("maxrange", 0.0)) * GameConfig.AOE3_UNIT_SCALE

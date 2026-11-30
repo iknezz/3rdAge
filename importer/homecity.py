@@ -20,7 +20,7 @@ TRADE_UNITS = ["TradingPost", "Travois", "Stagecoach", "TrainEngine", "TrainCoal
                "TrainCarCoin", "TrainCaboose"]
 HOMECITY_FORMAT = 4
 WAYPOINT_FLAGS = {"exit": "exit", "performancearea": "performance", "vendorentry": "vendor", "shipmentend": "shipment_end", "shipmentstart": "shipment_start"}
-SHIP_SUBTYPES = {"freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"}
+SHIP_SUBTYPES = {"freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource", "freehomecityunitiftechobtainable"}
 LAND_NUGGET_LIMIT = 99
 TIER_ROWS = [(10, [1, 2]), (25, [3, 4]), (40, [5, 6]), (10 ** 6, [7])]
 COLUMN_STEP = 0.7
@@ -468,9 +468,35 @@ def trade_techs(catalog):
     return found
 
 
+def card_linked_techs(tree, card_names):
+    cards = {name.lower() for name in card_names}
+    names = list(card_names)
+    for name in card_names:
+        tech = tree.get(name)
+        if tech is not None:
+            names.extend(tree.linked(tech))
+    for tech in tree.techs.values():
+        if any(needed.lower() in cards for needed in tree.prereqs(tech)):
+            names.append(tech.get("name"))
+    return names
+
+
+def power_units(sources):
+    root, _ = sources.first_xml(techs.POWER_SOURCES)
+    found = []
+    if root is None:
+        return found
+    for element in root.iter():
+        if element.tag.lower() == "createunit" and (element.text or "").strip():
+            name = element.text.strip()
+            if name not in found:
+                found.append(name)
+    return found
+
+
 def shipped_units(tree, card_names):
     found = []
-    for name in card_names:
+    for name in card_linked_techs(tree, card_names):
         tech = tree.get(name)
         if tech is None:
             continue

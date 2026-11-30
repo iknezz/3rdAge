@@ -64,6 +64,8 @@ static func unit_abilities(unit: Unit) -> Array:
 	for entry: Variant in Techs.abilities.get(unit.unit_name.to_lower(), []):
 		if not entry is Dictionary:
 			continue
+		if Techs.power_locked(unit.player, unit.unit_name, str(entry.get("power", ""))):
+			continue
 		var power: Dictionary = Techs.powers.get(str(entry.get("power", "")), {})
 		var kind := _unit_kind(unit, power)
 		if kind != "" and not result.any(func(known: Dictionary) -> bool: return known["name"] == str(entry["power"])):

@@ -8,6 +8,7 @@ signal connection_lost
 enum Role { OFFLINE, HOST, CLIENT }
 
 const MIGRATION_DELAY := 3.0
+const CALL_TO_ARMS := preload("res://scripts/sim/call_to_arms.gd")
 const TAKEOVER_EVERY := 60
 const SNAPSHOT_INTERVAL := 0.05
 const SLOW_EVERY := 4
@@ -259,6 +260,14 @@ func request_train(building: Building, unit_name: String, stack := 1) -> void:
 	_train.rpc_id(1, id_of(building), unit_name, stack)
 
 
+func request_unit_train(trainer: Unit, unit_name: String) -> void:
+	_unit_train.rpc_id(1, id_of(trainer), unit_name)
+
+
+func request_unit_cancel(trainer: Unit) -> void:
+	_unit_cancel.rpc_id(1, id_of(trainer))
+
+
 func request_research(building: Building, tech: String) -> void:
 	_research.rpc_id(1, id_of(building), tech)
 
@@ -277,6 +286,10 @@ func request_cancel(building: Building) -> void:
 
 func request_ransom(building: Building) -> void:
 	_ransom_request.rpc_id(1, id_of(building))
+
+
+func request_call_to_arms(building: Building, tech: String) -> void:
+	_call_to_arms_request.rpc_id(1, id_of(building), tech)
 
 
 func request_delete(targets: Array) -> void:
@@ -756,6 +769,24 @@ func _power(id: int, power_name: String, target_id: int, point: Vector3) -> void
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _unit_train(id: int, unit_name: String) -> void:
+	var trainer := node_of(id) as Unit
+	if not is_host() or not _owned_by_sender(trainer):
+		return
+	var problem := trainer.train_unit(unit_name)
+	if problem != "":
+		notify(trainer.player, "Can't train %s: %s" % [str(AssetCache.unit(unit_name).get("display_name", unit_name)), problem])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _unit_cancel(id: int) -> void:
+	var trainer := node_of(id) as Unit
+	if not is_host() or not _owned_by_sender(trainer):
+		return
+	trainer.cancel_training()
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _train(id: int, unit_name: String, stack: int) -> void:
 	var building := node_of(id) as Building
 	if not is_host() or not _owned_by_sender(building):
@@ -842,6 +873,15 @@ func _cancel(id: int) -> void:
 	var building := node_of(id) as Building
 	if is_host() and _owned_by_sender(building):
 		building.cancel_last()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _call_to_arms_request(id: int, tech: String) -> void:
+	var building := node_of(id) as Building
+	if not is_host() or not _owned_by_sender(building):
+		return
+	var problem: String = CALL_TO_ARMS.muster(building, tech)
+	notify(building.player, problem if problem != "" else CALL_TO_ARMS.done_text(building, tech))
 
 
 @rpc("any_peer", "call_remote", "reliable")

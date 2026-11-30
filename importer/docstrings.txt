@@ -1611,3 +1611,10 @@ randommap.py sea only on water maps, islands rise out of their own lake (GENERAT
     each player, at least 12 m from land.
 gr2.py write_gltf low-detail meshes
     A model's mesh named "lp_<name>" is left out when the same model has the full "<name>" mesh.
+Card units and techs for every card effect (homecity.py SHIP_SUBTYPES, card_linked_techs, power_units; techs.py LINKING_EFFECTS, TechTree.linked; civs.py SKIPPED_UNITS; main.py)
+    shipped_units also collects units of FreeHomeCityUnitIfTechObtainable effects and of techs linked to the
+    cards: the techs a card links to (TechStatus and SetOnBuildingDeathTech targets, the "tech" an effect
+    checks) and the techs that need a card (Royal Decree's Church techs, the treaty techs). power_units adds the
+    units powers create (data/abilities/powers.xml createunit: the Hot Air Balloon). TechTree.linked follows
+    SetOnBuildingDeathTech targets and the "tech" attribute too, so ypSpawnIrregulars and ypSpawnPeasants (Call
+    to Arms) are exported. xpSpy is no longer skipped (the Spy cards); it converts without errors.

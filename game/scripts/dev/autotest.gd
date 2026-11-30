@@ -924,6 +924,18 @@ const SCENARIOS := {
 		[0.5, "nav_probe", null],
 		[0.0, "quit", null],
 	],
+	"card_audit": [
+		[0.5, "card_audit", null],
+		[0.0, "quit", null],
+	],
+	"card_effects": [
+		[2.0, "card_effects", null],
+		[0.0, "quit", null],
+	],
+	"card_mechanics": [
+		[2.0, "card_mechanics", null],
+		[0.0, "quit", null],
+	],
 	"build_chain": [
 		[3.0, "build_chain", null],
 		[0.0, "quit", null],
@@ -2437,6 +2449,12 @@ func _run() -> void:
 				await _hero_glide_test()
 			"nav_probe":
 				await _nav_probe()
+			"card_audit":
+				_card_audit()
+			"card_effects":
+				await _card_effects_test()
+			"card_mechanics":
+				await _card_mechanics_test()
 			"build_chain":
 				await _build_chain_test()
 			"start_props":
@@ -7235,6 +7253,373 @@ func _hero_glide_test() -> void:
 			await _wait(0.3)
 	direct.scripted_run = false
 	print("AUTOTEST hero glide total: hero gliding %d frames, moved against the input %.2f m, follower glide frames %d" % [totals["glide"], totals["against"], totals["party_glide"]])
+
+
+func _card_effect_class(effect: Dictionary) -> String:
+	var kind := str(effect.get("type", "")).to_lower()
+	var subtype := str(effect.get("subtype", "")).to_lower()
+	var label := "%s %s %s" % [kind, str(effect.get("target_type", "")).to_lower(), subtype]
+	if Techs.BLOCKING_EFFECTS.has(kind):
+		return "blocking|" + kind
+	if kind == "setname" or Techs._effect_supported(effect):
+		return "applied|" + label
+	if Techs.SHIP_SUBTYPES.has(subtype) or subtype == Techs.SHIP_IF_TECH:
+		return "ignored|ship of a unit missing from the cache: " + str(effect.get("unittype", ""))
+	return "ignored|" + label
+
+
+const CALL_TO_ARMS_SCRIPT := preload("res://scripts/sim/call_to_arms.gd")
+const CARD_PROBE_UNITS := ["Settler", "Musketeer", "Pikeman", "Crossbowman", "Longbowman", "Hussar", "Dragoon", "Skirmisher", "Grenadier", "Falconet", "Cuirassier", "Rodelero", "Lancer", "Strelet", "Janissary", "Abus", "ypSettlerIndian", "ypSepoy", "ypSowar", "ypSettlerJapanese", "ypAshigaru", "ypSettlerAsian", "ypQiangPikeman", "xpWarrior", "SettlerNative", "xpAenna", "xpTomahawk", "xpMacehualtin", "xpPumaMan", "Caravel", "Fluyt", "Explorer"]
+
+
+func _card_snapshot(player: int, probe: Unit) -> Dictionary:
+	var counts := {}
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.life == Unit.Life.ALIVE:
+			counts[unit.unit_name] = int(counts.get(unit.unit_name, 0)) + 1
+	var snap := {"Food": Economy.amount(player, "Food"), "Wood": Economy.amount(player, "Wood"), "Gold": Economy.amount(player, "Gold"), "units": counts, "trickle": Techs.trickle(player).duplicate(), "pop": Techs.pop_bonus(player)}
+	if probe and is_instance_valid(probe):
+		var proto := Techs.proto(player, probe.unit_name)
+		snap["hp"] = probe.max_hp
+		snap["speed"] = probe.walk_speed
+		snap["sight"] = probe.line_of_sight
+		snap["ranged"] = probe.combat.ranged.damage if probe.combat.ranged else 0.0
+		snap["melee"] = probe.combat.melee.damage if probe.combat.melee else 0.0
+		snap["gather"] = probe.gather_rates.duplicate()
+		snap["cost"] = Economy.cost_of(proto)
+		snap["train"] = float(proto.get("trainpoints", 0.0))
+		snap["popcount"] = float(proto.get("populationcount", 0.0))
+	return snap
+
+
+func _card_effects_test() -> void:
+	var me := GameConfig.local_player
+	var civ := Techs.civ_of(me)
+	for kind: String in ["Food", "Wood", "Gold"]:
+		Economy.add(me, kind, 5000.0)
+	Economy.ages[me] = 4
+	Economy.age_reached.emit(me, 4)
+	await _wait(1.0)
+	var wanted := ["ship crates", "ship units", "hitpoints", "damage", "workrate", "cost", "resourcetricklerate", "populationcap", "maximumvelocity", "los", "trainpoints", "freehomecityunitiftechobtainable", "addtrain", "populationcount"]
+	var picked: Array = []
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--cards="):
+			picked.append_array(argument.trim_prefix("--cards=").split(","))
+	if picked.is_empty():
+		var found := {}
+		for card: Dictionary in HomeCity.cards_of(civ):
+			var tech := str(card.get("tech", ""))
+			for effect: Dictionary in Techs.entry(tech).get("effects", []):
+				var subtype := str(effect.get("subtype", "")).to_lower()
+				if subtype in ["freehomecityunit", "freehomecityunitshipped"]:
+					subtype = "ship crates" if str(effect.get("unittype", "")).to_lower().contains("crate") else "ship units"
+				if wanted.has(subtype) and not found.has(subtype):
+					found[subtype] = tech
+		for key: String in wanted:
+			if found.has(key):
+				picked.append(found[key])
+	print("AUTOTEST card effects: civ %s, cards %s" % [civ, str(picked)])
+	for tech: String in picked:
+		var effects: Array = Techs.entry(tech).get("effects", [])
+		var summary: Array[String] = []
+		var target := ""
+		for effect: Dictionary in effects:
+			summary.append("%s %s %s%s" % [str(effect.get("subtype", effect.get("type", ""))), str(effect.get("amount", "")), str(effect.get("target", effect.get("unittype", ""))), (" via " + str(effect.get("tech", ""))) if effect.has("tech") else ""])
+			if target == "" and str(effect.get("target_type", "")).to_lower() == "protounit":
+				target = str(effect.get("target", ""))
+		var probe: Unit = null
+		if target != "":
+			var spawn_name := ""
+			for candidate: String in [target] + CARD_PROBE_UNITS:
+				if not AssetCache.unit(candidate).is_empty() and Techs.types_of(candidate).has(target.to_lower()):
+					spawn_name = candidate
+					break
+			if spawn_name != "":
+				probe = main.spawn(spawn_name, main.hero.global_position + Vector3(6, 0, 6), {"Civ": civ}, me)
+				probe.set_controller(AIController.new())
+				await _wait(0.5)
+		var before := _card_snapshot(me, probe)
+		HomeCity._deliver(me, tech)
+		await _wait(1.0)
+		var after := _card_snapshot(me, probe)
+		var changes: Array[String] = []
+		for key: String in before:
+			if key == "units":
+				for unit_name: String in after["units"]:
+					var gained := int(after["units"][unit_name]) - int(before["units"].get(unit_name, 0))
+					if gained != 0:
+						changes.append("+%d %s" % [gained, unit_name])
+			elif str(before[key]) != str(after[key]):
+				changes.append("%s %s -> %s" % [key, str(before[key]), str(after[key])])
+		print("AUTOTEST card %s \"%s\" (%s): %s | probe %s | changed: %s" % [tech, Techs.display(tech), Techs.rollover(tech).left(90).replace("
+", " "), "; ".join(summary).left(260), probe.unit_name if probe else "-", ", ".join(changes) if not changes.is_empty() else "NOTHING"])
+		if probe and is_instance_valid(probe):
+			probe.queue_free()
+		await _wait(0.2)
+
+
+func _unit_count(player: int, unit_name: String) -> int:
+	var total := 0
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and unit.life == Unit.Life.ALIVE and unit.unit_name.to_lower() == unit_name.to_lower():
+			total += 1
+	return total
+
+
+func _first_building(player: int, type_name: String) -> Building:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and Techs.types_of(building.unit_name).has(type_name.to_lower()):
+			return building
+	return null
+
+
+func _check(label: String, passed: bool, detail: String) -> void:
+	print("AUTOTEST card mechanic %s %s: %s" % ["PASS" if passed else "FAIL", label, detail])
+
+
+func _time_training(trainer: Unit, unit_name: String) -> float:
+	var before := _unit_count(trainer.player, unit_name)
+	var problem := trainer.train_unit(unit_name)
+	if problem != "":
+		print("AUTOTEST card mechanic note: train %s: %s" % [unit_name, problem])
+		return -1.0
+	var started := Time.get_ticks_msec()
+	while _unit_count(trainer.player, unit_name) == before and Time.get_ticks_msec() - started < 90000:
+		await get_tree().physics_frame
+	return (Time.get_ticks_msec() - started) / 1000.0
+
+
+func _deliver_card(player: int, card: String) -> void:
+	HomeCity._deliver(player, card)
+	await _wait(1.0)
+
+
+func _card_mechanics_test() -> void:
+	var me := GameConfig.local_player
+	var civ := Techs.civ_of(me)
+	var hero: Unit = main.hero
+	var near := hero.global_position + Vector3(8, 0, 8)
+	for kind: String in ["Food", "Wood", "Gold"]:
+		Economy.add(me, kind, 5000.0)
+	Economy.ages[me] = 4
+	Economy.age_reached.emit(me, 4)
+	await _wait(1.0)
+	var home: Building = main.town_center
+	print("AUTOTEST card mechanics: civ %s, home %s" % [civ, home.unit_name if home else "-"])
+	match civ:
+		"british":
+			var pistol := Techs._number(Techs.proto(me, "SaloonOutlawPistol").get("populationcount", 0))
+			await _deliver_card(me, "HCXPDanceHall")
+			_check("Dance Hall outlaw population", Techs._number(Techs.proto(me, "SaloonOutlawPistol").get("populationcount", 0)) < pistol, "%s -> %s" % [pistol, Techs.proto(me, "SaloonOutlawPistol").get("populationcount")])
+			var manor: Building = main.place_building("Manor", near + Vector3(10, 0, 0), me, true)
+			var pen: Building = main.place_building("LivestockPen", near + Vector3(-12, 0, 0), me, true)
+			await _wait(0.5)
+			await _deliver_card(me, "HCHouseEstates")
+			await _deliver_card(me, "HCXPRanching")
+			_check("Estates: Manor trains Settlers", manor != null and manor.trains.has("Settler"), str(manor.trains if manor else []))
+			_check("Ranching: Livestock Pen trains Cows", pen != null and pen.trains.has("Cow"), str(pen.trains if pen else []))
+			var gold := Economy.amount(me, "Gold")
+			var wood := Economy.amount(me, "Wood")
+			await _deliver_card(me, "HCXPSouthSeaBubble")
+			_check("South Sea Bubble coin to wood", Economy.amount(me, "Gold") < 1.0 and Economy.amount(me, "Wood") > wood + gold, "coin %d -> %d, wood %d -> %d" % [gold, Economy.amount(me, "Gold"), wood, Economy.amount(me, "Wood")])
+			await _deliver_card(me, "HCRoyalDecreeBritish")
+			_check("Royal Decree: Black Watch at the Church", Techs.status(me, "ChurchBlackWatch") == "obtainable", Techs.status(me, "ChurchBlackWatch"))
+			var balloon_before := Powers.unit_abilities(hero).any(func(a: Dictionary) -> bool: return str(a["name"]).to_lower() == "powerballoon")
+			await _deliver_card(me, "HCShipBalloons")
+			var balloon_after := Powers.unit_abilities(hero).any(func(a: Dictionary) -> bool: return str(a["name"]).to_lower() == "powerballoon")
+			_check("Hot Air Balloons unlock the balloon", not balloon_before and balloon_after, "before %s, after %s" % [balloon_before, balloon_after])
+			Techs.activate(me, "NativeCherokee", false)
+			var riflemen := _unit_count(me, "NatRifleman")
+			await _deliver_card(me, "HCNativeTreaties")
+			_check("Native Treaties: Cherokee riflemen", _unit_count(me, "NatRifleman") > riflemen, "%d -> %d" % [riflemen, _unit_count(me, "NatRifleman")])
+			var spies := _unit_count(me, "xpSpy")
+			await _deliver_card(me, "HCXPShipSpies1")
+			_check("5 Spies arrive", _unit_count(me, "xpSpy") == spies + 5, "%d -> %d" % [spies, _unit_count(me, "xpSpy")])
+			Economy.add(me, "Gold", 2000.0)
+			await _deliver_card(me, "HCColonialMilitia")
+			var commands := CALL_TO_ARMS_SCRIPT.commands_at(home)
+			var minutemen := _unit_count(me, "Minuteman")
+			var problem := CALL_TO_ARMS_SCRIPT.use(home, "Conscription") if not commands.is_empty() else "no command"
+			await _wait(0.5)
+			_check("Colonial Militia: Town Center calls Minutemen", _unit_count(me, "Minuteman") > minutemen, "commands %s, problem '%s', minutemen %d -> %d" % [str(commands.map(func(c: Dictionary) -> String: return "%s x%d %s" % [c["tech"], c["count"], c["unit"]])), problem, minutemen, _unit_count(me, "Minuteman")])
+		"french":
+			for index in 3:
+				main.spawn("Crossbowman", near + Vector3(index * 1.5, 0, 0), {"Civ": civ}, me).set_controller(AIController.new())
+			await _wait(0.5)
+			var crossbows := _unit_count(me, "Crossbowman")
+			var skirmishers := _unit_count(me, "Skirmisher")
+			await _deliver_card(me, "HCXPTirailleurs")
+			_check("Tirailleurs transform Crossbowmen", _unit_count(me, "Crossbowman") == 0 and _unit_count(me, "Skirmisher") >= skirmishers + crossbows, "crossbowmen %d -> %d, skirmishers %d -> %d" % [crossbows, _unit_count(me, "Crossbowman"), skirmishers, _unit_count(me, "Skirmisher")])
+		"ottomans":
+			var janissary: Unit = main.spawn("Janissary", near, {"Civ": civ}, me)
+			janissary.set_controller(AIController.new())
+			await _wait(0.5)
+			var before := janissary.special_buildings()
+			await _deliver_card(me, "HCBattlefieldConstruction")
+			_check("Battlefield Construction: Janissaries build", before.is_empty() and janissary.special_buildings().has("Barracks"), "before %s, after %s" % [str(before), str(janissary.special_buildings())])
+			await _deliver_card(me, "HCSilkRoadTeam")
+			_check("Silk Road crates 115", Techs._number(Techs.proto(me, "CrateofFood").get("initialresource", {}).get("#text", 0)) > 100.0, str(Techs.proto(me, "CrateofFood").get("initialresource")))
+		"indians":
+			var villagers := _unit_count(me, "ypSettlerIndian")
+			await _deliver_card(me, "YPHCShipFoodCrates2Indians")
+			_check("Indian crates +1 Villager", _unit_count(me, "ypSettlerIndian") == villagers + 1, "%d -> %d" % [villagers, _unit_count(me, "ypSettlerIndian")])
+			await _deliver_card(me, "YPHCCallToArms1")
+			var house: Building = main.place_building("ypHouseIndian", near + Vector3(-14, 0, 0), me, true)
+			await _wait(0.5)
+			var defenders := _unit_count(me, "ypIrregular") + _unit_count(me, "ypPeasant")
+			if house:
+				house.take_damage(1.0e9, "Siege", null)
+			await _wait(1.5)
+			_check("Call to Arms: defenders when a building falls", _unit_count(me, "ypIrregular") + _unit_count(me, "ypPeasant") > defenders, "house %s, irregulars and sentries %d -> %d" % [house != null, defenders, _unit_count(me, "ypIrregular") + _unit_count(me, "ypPeasant")])
+			var trainer_monk: Unit = main.spawn("ypMonkIndian", near + Vector3(-4, 0, 0), {"Civ": civ}, me)
+			trainer_monk.set_controller(AIController.new())
+			await _wait(0.5)
+			var pets_before := trainer_monk.trains.duplicate()
+			await _deliver_card(me, "YPHCIndianMonkCombat")
+			_check("Favorable Karma: Monks train Tigers", not pets_before.has("YPPetTiger") and trainer_monk.trains.has("YPPetTiger"), "before %s, after %s" % [str(pets_before), str(trainer_monk.trains)])
+			var probe: Unit = main.spawn("ypUrumi", near, {"Civ": civ}, me)
+			await _wait(0.5)
+			var melee := probe.combat.melee.damage if probe.combat.melee else 0.0
+			await _deliver_card(me, "YPHCMeleeDamageIndians")
+			_check("Dravidian Martial Arts hand damage", probe.combat.melee != null and probe.combat.melee.damage > melee, "%s -> %s" % [melee, probe.combat.melee.damage if probe.combat.melee else 0.0])
+			var sepoys_before_card := _unit_count(me, "ypSepoy")
+			await _deliver_card(me, "YPHCConscriptSepoys")
+			print("AUTOTEST card mechanic note: Conscript Sepoys itself %d -> %d sepoys; wood crates ship %s; statuses villager %s sepoy %s" % [sepoys_before_card, _unit_count(me, "ypSepoy"), str(HomeCity.shipped("YPHCShipWoodCrates2Indians", me)), Techs.status(me, "ypFreeIndianVillager"), Techs.status(me, "ypFreeIndianSepoy")])
+			await _wait(1.0)
+			villagers = _unit_count(me, "ypSettlerIndian")
+			var sepoys := _unit_count(me, "ypSepoy")
+			await _deliver_card(me, "YPHCShipWoodCrates2Indians")
+			_check("After Conscript Sepoys: 2 Sepoys, no Villager", _unit_count(me, "ypSepoy") == sepoys + 2 and _unit_count(me, "ypSettlerIndian") == villagers, "sepoys %d -> %d, villagers %d -> %d" % [sepoys, _unit_count(me, "ypSepoy"), villagers, _unit_count(me, "ypSettlerIndian")])
+			var monk: Unit = main.spawn("ypMonkIndian", near + Vector3(0, 0, 4), {"Civ": civ}, me)
+			monk.set_controller(AIController.new())
+			var foe: Unit = main.spawn("Musketeer", near + Vector3(2, 0, 5), {"Civ": "british"}, 2)
+			foe.set_controller(AIController.new())
+			await _wait(1.5)
+			var slow_before := foe.boost_of("speed")
+			await _deliver_card(me, "YPHCIndianMonkFrighten")
+			await _wait(1.5)
+			_check("Dukkha Suffering: enemies near Monks are slower", foe.boost_of("speed") < slow_before, "enemy speed factor %s -> %s" % [slow_before, foe.boost_of("speed")])
+			for node in get_tree().get_nodes_in_group("units"):
+				var worker := node as Unit
+				if worker and worker.player == me and worker.can_gather():
+					worker.remove_quietly()
+			await _wait(1.0)
+			var wood_start := Economy.amount(me, "Wood")
+			await _wait(3.0)
+			var wood_idle := Economy.amount(me, "Wood") - wood_start
+			var enabled_before := Techs.action_enabled(me, "ypMonkIndian", "AutoGatherWood")
+			await _deliver_card(me, "YPHCGrazing")
+			wood_start = Economy.amount(me, "Wood")
+			await _wait(3.0)
+			_check("Grazing: Monks generate wood", Economy.amount(me, "Wood") - wood_start > wood_idle + 0.05, "wood in 3 s without gatherers: %.2f before, %.2f after; enabled %s -> %s, gatherers %s" % [wood_idle, Economy.amount(me, "Wood") - wood_start, enabled_before, Techs.action_enabled(me, "ypMonkIndian", "AutoGatherWood"), str(Modes.unit_gatherers("ypMonkIndian").map(func(a: Dictionary) -> String: return Techs._text(a.get("name"))))])
+		"chinese":
+			var village: Building = main.place_building("ypVillage", near + Vector3(10, 0, 0), me, true)
+			await _wait(0.5)
+			var settlers := _unit_count(me, Economy.villager_for(me))
+			await _deliver_card(me, "YPHCSpawnRefugees1")
+			_check("Northern Refugees muster villagers", _unit_count(me, Economy.villager_for(me)) > settlers, "%d -> %d" % [settlers, _unit_count(me, Economy.villager_for(me))])
+			await _deliver_card(me, "YPHCAdvancedIrregulars")
+			var irregular: Unit = main.spawn("ypIrregular", near, {"Civ": civ}, me)
+			await _wait(0.5)
+			_check("Boxer Rebellion: Irregulars stop losing health", irregular.regen_rate >= 0.0, "regen %s" % irregular.regen_rate)
+			await _deliver_card(me, "YPHCVillageShooty")
+			var calls := CALL_TO_ARMS_SCRIPT.commands_at(village)
+			_check("Village Defenses: Village call buttons", not calls.is_empty(), str(calls.map(func(c: Dictionary) -> String: return "%s x%d %s" % [c["tech"], c["count"], c["unit"]])))
+		"japanese":
+			Techs.activate(me, "ypBigConsulateBritish", false)
+			var redcoats := _unit_count(me, "ypConsulateRedcoat")
+			await _deliver_card(me, "YPHCConsulateRelations")
+			_check("Intervention ships consulate units", _unit_count(me, "ypConsulateRedcoat") > redcoats, "ally %s, redcoats %d -> %d" % [Techs.ally(me), redcoats, _unit_count(me, "ypConsulateRedcoat")])
+			GameConfig.player_teams[2] = GameConfig.team_of(me) if GameConfig.team_of(me) != 0 else 1
+			GameConfig.player_teams[me] = GameConfig.team_of(2)
+			var ally_wagons := _unit_count(2, "OutpostWagon") + _unit_count(2, "YPCastleWagon") + _unit_count(2, "WarHutTravois")
+			var wagons := _unit_count(me, "YPCastleWagon")
+			await _deliver_card(me, "YPHCShipCastleWagonsTeam")
+			_check("TEAM Castle Rickshaw (if tech obtainable)", _unit_count(me, "YPCastleWagon") == wagons + 1, "%d -> %d" % [wagons, _unit_count(me, "YPCastleWagon")])
+			var ally_after := _unit_count(2, "OutpostWagon") + _unit_count(2, "YPCastleWagon") + _unit_count(2, "WarHutTravois")
+			_check("TEAM card reaches the ally (its own culture's wagon)", ally_after == ally_wagons + 1, "ally %s wagons %d -> %d" % [Techs.civ_of(2), ally_wagons, ally_after])
+			var daimyo: Unit = main.spawn("ypDaimyoKiyomasa", near, {"Civ": civ}, me)
+			daimyo.set_controller(AIController.new())
+			await _wait(0.5)
+			Techs._state[me]["pop_bonus"] = float(Techs._state[me]["pop_bonus"]) + 200.0
+			var slow := await _time_training(daimyo, "ypAshigaru")
+			await _deliver_card(me, "YPHCBakufu")
+			var fast := await _time_training(daimyo, "ypAshigaru")
+			if OS.get_cmdline_user_args().has("--panel"):
+				main.session.toggle_rts()
+				main.rig.focus_on(daimyo.global_position)
+				main.rts.select([daimyo])
+				daimyo.train_unit("ypAshigaru")
+				daimyo.train_unit("ypYumi")
+				await _wait(3.0)
+				await _shot("daimyo_panel")
+			_check("Daimyo trains Ashigaru, Bakufu halves the time", slow > 0.0 and fast > 0.0 and fast < slow * 0.65, "trains %s, %.1f s before Bakufu, %.1f s after (rate %s)" % [str(daimyo.trains), slow, fast, daimyo.train_rate])
+		"xpsioux":
+			var chief: Unit = null
+			for node in get_tree().get_nodes_in_group("units"):
+				var unit := node as Unit
+				if unit and unit.player == me and unit.unit_name.to_lower() == "xplakotawarchief":
+					chief = unit
+			var locked := chief != null and not Powers.unit_abilities(chief).any(func(a: Dictionary) -> bool: return str(a["name"]).to_lower() == "powerswashbuckler")
+			await _deliver_card(me, "HCXPWarChiefSioux2")
+			var opened := chief != null and Powers.unit_abilities(chief).any(func(a: Dictionary) -> bool: return str(a["name"]).to_lower() == "powerswashbuckler")
+			_check("Counting Coup unlocks the War Chief's blow", locked and opened, "chief %s, locked before %s, open after %s" % [chief.unit_name if chief else "-", locked, opened])
+
+
+func _card_audit() -> void:
+	var lines: Array[String] = []
+	var tally: Dictionary = {}
+	var examples: Dictionary = {}
+	var totals := {"cards": 0, "clean": 0, "partly": 0, "unusable": 0, "nothing": 0}
+	for civ: String in HomeCity.data.get("civs", {}).keys():
+		var unusable: Array[String] = []
+		var partly: Array[String] = []
+		var count := 0
+		for card: Dictionary in HomeCity.cards_of(civ):
+			var tech := str(card.get("tech", ""))
+			count += 1
+			totals["cards"] += 1
+			var applied := 0
+			var ignored: Array[String] = []
+			for effect: Dictionary in Techs.entry(tech).get("effects", []):
+				var verdict := _card_effect_class(effect).split("|")
+				if verdict[0] == "applied":
+					applied += 1
+				else:
+					var key := verdict[0] + " " + verdict[1]
+					ignored.append(key)
+					tally[key] = int(tally.get(key, 0)) + 1
+					if not examples.has(key):
+						examples[key] = []
+					if (examples[key] as Array).size() < 4:
+						examples[key].append("%s (%s)" % [Techs.display(tech) if Techs.display(tech) != "" else tech, civ])
+			if not HomeCity.card_usable(tech):
+				unusable.append(tech)
+				totals["unusable"] += 1
+			elif ignored.is_empty():
+				totals["clean"] += 1
+			elif applied == 0:
+				totals["nothing"] += 1
+				partly.append("%s [does nothing: %s]" % [tech, ", ".join(ignored)])
+			else:
+				totals["partly"] += 1
+				partly.append("%s [%s]" % [tech, ", ".join(ignored)])
+		lines.append("%s: %d cards, %d shown as unavailable %s, %d with effects that are not applied: %s" % [civ, count, unusable.size(), str(unusable), partly.size(), "; ".join(partly)])
+	var file := FileAccess.open(out_dir.path_join("card_audit.txt"), FileAccess.WRITE)
+	for line in lines:
+		file.store_line(line)
+	file.store_line("")
+	var keys := tally.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return tally[a] > tally[b])
+	for key: String in keys:
+		file.store_line("%4d  %s   e.g. %s" % [tally[key], key, ", ".join(examples[key])])
+	file.close()
+	print("AUTOTEST card audit: %s" % str(totals))
+	for key: String in keys.slice(0, 40):
+		print("AUTOTEST card audit effect %4d  %s   e.g. %s" % [tally[key], key, ", ".join(examples[key])])
 
 
 func _nav_probe() -> void:

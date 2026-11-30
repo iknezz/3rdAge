@@ -28,6 +28,11 @@ const IDLE_NUDGE_FACTOR := 0.5
 const NUDGE_FACE_SPEED := 0.35
 const BACKING_DOT := -0.2
 const BUSY_SPEED_FACTOR := 0.25
+const CARD_BUILD_ACTION := "Build"
+const CARD_BUILD_TYPE := "building"
+const CARD_BUILD_RATE := 1.0
+const TRAIN_QUEUE_UNITS := 10
+const TRAINED_BUILDING_TYPE := "building"
 const RELOAD_SPEED_FACTOR := 0.6
 const REVIVE_CHECK_INTERVAL := 0.5
 const CHEST_HEIGHT := 1.2
@@ -158,6 +163,10 @@ var _safe_velocity := Vector3.ZERO
 var _has_safe_velocity := false
 var _revive_check := 0.0
 var puppet := false
+var trains: Array[String] = []
+var train_queue: Array[String] = []
+var train_elapsed := 0.0
+var train_rate := 1.0
 var naval := false
 var ship_visual: ShipVisual = null
 var naval_turn_rate := 0.45
@@ -282,6 +291,24 @@ func _read_proto(manifest: Dictionary) -> void:
 					build_rate = float(rate.get("#text", 0.0))
 			elif action.get("name") == HEAL_ACTION and str(rate["@type"]) == HEALED_TYPE:
 				heal_rate = float(rate.get("#text", 0.0))
+	if build_rates.is_empty() and not Techs.tactic_action(unit_name, CARD_BUILD_ACTION).is_empty() and Techs.action_enabled(player, unit_name, CARD_BUILD_ACTION):
+		for entry: Variant in Building._list(proto.get("train", [])):
+			var built := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
+			if not AssetCache.unit(built).is_empty() and Techs.types_of(built).has(CARD_BUILD_TYPE):
+				build_rates[built] = CARD_BUILD_RATE
+	trains.clear()
+	train_rate = maxf(float(proto.get("buildingworkrate", 1.0)), 0.01)
+	var trainable: Array[String] = []
+	var looked := false
+	for entry: Variant in Building._list(proto.get("train", [])):
+		var trained := str(entry.get("#text", "")) if entry is Dictionary else str(entry)
+		if player <= 0 or trains.has(trained) or Economy.NOT_TRAINED.has(trained) or Techs.types_of(trained).has(TRAINED_BUILDING_TYPE):
+			continue
+		if not looked:
+			trainable = Economy.trainable_for(player)
+			looked = true
+		if trainable.has(trained):
+			trains.append(trained)
 	var heal_action := Techs.tactic_action(unit_name, HEAL_ACTION)
 	if heal_rate <= 0.0 and not heal_action.is_empty():
 		heal_rate = float(str(heal_action.get("rate", {}).get("#text", "0")) if heal_action.get("rate") is Dictionary else 0.0)
@@ -295,6 +322,9 @@ func _read_proto(manifest: Dictionary) -> void:
 		if entry is Dictionary and (unit_types.has(str(entry.get("type", ""))) or unit_name == str(entry.get("type", ""))):
 			regen_rate = float(entry.get("rate", 0.0))
 			regen_idle = float(entry.get("idle", 0.0))
+	var regen_card := Techs.regen_override(player, unit_name)
+	if not is_nan(regen_card):
+		regen_rate = regen_card
 	naval = unit_types.has("Ship")
 	artillery = unit_types.has("AbstractArtillery") and not naval
 	if naval:
@@ -913,10 +943,81 @@ func _puppet_process(delta: float) -> void:
 		visual.set_work(_net_work)
 
 
+func can_train() -> bool:
+	return not trains.is_empty() and life == Life.ALIVE
+
+
+func train_unit(trained_name: String) -> String:
+	if puppet:
+		Net.request_unit_train(self, trained_name)
+		return ""
+	if life != Life.ALIVE or not trains.has(trained_name):
+		return "cannot train here"
+	if train_queue.size() >= TRAIN_QUEUE_UNITS:
+		return "the queue is full"
+	var too_early := Economy.age_problem(player, trained_name)
+	if too_early != "":
+		return too_early
+	var limited := Economy.limit_problem(player, trained_name, 1)
+	if limited != "":
+		return limited
+	var needed := int(float(Techs.proto(player, trained_name).get("populationcount", 1)))
+	if Economy.population(player) + needed > Economy.population_cap(player):
+		return "build more houses (population %d/%d)" % [Economy.population(player), Economy.population_cap(player)]
+	var price := Economy.price(player, trained_name)
+	if not Economy.spend(player, price):
+		return "need %s" % Economy.missing(player, price)
+	train_queue.append(trained_name)
+	Economy.invalidate_counts()
+	return ""
+
+
+func cancel_training() -> void:
+	if puppet:
+		Net.request_unit_cancel(self)
+		return
+	if train_queue.is_empty():
+		return
+	Economy.refund(player, Economy.price(player, train_queue.pop_back()))
+	if train_queue.is_empty():
+		train_elapsed = 0.0
+	Economy.invalidate_counts()
+
+
+func queued_population() -> int:
+	var total := 0
+	for queued: String in train_queue:
+		total += int(float(Techs.proto(player, queued).get("populationcount", 1)))
+	return total
+
+
+func unit_train_time(trained_name: String) -> float:
+	return maxf(float(Techs.proto(player, trained_name).get("trainpoints", 20.0)), 1.0)
+
+
+func unit_train_fraction() -> float:
+	return train_elapsed / unit_train_time(train_queue[0]) if not train_queue.is_empty() else 0.0
+
+
+func _training(delta: float) -> void:
+	if train_queue.is_empty() or life != Life.ALIVE:
+		return
+	train_elapsed += delta * train_rate * Economy.speed_factor(player) * (Modes.current.train_factor(player) if Modes.current else 1.0)
+	if train_elapsed < unit_train_time(train_queue[0]):
+		return
+	train_elapsed = 0.0
+	var finished: String = train_queue.pop_front()
+	var world := get_tree().current_scene
+	if world and world.has_method("spawn_trained_by"):
+		world.call("spawn_trained_by", self, finished)
+	Economy.invalidate_counts()
+
+
 func _physics_process(delta: float) -> void:
 	if puppet:
 		_puppet_process(delta)
 		return
+	_training(delta)
 	combat.tick(delta)
 	if stunned_left > 0.0 and life == Life.ALIVE:
 		stunned_left -= delta
@@ -1367,11 +1468,15 @@ func _do_work(target: Node3D, delta: float) -> void:
 			return
 		building.add_build(build_rate_for(building) * delta)
 		if is_wagon() and building.is_complete():
-			life = Life.DEAD
-			collision_layer = 0
-			set_selected(false)
-			Net.unit_event(self, "consumed")
-			queue_free()
+			remove_quietly()
+
+
+func remove_quietly() -> void:
+	life = Life.DEAD
+	collision_layer = 0
+	set_selected(false)
+	Net.unit_event(self, "consumed")
+	queue_free()
 
 
 func _hunting_range() -> float:

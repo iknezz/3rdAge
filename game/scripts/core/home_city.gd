@@ -549,17 +549,22 @@ func card_problem(player: int, card: String) -> String:
 
 func card_usable(card: String) -> bool:
 	for effect: Dictionary in Techs.entry(card).get("effects", []):
-		if SHIP_SUBTYPES.has(str(effect.get("subtype", "")).to_lower()):
+		var subtype := str(effect.get("subtype", "")).to_lower()
+		if SHIP_SUBTYPES.has(subtype) or subtype == Techs.SHIP_IF_TECH:
 			if not AssetCache.unit(str(effect.get("unittype", ""))).is_empty():
 				return true
 	return Techs.is_supported(card)
 
 
-func shipped(card: String) -> Array:
+func shipped(card: String, player := -1) -> Array:
 	var result: Array = []
+	var receiver := player if player >= 0 else GameConfig.local_player
 	for effect: Dictionary in Techs.entry(card).get("effects", []):
 		var subtype := str(effect.get("subtype", "")).to_lower()
-		if not SHIP_SUBTYPES.has(subtype):
+		if subtype == Techs.SHIP_IF_TECH:
+			if Techs.status(receiver, str(effect.get("tech", ""))) == "unobtainable":
+				continue
+		elif not SHIP_SUBTYPES.has(subtype):
 			continue
 		var unit_name := str(effect.get("unittype", ""))
 		var count := int(float(effect.get("amount", 1.0)))
@@ -602,14 +607,25 @@ func _physics_process(delta: float) -> void:
 
 
 func _deliver(player: int, card: String) -> void:
-	Techs.activate(player, card, false)
-	Net.world_event("tech", [player, card])
-	shipment_arrived.emit(player, card)
+	for receiver: int in receivers(player, card):
+		Techs.activate(receiver, card, false)
+		Net.world_event("tech", [receiver, card])
+		shipment_arrived.emit(receiver, card)
 
 
-func card_text(card: String) -> String:
+func receivers(player: int, card: String) -> Array[int]:
+	var result: Array[int] = [player]
+	if not (Techs.entry(card).get("flags", []) as Array).has(Techs.TEAM_FLAG) or GameConfig.team_of(player) == 0:
+		return result
+	for other: int in _match:
+		if other != player and not GameConfig.is_enemy(player, other) and Techs.has_player(other):
+			result.append(other)
+	return result
+
+
+func card_text(card: String, player := -1) -> String:
 	var parts: Array[String] = []
-	for item: Array in shipped(card):
+	for item: Array in shipped(card, player):
 		parts.append("%d %s" % [int(item[1]), str(AssetCache.unit(str(item[0])).get("display_name", item[0]))])
 	return ", ".join(parts)
 

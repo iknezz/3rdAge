@@ -413,7 +413,7 @@ func population(player: int) -> int:
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit and unit.player == player and unit.life != Unit.Life.DEAD:
-			total += unit.population
+			total += unit.population + (unit.queued_population() if not unit.train_queue.is_empty() else 0)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building and building.player == player:

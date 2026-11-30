@@ -2,6 +2,8 @@ class_name Modes
 extends Node
 
 const TICK := 0.5
+const AUTO_GATHER_TYPE := "AutoGather"
+static var _unit_gatherers: Dictionary = {}
 const DANCE := "Dance"
 const SPAWNER_DANCERS := 25
 const SPAWN_FALLBACK_POINTS := 30.0
@@ -173,6 +175,33 @@ func _physics_process(delta: float) -> void:
 	_tick()
 
 
+static func unit_gatherers(unit_name: String) -> Array:
+	if not _unit_gatherers.has(unit_name):
+		_unit_gatherers[unit_name] = Techs.tactic_actions(unit_name, AUTO_GATHER_TYPE).filter(func(action: Dictionary) -> bool:
+			return str(action.get("persistent", "0")) == "1" and str(action.get("active", "1")) == "0" and Techs._text(action.get("name")) != Economy.EXPORT_ACTION)
+	return _unit_gatherers[unit_name]
+
+
+func _unit_auto_gather(unit: Unit, action: Dictionary) -> void:
+	var rates := {}
+	var action_name := Techs._text(action.get("name"))
+	for entry: Variant in Techs._list(Techs.proto(unit.player, unit.unit_name).get("protoaction", [])):
+		if entry is Dictionary and str(entry.get("name", "")) == action_name:
+			for rate: Variant in Techs._list(entry.get("rate", [])):
+				if rate is Dictionary:
+					rates[str(rate.get("@type", ""))] = Techs._number(rate.get("#text", 0.0))
+	if rates.is_empty():
+		for rate: Variant in Techs._list(action.get("rate", [])):
+			if rate is Dictionary:
+				rates[str(rate.get("@type", ""))] = Techs._number(rate.get("#text", 0.0))
+	var pace := TICK * Economy.speed_factor(unit.player)
+	for kind: String in rates:
+		if kind == "XP":
+			HomeCity.add_xp(unit.player, float(rates[kind]) * pace)
+		elif Economy.KINDS.has(kind):
+			Economy.add(unit.player, kind, float(rates[kind]) * pace)
+
+
 static func unit_auras(unit_name: String) -> Array:
 	if not _unit_auras.has(unit_name):
 		_unit_auras[unit_name] = Techs.tactic_actions(unit_name, AURA_TYPE).filter(func(action: Dictionary) -> bool:
@@ -191,6 +220,9 @@ func _tick() -> void:
 		for action: Dictionary in unit_auras(source.unit_name):
 			if Techs.action_enabled(source.player, source.unit_name, Techs._text(action.get("name"))):
 				_unit_aura(source, action, factors, global_mods, auras)
+		for action: Dictionary in unit_gatherers(source.unit_name):
+			if Techs.action_enabled(source.player, source.unit_name, Techs._text(action.get("name"))):
+				_unit_auto_gather(source, action)
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building == null or building.dying or building.puppet or not building.is_complete():

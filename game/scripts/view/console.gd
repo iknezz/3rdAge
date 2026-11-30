@@ -4,6 +4,7 @@ extends Control
 signal menu_requested
 
 const ACTIVE_MODE_TINT := Color(1.0, 0.95, 0.6)
+const CALL_TO_ARMS := preload("res://scripts/sim/call_to_arms.gd")
 const REFRESH_INTERVAL := 0.15
 const ART := "art/ui/ingame/ingame/ingame_main"
 const BASE_SIZE := Vector2(1024, 256)
@@ -633,6 +634,14 @@ func _update_grid() -> void:
 						return
 					building.set_option(Building.TACTIC_OPTION, tactic_name)
 					session.notice.emit("%s: %s" % [building.display_name, Modes.label(tactic_name)])})
+		for command: Dictionary in CALL_TO_ARMS.commands_at(building):
+			var called := str(command["tech"])
+			entries.append({"tech": called, "cost": command["cost"], "locked": CALL_TO_ARMS.problem(building, called), "action": func() -> void:
+				var problem: String = CALL_TO_ARMS.use(building, called)
+				if problem != "":
+					session.notice.emit("Can't use %s: %s" % [Techs.display(called), problem])
+				elif not Net.is_client():
+					session.notice.emit(CALL_TO_ARMS.done_text(building, called))})
 		if Powers.current:
 			for ability: Dictionary in Powers.abilities_of(building.unit_name):
 				var power_name := str(ability["name"])
@@ -694,6 +703,20 @@ func _update_grid() -> void:
 					session.notice.emit("Can't build %s: %s" % [_display(unit_name), problem])
 				else:
 					session.placer.begin(unit_name)})
+	if building == null:
+		var trainer := _selected_trainer()
+		if trainer:
+			for trained: String in trainer.trains:
+				var price := Economy.price(player, trained)
+				var locked := Economy.age_problem(player, trained)
+				if locked == "":
+					locked = Economy.limit_problem(player, trained, 1)
+				entries.append({"unit": trained, "unit_train": true, "trainer": trainer, "cost": price, "locked": locked, "action": func() -> void:
+					var problem := trainer.train_unit(trained)
+					if problem != "":
+						session.notice.emit("Can't train %s: %s" % [_display(trained), problem])})
+			if not trainer.train_queue.is_empty():
+				entries.append({"label": "Cancel", "action": trainer.cancel_training})
 	var owner_id := building.get_instance_id() if building else 0
 	if owner_id != _page_owner:
 		_page_owner = owner_id
@@ -851,11 +874,25 @@ func _update_grid() -> void:
 			if count > 0 and Building.entry_name(building.queue[0]) == str(entry["unit"]):
 				bar.visible = true
 				_set_bar(bar, building.train_fraction())
+		if entry.get("unit_train", false) and is_instance_valid(entry["trainer"]):
+			var trainer_unit: Unit = entry["trainer"]
+			var waiting := trainer_unit.train_queue.count(str(entry["unit"]))
+			_cell_counts[index].text = str(waiting) if waiting > 0 else ""
+			if waiting > 0 and trainer_unit.train_queue[0] == str(entry["unit"]):
+				bar.visible = true
+				_set_bar(bar, trainer_unit.unit_train_fraction())
 		if entry.get("queued", false):
 			_cells[index].modulate = Color(0.75, 0.75, 0.6)
 			if building.queue[0] == Techs.PREFIX + str(entry["tech"]):
 				bar.visible = true
 				_set_bar(bar, building.train_fraction())
+
+
+func _selected_trainer() -> Unit:
+	for unit: Unit in session.rts.selected:
+		if is_instance_valid(unit) and unit.player == session.hero.player and unit.can_train():
+			return unit
+	return null
 
 
 func _selected_wagon() -> Unit:

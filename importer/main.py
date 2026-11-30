@@ -868,6 +868,7 @@ def run(args):
                 wanted_units.append(name)
         card_techs = homecity.card_names(homecity_section)
         extra_units = homecity.shipped_units(techs.TechTree(catalog.sources), card_techs) + homecity.nugget_units(nugget_section)
+        extra_units += homecity.power_units(catalog.sources) if civ_section else []
         extra_units += homecity.trade_units(catalog) + techs.alliance_units(catalog) + techs.army_units(catalog) if civ_section else []
         trade_section = homecity.read_trade_routes(catalog.sources) if civ_section else {}
         for name in extra_units:

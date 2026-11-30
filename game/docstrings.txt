@@ -3459,3 +3459,114 @@ dev/autotest.gd foot_slip, foot_watch, hero_glide, _measure_feet
     nav_probe prints at 0, 2, 5, 10, 20 and 40 s (--once: only at 0 s) the navmesh bakes, how far the hero
     and 64 spots around the Town Center (rings of 12 to 40 m) are from the navmesh, how many of the spots
     are deep water, and the ground, water surface and depth under the hero.
+dev/autotest.gd card_audit, _card_effect_class, card_effects, _card_snapshot, CARD_PROBE_UNITS
+    card_audit goes through every card of every nation's Home City (HomeCity.data civs) and sorts each
+    effect of the card's tech the way Techs._apply_effect and its consumers treat it: applied (ships, tech
+    status, names, revolution, tactics, trade route upgrades, player population, resources, trickles and
+    market, tech cost and research time, unit enable / action enable and the PROTO_SUBTYPES that _modify
+    changes), blocking (BLOCKING_EFFECTS, which make a card unavailable) or ignored (anything else, with
+    its target type and subtype). It writes card_audit.txt into the autotest folder (per nation: the
+    cards HomeCity.card_usable shows as unavailable, and the cards with effects that are not applied)
+    and prints how often each ignored effect occurs with examples. card_effects (--civ=..., optionally
+    --cards=a,b) raises the player to the Imperial Age, picks one card per effect kind of interest (or the
+    listed ones), spawns a unit the card's first unit effect targets (from the target itself or
+    CARD_PROBE_UNITS), delivers the card with HomeCity._deliver and prints what changed: resources, units
+    gained, trickles, population bonus, and the probe's hit points, speed, sight, ranged and melee damage,
+    gather rates, cost, train points and population count.
+Home City cards apply every effect (core/techs.gd, core/home_city.gd, main.gd, sim/unit.gd, sim/resource_site.gd, sim/modes.gd, sim/building.gd, sim/powers.gd, sim/call_to_arms.gd, view/console.gd, net/net.gd)
+    An audit of every card of every nation (dev/autotest.gd card_audit) found 155 cards that did only part of
+    what they say and 128 greyed out as "not available in 3rdAge yet"; now 2067 of 2068 card entries apply all
+    their effects (HCXPCavalryCombatIroquois names a tech that is not in the game's tech tree). What changed:
+    Shipments
+      - FreeHomeCityUnitIfTechObtainable (Techs.SHIP_IF_TECH) ships its unit unless the named tech is
+        unobtainable for the receiving player: the Indians' starting tech turns ypFreeIndianVillager on (+1
+        Villager with every Indian card), Conscript Sepoys turns it off and ypFreeIndianSepoy on (2 Sepoys
+        instead), each civ's starting tech turns on AAStandardStartingTechs / AANativeStartingTechs /
+        YPAAAsianStartingTechs (the TEAM wagon and fishing boat cards ship each player the right one), and
+        Royal Green Jackets turns on YPHCEnlistGurkhas (3 Gurkhas with every Consulate tech).
+        HomeCity.shipped(card, player) and card_text(card, player) take the receiving player.
+      - TEAM cards (flag TeamTech, Techs.TEAM_FLAG): HomeCity._deliver activates the card for the sender and
+        every allied player (HomeCity.receivers) and ships each of them the units.
+    Unit data effects (Techs._modify, PROTO_SUBTYPES, FIELDS)
+      - PopulationCount, BuildBounty, BuildingWorkRate (RATE_FIELDS: a missing rate counts as 1.0 on both
+        sides of a BasePercent change) are plain fields; units, buildings and the population count already
+        read populationcount and buildbounty from Techs.proto.
+      - AddTrain adds a unit to the target's train list (removes it with amount 0): buildings then train it
+        (Estates: Manors train Settlers; Ranching: Pens and Farms train Cows), and units that the card also
+        gives the Build action (ActionEnable Build) can build the listed buildings: Unit._read_proto gives a
+        unit with no Build rates of its own but an enabled tactic Build action CARD_BUILD_RATE (1.0) for every
+        building in its train list, which makes them special builders like wagons (console build panel).
+      - InventoryAmount changes a crate's initialresource; main._deliver_unit sets a shipped crate's amount
+        from the receiving player's data (ResourceSite.set_initial_amount; Silk Road 115).
+      - DamageForAllHandLogicActions changes the damage of every action with "hand" in its name.
+    Player effects (Techs._apply_player_effect)
+      - UnitRegenRate per unit type (Techs.regen_override, read by Unit._read_proto after the civ's unit_regen
+        rules; Boxer Rebellion: Irregulars and Sentries stop losing health).
+      - ActionAdd (Chinese musters): Techs.muster_requested; main._on_muster_requested looks up the named
+        Maintain action in every finished building of the given type and delivers its unit or army once.
+      - WorkRate on the player (Techs.workrate_factor): Herdable AutoGather multiplies livestock fattening.
+      - Market (buy and sell factors) counts as supported now; it was applied before but greyed the card.
+    One-shot and event effects (Techs._apply_effect)
+      - TransformUnit: Techs.transform_requested; main._on_transform_requested replaces every unit of the
+        old type with the new one in place (health share, facing and order queue kept; Unit.remove_quietly
+        removes the old one without a death).
+      - ResourceExchange: all of fromresource becomes toresource times multiplier.
+      - SetOnBuildingDeathTech: kept per player; main calls Techs.building_lost when one of the player's
+        buildings is destroyed, which emits units_granted for the tech (chance amount2 / 100, or amount),
+        delivered at the ruin (Call to Arms: an Irregular and a Sentry per lost building).
+    Cards the original engine handles (empty effect lists)
+      - A tech whose prerequisites include a Home City card (Techs.dependents_of) becomes obtainable once all
+        its prerequisites are active (_promote_dependents): Royal Decree cards open their Church techs.
+      - TRIBE_CARDS: Native Treaties and Native Crafts activate the NativeTreaty / ypNativeTreaty /
+        ypNativeTradeTreaty tech of every tribe the player is allied with (Techs.allied_tribes: natives whose
+        age tech is active) and ship its units or Export (units_granted).
+      - Intervention (CONSULATE_RELATIONS) activates ypConsulateRelations<Nation> of the current Consulate ally.
+      - POWER_CARDS: the Explorer's Hot Air Balloon and the Lakota War Chief's Swashbuckler blow (Counting
+        Coup) stay locked until their card is active (Techs.power_locked, Powers.unit_abilities).
+      - Effectless flag techs count as handled when another tech's effect names them (Techs.flag_techs) or
+        when they are commands with a cost (call to arms buttons).
+    Call to arms (sim/call_to_arms.gd, loaded with preload by console.gd and net.gd)
+      Town Center and Village command buttons that are techs with a cost (Levy, Conscription from Colonial
+      Militia, ypAmass and ypMarshal from Enlist Irregulars, ypPeasants and ypIrregulars from Village
+      Defenses) show in the building panel once the tech is active. The unit is the civ's temporary unit
+      (unit_regen rule with a negative rate) whose display name begins (NAME_STEM letters) a word of the
+      button's text; the count is the button's price over the unit's price (5 Minutemen, 15 Irregulars or
+      Sentries from a Town Center, 4 Sentries or 2 Irregulars from a Village). Pressing pays and delivers them
+      at the building; clients ask the host (Net.request_call_to_arms).
+    Supporting fixes
+      - Techs._effect_supported now matches what the code applies (tech cost and research time effects, tech
+        status changes to existing techs, ActionEnable on abstract types, the new effect types); is_supported
+        uses _engine_handled for cards without effects.
+      - Livestock read their fatten and experience rates from their owner's data (ResourceSite
+        _read_herd_rates, refreshed when claimed and by Techs._flush), so Wool Staple Ports and Goraksha count.
+      - Units auto-gather (Modes.unit_gatherers, _unit_auto_gather): persistent AutoGather tactic actions that
+        start switched off (switched on by a card, such as Grazing for Monks, camels and elephants) produce
+        their rate every TICK; the villagers' Export is left to Unit.
+      - Buildings only heal when their Heal action is enabled (Sacred Fields healed from the start).
+    Bakufu doubles the Daimyo's buildingworkrate, which sets how fast a Daimyo trains units (see Units that
+    train units).
+dev/autotest.gd card_mechanics, _unit_count, _first_building, _check, _deliver_card, CALL_TO_ARMS_SCRIPT
+    card_mechanics (--civ=british, french, ottomans, indians, chinese, japanese, xpsioux) delivers the cards
+    of the new mechanics in a match and prints PASS or FAIL with the numbers: Dance Hall, Estates, Ranching,
+    South Sea Bubble, Royal Decree, Hot Air Balloons, Native Treaties (with a Cherokee alliance), Spies,
+    Colonial Militia; Tirailleurs; Battlefield Construction, Silk Road; Indian +1 Villager, Call to Arms,
+    Dravidian Martial Arts, Conscript Sepoys, Dukkha Suffering, Grazing (gatherers removed first);
+    Northern Refugees, Boxer Rebellion, Village Defenses; Intervention, TEAM Castle Rickshaw for the sender
+    and an ally made for the test, Daimyo training timed before and after Bakufu; Counting Coup. Indians also check that Favorable Karma lets Monks train Tigers. card_audit now classifies effects with
+    Techs._effect_supported, so it reports exactly what the game applies.
+Units that train units (sim/unit.gd trains, train_queue, train_elapsed, train_rate, can_train, train_unit, cancel_training, queued_population, unit_train_time, unit_train_fraction, _training, TRAIN_QUEUE_UNITS, TRAINED_BUILDING_TYPE; main.gd spawn_trained_by; core/economy.gd population; view/console.gd _selected_trainer, unit_train entries; net/net.gd request_unit_train, request_unit_cancel, _unit_train, _unit_cancel)
+    A unit's train list holds both what it builds (buildings) and what it trains (units). Unit._read_proto
+    keeps the units that the player can train (Economy.trainable_for, asked only when the list holds a
+    non-building) as trains: Japanese Daimyo and Shoguns train their soldiers, Monks train their pets
+    (Favorable Karma adds Tigers), War Chiefs train wolves and coyotes with their cards, Galleons, Fluyts,
+    Atakabune, Fuchuan and Wokou junks train the units in their lists (Spanish Gold adds Buccaneers to the
+    Galleon). There is no Train action in the tactics, so the only gate, as for buildings, is that the unit is
+    enabled for the player. train_unit checks age, build limit, population (queued units count in
+    Economy.population) and cost like Building.train, queues up to TRAIN_QUEUE_UNITS; _training advances the
+    first one by delta times train_rate (the unit's buildingworkrate, 1.0 when missing; Bakufu doubles it for
+    Daimyo) times the game speed and the Modes train factor, and main.spawn_trained_by places the finished
+    unit (or an army's members, or livestock) in rows behind the trainer; land units trained by a ship are
+    brought ashore by the deep water rescue. The building panel shows the trainer's units (unit_train
+    entries with a queue count and progress bar) and Cancel when no building is selected; clients ask the
+    host. Tested with card_mechanics --civ=japanese: an Ashigaru from a Daimyo took 33.0 s, 16.5 s after
+    Bakufu; --panel saves daimyo_panel.png with the Daimyo selected and units queued.

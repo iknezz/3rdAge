@@ -13,6 +13,7 @@ CIV_SOURCES = units.CIV_SOURCES
 AGE_TECHS = {"colonialize": 1, "fortressize": 2, "industrialize": 3, "imperialize": 4}
 AGE_KEYS = {"age0": 0, "age1": 1, "age2": 2, "age3": 3, "age4": 4}
 DROPPED_EFFECTS = {"textoutput"}
+LINKING_EFFECTS = {"techstatus", "setonbuildingdeathtech"}
 TECHS_FILE = "techs.json"
 TECHS_FORMAT = 2
 COMMAND_SOURCES = ["data/protounitcommands.xml.xmb", "data/protounitcommands.xml"]
@@ -79,8 +80,10 @@ class TechTree:
     def linked(self, tech):
         names = list(self.prereqs(tech))
         for effect in self.effects(tech):
-            if (attr(effect, "type", "") or "").lower() == "techstatus" and units.text(effect):
+            if (attr(effect, "type", "") or "").lower() in LINKING_EFFECTS and units.text(effect):
                 names.append(units.text(effect))
+            if attr(effect, "tech", ""):
+                names.append(attr(effect, "tech", ""))
         return names
 
 

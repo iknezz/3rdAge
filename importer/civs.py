@@ -13,7 +13,7 @@ MAX_CHAIN = 40
 CHAIN_DEPTH = 12
 WALL_ENTRY = "WallStraight5"
 WATER_BUILDINGS = ["Dock"]
-SKIPPED_UNITS = ["Sheep", "xpSpy", "xpPetard"]
+SKIPPED_UNITS = ["Sheep", "xpPetard"]
 
 
 def tech_name(civ):
