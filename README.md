@@ -24,16 +24,16 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.10**
-> - 🚶 **Original animation pace:** walking and running animations play at their own pace again, as in v0.2.8
+> **🆕 New in v0.2.11**
+> - 🃏 **Every Home City card works:** Indian cards bring their extra Villager, TEAM cards reach your allies, and cards that were greyed out or did only half their job now do it all (Royal Decree, Native Treaties, transforms, resource exchanges, musters, Estates, Ranching and many more)
+> - ⚔️ **Units that train units:** train soldiers from a Japanese Daimyo or Shogun, pets from Monks and War Chiefs, and troops from Galleons, Fluyts and Asian warships
+> - 📯 **Call to arms:** Colonial Militia, Enlist Irregulars and Village Defenses call Minutemen, Sentries and Irregulars from your Town Centers and Villages
 >
 > **Since v0.2.8**
-> - 🛑 **No more sliding:** your Explorer and your units are no longer pushed backwards while they walk and run, and units following you walk around trees
-> - 👣 **Smooth movement:** soldiers and villagers move smoothly instead of in little jolts
-> - 🏞️ **Great Lakes fixed:** both bases stand on dry land beside the lake instead of under water
-> - 🧗 **F to climb:** climb onto your wall posts and man your Outposts, War Huts and Castles
+> - 🛑 **No more sliding:** your Explorer and your units are no longer pushed backwards while they walk and run, and soldiers and villagers move smoothly
+> - 🏞️ **Great Lakes fixed** and 🧗 **F to climb** your wall posts and watchtowers
 >
-> Full notes: **[v0.2.10 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.10)** · No importer run needed from v0.2.9; from v0.2.8, run it once so Great Lakes is regenerated.
+> Full notes: **[v0.2.11 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.11)** · Updating? Run the importer once, so the Spy and the Hot Air Balloon are in your cache.
 
 ## ✨ Highlights
 
@@ -176,7 +176,7 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever; the settlers who built it start farming it right away.
 
-**Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once, side by side. A building queues up to 25 units, as far as your resources and houses allow.
+**Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once, side by side. Some units train too: select a Japanese Daimyo or Shogun, a Monk, a War Chief or a Galleon, Fluyt or Asian warship, and its units appear in the panel. A building queues up to 25 units, as far as your resources and houses allow.
 
 **Gathering:** your starting settlers open the crates beside the Town Center first. Every bush, tree, mine, carcass and field has its own free work spots; settlers each take one, spread around a cluster, pick reachable trees at a forest's edge, and move on to the next resource when one is full. A settler who finishes a building walks on to the nearest unfinished one.
 
@@ -190,7 +190,7 @@ In RTS view the bottom console shows the minimap (click to move the camera), pop
 
 **Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
 
-**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
+**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later, and a TEAM card reaches every ally too. Every card does what its text says. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
 
 **Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour, citizens strolling the streets and, in the native cities, the chief, elders and craftsmen at their work. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match). **Walk** puts your explorer (or War Chief, or monk) in the city: walk its streets and harbour with W A S D, Shift runs, and Walk again or Esc brings the city view back.
 
