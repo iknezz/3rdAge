@@ -3410,31 +3410,8 @@ Stride matches speed (view/unit_visual.gd configure_locomotion, set_locomotion_s
     moving slowly (followers settling into their slot, units nudged aside by the avoidance) showed mostly
     the standing pose and slid over the ground. A second walk point at SLOW_WALK_POINT (30 %) of the
     walking speed makes any real movement show the walk, and a time scale after the blend space
-    ("loco_speed") sets the stride to the speed. loco_state() calls a unit idle below 15 % of its
-    walking speed.
-    Clip ground speed (view/unit_visual.gd clip_ground_speed, clip_speed, _stride_scale, stride_scale,
-    _clip_speeds, _travel_speeds, _travel_stride, CLIP_SAMPLES, GROUND_BAND, STANCE_BAND,
-    MIN_FOOT_TRAVEL, MIN_CLIP_SPEED, MAX_STRIDE_SCALE)
-    The AoE3 walk and run clips play in place (Bip01 does not travel, there is no master root motion)
-    and carry no speed of their own, and the unit data only gives maxvelocity and maxrunvelocity. Played
-    at their own rate the walks were made for 1 to 2.3 m/s (the Musketeer's march_rifleman 1.6, the
-    Pikeman's 1.5) while the units walk at 3.4 to 4.25 m/s, so the body glided over feet that stepped
-    far too slowly (planted foot moving forward 1.8 to 3.2 m/s). clip_ground_speed measures a clip from
-    its own keys: it poses the skeleton (rest pose where a bone has no track) at CLIP_SAMPLES (48) times
-    over the loop, in the visual's frame (model scale and the half turn included), takes the bones that
-    get within GROUND_BAND (6 cm) of the lowest point and travel at least MIN_FOOT_TRAVEL sideways (feet,
-    toes, a horse's hooves), and of every step where such a bone stays within STANCE_BAND (3 cm) of its
-    own lowest point it takes the backward speed (+z, toward the unit's back; signed, so the frames where
-    a foot already swings forward do not count as fast stance) and returns the median. clip_speed caches
-    it per library clip (the charge stance's walk and run too). _stride_scale plays the walk clip at
-    speed / its ground speed up to the walking speed, blends toward the run clip's ground speed between
-    walking and running speed (the blend space mixes both clips there), keeps at least MIN_STRIDE_SCALE
-    of the walking cadence when slow, 1 when still, and is limited to MAX_STRIDE_SCALE (5); a clip
-    without a usable measurement (below MIN_CLIP_SPEED) counts as made for the unit's own speed. The
-    travel model's player is advanced by delta times _travel_stride, the same rule for its current clip.
-    unit_sounds.gd _footsteps advances the footstep phase by stride_scale() too, so steps stay on the
-    feet. Planted foot slip with dev/autotest.gd foot_slip after this: hero walk +0.00, Settler,
-    Pikeman, Musketeer walks and the Pikeman and Musketeer runs within 0.03 m/s, Hussar within 0.21.
+    ("loco_speed", speed / walking speed, at least MIN_STRIDE_SCALE, 1 when still or faster than a walk)
+    slows the stride to the speed. loco_state() calls a unit idle below 15 % of its walking speed.
 Facing while pushed (sim/unit.gd NUDGE_FACE_SPEED, BACKING_DOT)
     A unit without a move order of its own now also turns to face its movement when the avoidance pushes
     it faster than NUDGE_FACE_SPEED (35 %) of its walking speed, or moves against its facing (BACKING_DOT);
@@ -3469,8 +3446,8 @@ dev/autotest.gd foot_slip, foot_watch, hero_glide, _measure_feet
     _measure_feet how fast the planted foot (toe or foot bones, its lowest 3 cm; for rigs without them,
     such as horses, the leaf bones at the bottom of the rest pose) moves over the ground along the facing
     (median of the steps), the ground speed the clip effectively had, the time scale that would match it,
-    how far the pelvis drifts ahead of or behind the unit, the visual's measured clip speeds and stride
-    scale, how many frames advanced the animation and the time scale the tree really used. While it
+    how far the pelvis drifts ahead of or behind the unit, how many frames advanced the animation and the
+    time scale the tree really used. While it
     measures a unit it sets is_hero so the visual animates every frame (otherwise a unit far from the
     camera animates every 3rd or 5th frame), and it only samples frames in which the visual advanced. foot_watch hands the controls to the player and prints the same for the hero every 1.5 s
     while he moves. hero_glide gives up to 10 of the player's units within 60 m a follow order in slots

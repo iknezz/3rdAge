@@ -137,17 +137,7 @@ var _travel_player: AnimationPlayer = null
 const TRAVEL_FADE := 0.2
 const SLOW_WALK_POINT := 0.3
 const MIN_STRIDE_SCALE := 0.3
-const MAX_STRIDE_SCALE := 5.0
 const STILL_SPEED := 0.05
-const CLIP_SAMPLES := 48
-const GROUND_BAND := 0.06
-const STANCE_BAND := 0.03
-const MIN_FOOT_TRAVEL := 0.05
-const MIN_CLIP_SPEED := 0.2
-var _clip_speeds: Dictionary = {}
-var _travel_speeds: Dictionary = {}
-var _stride := 1.0
-var _travel_stride := 1.0
 const ROOT_BONE := "master"
 
 
@@ -254,9 +244,6 @@ func _build_travel() -> void:
 	made.name = "Travel"
 	made.scale = model.scale
 	made.rotation = model.rotation
-	for state: String in ["walk", "run"]:
-		if library.has_animation(state):
-			_travel_speeds[state] = clip_ground_speed(library.get_animation(state), found[0] as Skeleton3D, made.transform * _path_transform(made, found[0] as Node3D), String(made.get_path_to(found[0] as Node)))
 	add_child(made)
 	apply_team_color(made, player)
 	_travel = made
@@ -463,112 +450,16 @@ func configure_locomotion(walk_speed: float, run_speed: float) -> void:
 func set_locomotion_speed(speed: float) -> void:
 	if sounds:
 		sounds.speed = speed
+	if tree:
+		tree.set("parameters/loco/blend_position", speed)
+		var stride := 1.0 if speed < STILL_SPEED or speed >= _walk_speed else clampf(speed / maxf(_walk_speed, 0.1), MIN_STRIDE_SCALE, 1.0)
+		tree.set("parameters/loco_speed/scale", stride)
 	if speed < _walk_speed * SLOW_WALK_POINT * 0.5:
 		_loco_state = "idle"
 	elif speed < (_walk_speed + _run_speed) * 0.5 or not _loco_keys.has("run"):
 		_loco_state = "walk"
 	else:
 		_loco_state = "run"
-	_stride = _stride_scale(speed)
-	if tree:
-		tree.set("parameters/loco/blend_position", speed)
-		tree.set("parameters/loco_speed/scale", _stride)
-	if _travel_player:
-		var travel_clip := float(_travel_speeds.get(_loco_state, 0.0))
-		_travel_stride = 1.0 if _loco_state == "idle" or travel_clip < MIN_CLIP_SPEED else clampf(maxf(speed, _walk_speed * MIN_STRIDE_SCALE) / travel_clip, MIN_STRIDE_SCALE, MAX_STRIDE_SCALE)
-
-
-func stride_scale() -> float:
-	if _travel and _travel.visible and _travel_player:
-		return _travel_stride
-	return _stride
-
-
-func clip_speed(state: String) -> float:
-	var key := state
-	if _stance != "" and _library.has_animation("%s_%s" % [_stance, state]):
-		key = "%s_%s" % [_stance, state]
-	if not _clip_speeds.has(key):
-		_clip_speeds[key] = clip_ground_speed(_library.get_animation(key), skeleton, model.transform * _path_transform(model, skeleton), String(model.get_path_to(skeleton))) if _library.has_animation(key) and skeleton else 0.0
-	return float(_clip_speeds[key])
-
-
-func _stride_scale(speed: float) -> float:
-	if speed < STILL_SPEED:
-		return 1.0
-	var walk_clip := clip_speed("walk")
-	if walk_clip < MIN_CLIP_SPEED:
-		walk_clip = _walk_speed
-	var natural := walk_clip
-	if locomotion_names.has("run") and _run_speed > _walk_speed + 0.01 and speed > _walk_speed:
-		var run_clip := clip_speed("run")
-		if run_clip < MIN_CLIP_SPEED:
-			run_clip = _run_speed
-		natural = lerpf(walk_clip, run_clip, clampf((speed - _walk_speed) / (_run_speed - _walk_speed), 0.0, 1.0))
-	return clampf(maxf(speed, _walk_speed * MIN_STRIDE_SCALE) / maxf(natural, 0.01), MIN_STRIDE_SCALE, MAX_STRIDE_SCALE)
-
-
-static func clip_ground_speed(animation: Animation, bones: Skeleton3D, frame: Transform3D, skeleton_path: String) -> float:
-	if animation == null or bones == null or bones.get_bone_count() == 0 or animation.length <= 0.0:
-		return 0.0
-	var count := bones.get_bone_count()
-	var tracks: Array = []
-	for bone in count:
-		var path := NodePath("%s:%s" % [skeleton_path, bones.get_bone_name(bone)])
-		tracks.append([animation.find_track(path, Animation.TYPE_POSITION_3D), animation.find_track(path, Animation.TYPE_ROTATION_3D), animation.find_track(path, Animation.TYPE_SCALE_3D)])
-	var order: Array[int] = []
-	var waiting: Array = Array(bones.get_parentless_bones())
-	while not waiting.is_empty():
-		var bone: int = waiting.pop_front()
-		order.append(bone)
-		waiting.append_array(Array(bones.get_bone_children(bone)))
-	var points: Array[PackedVector3Array] = []
-	for sample in CLIP_SAMPLES:
-		var time := animation.length * sample / CLIP_SAMPLES
-		var poses: Array[Transform3D] = []
-		poses.resize(count)
-		var placed := PackedVector3Array()
-		placed.resize(count)
-		for bone: int in order:
-			var rest := bones.get_bone_rest(bone)
-			var found: Array = tracks[bone]
-			var origin: Vector3 = animation.position_track_interpolate(found[0], time) if found[0] >= 0 else rest.origin
-			var turn: Quaternion = animation.rotation_track_interpolate(found[1], time) if found[1] >= 0 else rest.basis.get_rotation_quaternion()
-			var size: Vector3 = animation.scale_track_interpolate(found[2], time) if found[2] >= 0 else rest.basis.get_scale()
-			var local := Transform3D(Basis(turn) * Basis.from_scale(size), origin)
-			var parent := bones.get_bone_parent(bone)
-			poses[bone] = poses[parent] * local if parent >= 0 else local
-			placed[bone] = frame * poses[bone].origin
-		points.append(placed)
-	var minima := PackedFloat32Array()
-	minima.resize(count)
-	minima.fill(INF)
-	var lowest := INF
-	for placed: PackedVector3Array in points:
-		for bone in count:
-			minima[bone] = minf(minima[bone], placed[bone].y)
-	for bone in count:
-		lowest = minf(lowest, minima[bone])
-	var step := animation.length / CLIP_SAMPLES
-	var speeds := PackedFloat32Array()
-	for bone in count:
-		if minima[bone] > lowest + GROUND_BAND:
-			continue
-		var reach := AABB(points[0][bone], Vector3.ZERO)
-		for placed: PackedVector3Array in points:
-			reach = reach.expand(placed[bone])
-		if Vector2(reach.size.x, reach.size.z).length() < MIN_FOOT_TRAVEL:
-			continue
-		for sample in CLIP_SAMPLES:
-			var a: Vector3 = points[sample][bone]
-			var b: Vector3 = points[(sample + 1) % CLIP_SAMPLES][bone]
-			if a.y > minima[bone] + STANCE_BAND or b.y > minima[bone] + STANCE_BAND:
-				continue
-			speeds.append((b.z - a.z) / step)
-	if speeds.size() < 3:
-		return 0.0
-	speeds.sort()
-	return speeds[speeds.size() / 2]
 
 
 func locomotion_blend() -> float:
@@ -879,7 +770,7 @@ func _process(frame_delta: float) -> void:
 		_update_aim_offset()
 	_refresh_attachments()
 	if _travel and _travel.visible:
-		_travel_player.advance(delta * _travel_stride)
+		_travel_player.advance(delta)
 	_push_weapons(delta)
 	_ground_auras()
 
