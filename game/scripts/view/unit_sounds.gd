@@ -152,7 +152,7 @@ func _footsteps(delta: float) -> void:
 	if times.is_empty() or length <= 0.0:
 		return
 	var before := _step_phase
-	_step_phase = fmod(_step_phase + delta / length, 1.0)
+	_step_phase = fmod(_step_phase + delta * visual.stride_scale() / length, 1.0)
 	for step: Array in times:
 		var time: float = step[0]
 		var crossed := (before < time and time <= _step_phase) if _step_phase >= before else (time > before or time <= _step_phase)

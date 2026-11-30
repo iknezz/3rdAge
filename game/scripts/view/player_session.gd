@@ -121,7 +121,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			use_power(index)
 			get_viewport().set_input_as_handled()
 			return
-	if event.is_action_pressed("board") and not in_rts():
+	if event.is_action_pressed("climb") and not in_rts() and vessel == null:
+		if hero.perch:
+			climb_down()
+		elif nearest_perch():
+			climb_up(nearest_perch())
+		else:
+			notice.emit("No wall post or watchtower of yours close enough (%s)." % GameConfig.key_name("climb"))
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("board") and not in_rts():
 		if vessel:
 			go_ashore()
 		elif hero.perch:
@@ -216,9 +224,9 @@ func climb_up(building: Building) -> void:
 		if rig.mode != CameraRig.Mode.THIRD_PERSON:
 			rig.set_mode(CameraRig.Mode.THIRD_PERSON)
 		rig.distance = building.radius * 2.0 + TOWER_CAMERA_DISTANCE
-		notice.emit("You man the %s: aim and left-click to fire its guns (reloads every %.1f s). G to leave." % [building.display_name, building.ranged_rate])
+		notice.emit("You man the %s: aim and left-click to fire its guns (reloads every %.1f s). %s to leave." % [building.display_name, building.ranged_rate, GameConfig.key_name("climb")])
 	else:
-		notice.emit("On top of the %s: aim and fire down at the enemy. G to climb down." % building.display_name)
+		notice.emit("On top of the %s: aim and fire down at the enemy. %s to climb down." % [building.display_name, GameConfig.key_name("climb")])
 
 
 func climb_down() -> void:

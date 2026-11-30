@@ -53,7 +53,7 @@ var ranged_bonus: Dictionary = {}
 var _fire_cooldown := 0.0
 const PERCH_POST := "post"
 const PERCH_TOWER := "tower"
-const TOWER_WORDS := ["outpost", "tower"]
+const TOWER_WORDS := ["outpost", "tower", "warhut", "castle"]
 const TOWER_PLATFORM := 0.5
 const MANNED_POINT := 0.8
 const MANUAL_AIM_REACH := 3.0
@@ -868,7 +868,7 @@ func perch_kind() -> String:
 	if not is_complete() or dying or not is_targetable():
 		return ""
 	var lowered := unit_name.to_lower()
-	if lowered.contains(TOWER_WORDS[0]) or lowered.contains(TOWER_WORDS[1]):
+	if not Techs.types_of(unit_name).has(Economy.WONDER_TYPE) and TOWER_WORDS.any(func(word: String) -> bool: return lowered.contains(word)):
 		return PERCH_TOWER
 	if Placement.is_wall(unit_name) and absf(Placement.footprint(unit_name) - Placement.footprint_depth(unit_name)) < 0.01:
 		return PERCH_POST

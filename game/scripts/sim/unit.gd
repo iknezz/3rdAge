@@ -25,6 +25,8 @@ const AVOIDANCE_MAX_NEIGHBORS := 12
 const AVOIDANCE_TIME_HORIZON := 1.0
 const FACE_MIN_SPEED := 0.3
 const IDLE_NUDGE_FACTOR := 0.5
+const NUDGE_FACE_SPEED := 0.35
+const BACKING_DOT := -0.2
 const BUSY_SPEED_FACTOR := 0.25
 const RELOAD_SPEED_FACTOR := 0.6
 const REVIVE_CHECK_INTERVAL := 0.5
@@ -133,6 +135,7 @@ const UNSTICK_MAX := 2.5
 var _passed_waypoint := Vector3.INF
 var _unstick_clock := 0.0
 var _unstick_best := INF
+var _unstick_from := Vector3.INF
 var _blocked_time := 0.0
 var _glide_to := Vector3.INF
 var _glide_left := 0.0
@@ -625,6 +628,13 @@ func steer_towards(point: Vector3) -> Vector3:
 
 func _unstick(delta: float, move_dir: Vector3) -> void:
 	var wants_to_move := move_dir.length() > 0.01
+	if controller is DirectController:
+		_glide_left = 0.0
+		_glide_to = Vector3.INF
+		_blocked_time = 0.0
+		_unstick_best = INF
+		_unstick_from = Vector3.INF
+		return
 	if _glide_left > 0.0:
 		_glide_left -= delta
 		var gap := _glide_to - global_position
@@ -645,14 +655,19 @@ func _unstick(delta: float, move_dir: Vector3) -> void:
 	if not wants_to_move or puppet:
 		_blocked_time = 0.0
 		_unstick_best = INF
+		_unstick_from = Vector3.INF
 		return
 	_unstick_clock -= delta
 	if _unstick_clock > 0.0:
 		return
 	_unstick_clock = UNSTICK_CHECK
 	var remaining := Vector2(agent.target_position.x - global_position.x, agent.target_position.z - global_position.z).length()
-	if remaining < _unstick_best - UNSTICK_PROGRESS:
+	var heading := Vector3(move_dir.x, 0.0, move_dir.z).normalized()
+	var travelled := global_position - _unstick_from if _unstick_from != Vector3.INF else Vector3.ZERO
+	travelled.y = 0.0
+	if remaining < _unstick_best - UNSTICK_PROGRESS or travelled.dot(heading) >= UNSTICK_PROGRESS or _unstick_from == Vector3.INF:
 		_unstick_best = remaining
+		_unstick_from = global_position
 		_blocked_time = 0.0
 	else:
 		_blocked_time += UNSTICK_CHECK
@@ -660,19 +675,21 @@ func _unstick(delta: float, move_dir: Vector3) -> void:
 		return
 	_blocked_time = 0.0
 	_unstick_best = INF
+	_unstick_from = Vector3.INF
 	var closest := NavigationServer3D.map_get_closest_point(agent.get_navigation_map(), global_position)
 	var aside := Vector2(closest.x - global_position.x, closest.z - global_position.z).length()
-	if aside > UNSTICK_OFF_MESH or absf(closest.y - NAV_FLOAT - global_position.y) > UNSTICK_OFF_HEIGHT:
-		var beyond := _path_point_ahead(closest)
-		_start_glide(beyond if beyond != Vector3.INF else closest)
-		return
 	var bump := move_and_collide(Vector3(move_dir.x, 0.0, move_dir.z).normalized() * UNSTICK_PROBE, true)
-	if bump == null:
-		return
-	var blocker := bump.get_collider() as Unit
+	var wall := bump != null and bump.get_normal().y < cos(floor_max_angle)
+	var blocker := bump.get_collider() as Unit if wall else null
 	if blocker:
 		if not GameConfig.is_enemy(player, blocker.player):
 			blocker.make_way(self, move_dir)
+		return
+	if absf(closest.y - NAV_FLOAT - global_position.y) > UNSTICK_OFF_HEIGHT or (aside > UNSTICK_OFF_MESH and wall):
+		var beyond := _path_point_ahead(closest)
+		_start_glide(beyond if beyond != Vector3.INF else closest)
+		return
+	if not wall:
 		return
 	var ahead := _path_point_ahead(global_position)
 	if ahead != Vector3.INF:
@@ -706,6 +723,8 @@ func make_way(pusher: Unit, heading: Vector3) -> void:
 
 
 func _start_glide(point: Vector3) -> void:
+	if Vector2(point.x - global_position.x, point.z - global_position.z).length() > UNSTICK_HOP + UNSTICK_AHEAD:
+		return
 	_glide_to = point
 	_glide_left = UNSTICK_MAX
 	_glide_span = Vector2(point.x - global_position.x, point.z - global_position.z).length()
@@ -987,24 +1006,26 @@ func _physics_process(delta: float) -> void:
 		_rest_check = REST_CHECK
 		var stride := 1 if controller is DirectController else MOVE_STRIDE
 		if (Engine.get_physics_frames() + get_instance_id()) % stride == 0:
-			velocity *= stride
 			move_and_slide()
-			velocity /= stride
 			_rescue_fall()
 			var below := _unit_below()
 			if below:
 				_step_off(below)
 			if wants_to_move:
 				_nudge_blockers(horizontal)
+		elif not is_on_wall():
+			global_position += velocity * delta
 	else:
 		velocity = Vector3.ZERO
 	_unstick(delta, intent.move)
 	var face := intent.face
-	if face == Vector3.ZERO and horizontal.length() > FACE_MIN_SPEED and intent.move.length() > 0.1:
+	var forward := -global_basis.z
+	var backing := horizontal.length() > FACE_MIN_SPEED and Vector2(horizontal.x, horizontal.z).normalized().dot(Vector2(forward.x, forward.z).normalized()) < BACKING_DOT
+	if face == Vector3.ZERO and horizontal.length() > FACE_MIN_SPEED and (intent.move.length() > 0.1 or horizontal.length() > walk_speed * NUDGE_FACE_SPEED or backing):
 		face = horizontal
 	if face != Vector3.ZERO:
 		var target_yaw := atan2(-face.x, -face.z)
-		var rate := GameConfig.TURN_RATE_FAST if intent.turn_fast else TURN_RATE
+		var rate := GameConfig.TURN_RATE_FAST if intent.turn_fast or (backing and face == horizontal) else TURN_RATE
 		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-rate * delta))
 	if visual:
 		visual.set_locomotion_speed(horizontal_speed())

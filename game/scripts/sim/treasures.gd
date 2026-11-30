@@ -9,6 +9,7 @@ const COLLECT_RANGE := 2.6
 const GUARD_RANGE := 16.0
 const LEASH := 20.0
 const GUARD_RING := 2.2
+const GUARD_CLEARANCE := 1.0
 const NEAR_SHARE := 0.22
 const FAR_SHARE := 0.45
 const COLLECTED_LINGER := 15.0
@@ -155,7 +156,7 @@ func _place(nugget: Dictionary, at: Vector3, yaw: float) -> void:
 			if AssetCache.unit(unit_name).is_empty():
 				continue
 			var angle := TAU * index / maxi(entries.size(), 1) + yaw
-			var post := at + Vector3(cos(angle), 0.0, sin(angle)) * GUARD_RING
+			var post := at + Vector3(cos(angle), 0.0, sin(angle)) * maxf(GUARD_RING, reach * sqrt(2.0) + GUARD_CLEARANCE)
 			var guard: Unit = world.spawn(unit_name, post, {}, GameConfig.GUARDIAN_PLAYER)
 			guard.set_controller(AIController.new())
 			guard.set_meta("post", post)

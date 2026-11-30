@@ -7,7 +7,7 @@ const WIDTH := 640.0
 const HEIGHT := 520.0
 const ACTION_LABELS := [
 	["move_forward", "Move forward"], ["move_back", "Move back"], ["move_left", "Move left"], ["move_right", "Move right"],
-	["run", "Run"], ["weapon_ranged", "Musket"], ["weapon_melee", "Sword"], ["torch", "Throw torches at a building (hold)"], ["board", "Board a ship / go ashore"], ["broadside", "Ship: fire a broadside"], ["power_1", "Hero power 1"], ["power_2", "Hero power 2"], ["power_3", "Hero power 3"],
+	["run", "Run"], ["weapon_ranged", "Musket"], ["weapon_melee", "Sword"], ["torch", "Throw torches at a building (hold)"], ["board", "Board a ship / go ashore"], ["climb", "Climb a wall post / enter or leave a watchtower"], ["broadside", "Ship: fire a broadside"], ["power_1", "Hero power 1"], ["power_2", "Hero power 2"], ["power_3", "Hero power 3"],
 	["power_4", "Hero power 4"], ["power_5", "Hero power 5"], ["power_6", "Hero power 6"], ["toggle_view", "1st / 3rd person"],
 	["swap_shoulder", "Swap shoulder"], ["fov_down", "Narrower view (1st person)"], ["fov_up", "Wider view (1st person)"],
 	["toggle_rts", "Hero / RTS view"], ["build_menu", "Build menu"], ["home_city", "Home City shipments"], ["squad_menu", "Squad order wheel (hold)"],

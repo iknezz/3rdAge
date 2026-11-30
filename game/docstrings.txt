@@ -2559,8 +2559,13 @@ scripts/view/shader_warmup.gd (ShaderWarmup)
 Big battles (project.godot, sim/unit.gd MOVE_STRIDE, view/unit_visual.gd)
     The stress test showed each slow frame running up to eight physics steps to catch up, which made the
     next frame slower again. physics/common/max_physics_steps_per_frame is 3: under load the game runs a
-    little slower instead of collapsing. Units without direct control move every second physics step
-    with twice the velocity (staggered by instance id, physics interpolation keeps them smooth). Unit
+    little slower instead of collapsing. Units without direct control run move_and_slide (with its
+    collision tests) every second physics step, staggered by instance id. In between they move along
+    their velocity without a collision test (unless the last move_and_slide left them against a wall).
+    They used to stand still on the in-between step and move twice as far on the next, which physics
+    interpolation showed as a body pulsing forward at 30 Hz over smoothly animated legs: the NPC sliding
+    players saw. Same frame rates in stress300 (300 fighting in RTS view 18.2 -> 17.6 fps, third person
+    17.9 -> 17.5, standing 23.5 -> 25.3, background window). Unit
     visuals outside the camera view advance their animation every ANIM_HIDDEN_STEP (6th) frame, within
     ANIM_NEAR (25 m) every frame, then every 3rd and 5th. 300 fighting units in RTS view 9.9 -> 26.5 fps,
     300 standing 61 -> 81 fps, fighting in third person 13.8 -> 17.5 fps (there rendering 4 000 draw calls
@@ -2661,6 +2666,11 @@ Treasures (sim/treasures.gd is_treasure_spot, _add_walls, _text, _remove; main.g
     by the footprint so they can still be collected from outside. A collected treasure stays
     COLLECTED_LINGER (15 s), then shrinks away. The message fills AoE3's numbered placeholders: %1s the
     player's name, %2d the amount, %3s the resource (Coin, Food, Wood) or the unit it gave.
+    Guardians stand on a ring around the treasure of GUARD_RING (2.2 m), or, when the treasure has
+    walls, of the walls' corner distance (reach times the square root of 2) plus GUARD_CLEARANCE (1 m).
+    With the fixed 2.2 m ring the guardians of larger treasures were spawned, and kept returning to their
+    post, inside the box of walls: the physics threw them out about a metre in one frame (a guardian
+    alligator on Texas jumped 1.1 m and 0.7 m within 2.4 s in the --motion-log).
 Fog over routes, treasures and travellers (world/fog_of_war.gd adopt, SCENERY_GROUP, MOVER_GROUP; world/trade_routes.gd attach_fog, _fogged; shaders/route_fog*.gdshader)
     The road ribbons and train rails use their own shaders that read the fog map like the terrain: not
     drawn where the player has not explored, darkened where explored but out of sight
@@ -3303,6 +3313,45 @@ Units stuck on terrain (sim/unit.gd steer_towards, NAV_FLOAT, WAYPOINT_OVERHEAD,
       point less NAV_FLOAT; _glide_span gives the share of the way) and ends exactly on it; physics moves
       are skipped meanwhile, as the colliders would push it back.
       - on the navmesh and the test move hits a friendly unit: that unit is asked to make way.
+    Fixes after the hero and his followers were pushed backwards while walking and running (seen in the
+    --motion-log on Texas: every push was an unstick glide, 3 m at walking speed, the unit's own velocity
+    zero):
+      - A unit steered with the keys (DirectController: the hero, a remote player's hero) never unsticks:
+        it sets no path, so agent.target_position was a stale point, it never "got closer" to it and was
+        glided along an old path after every 1.5 s of free running. Any glide still running when the
+        player takes over is cancelled.
+      - Moving UNSTICK_PROGRESS along its move direction since the last check that counted as progress
+        (_unstick_from) is progress too. A follower keeps the same distance to its slot while the leader
+        walks, so the distance to the target never shrank and followers were glided over and over.
+      - The test move's hit only counts when it is a wall: a contact whose normal is within floor_max_angle
+        of up is walkable ground (bumps in the terrain, a Field), not a blocker.
+      - Off the navmesh is only a reason to glide when the test move also hits a wall (the unit is really
+        wedged) or the unit is inside a cliff (UNSTICK_OFF_HEIGHT). The navmesh keeps AGENT_RADIUS (0.7 m)
+        clear of trees, props and water, so a unit 0.4 to 1 m off it touching nothing is normal; a
+        follower whose slot lay there walked toward it, made no progress, was glided back 0.5 to 3 m and
+        walked forward again, over and over.
+      - _start_glide refuses a target more than UNSTICK_HOP + UNSTICK_AHEAD (4 m) away. Where the map has
+        no navmesh around the unit (Great Lakes' start area is flagged as 7.6 m deep water, so the
+        deep-water blocks carve it out) the nearest navmesh point was 60 to 130 m away; the glide headed
+        there and, when UNSTICK_MAX ran out, set the unit down on it: a 100 m teleport.
+    Follow in formation (sim/controllers/ai_controller.gd _follow_intent, FOLLOW_PATH_BEND)
+    A follower near its slot while the leader walks moves with the leader's velocity plus a pull toward
+    the slot, in a straight line, so it walked into trees at forest edges and never set a path. It now
+    also asks steer_towards for the path to its slot (which keeps agent.target_position current, so an
+    unstick glide heads toward the slot) and takes the path's direction at the same speed when that bends
+    more than about 45 degrees (dot below FOLLOW_PATH_BEND, 0.7) from the straight line, i.e. something is
+    in the way. A slot more than SLOT_ARRIVE off the navmesh (in water, a forest, a building) is moved to
+    the nearest navmesh point, so the follower stops there instead of pushing toward a spot it cannot
+    reach.
+    Checked with hero_glide on all 46 random maps (--dirs=4 --frames=240): hero glides 0 everywhere;
+    follower glides went from 5396 frames on Texas Large and 1436 on Great Lakes to 8 short glides on all
+    maps together, 7 of them by a follower wedged against a tree, a Town Center or steep ground. The hero
+    still moves up to 0.85 m against the input where he runs into a slope steeper than floor_max_angle
+    (Honshu, Indochina) and slides down it. stuck_hunt on New England, Pampas, Rockies and Saguenay: 1919
+    units sent across the maps, 0 stuck.
+    autotest hero_glide (--map=rm_texaslarge --long) counts glide frames for the hero and up to 10
+    followers: before 56 hero frames (1.7 m against the input) and 5396 follower frames, after 0 and 35
+    (one follower really wedged while the hero stood at a wall).
 Idle units make way (sim/unit.gd make_way, _nudge_blockers, MAKE_WAY_TIME, MAKE_WAY_SPEED, MAKE_WAY_STILL)
     As in the original, an idle friendly unit (alive, standing still, no orders or holding, not working,
     not on a wall or a ship) steps aside when a moving unit pushes into it (_nudge_blockers, from the
@@ -3338,3 +3387,98 @@ dev/autotest.gd stuck_hunt, follow_gait
     order, hit points and combat. follow_gait sends a leader 30 m at a
     walk and 45 m at a run with two Hussars, two Dragoons, a Musketeer and a Pikeman following in
     formation, and counts their gait changes and speed spread.
+Climb key (core/game_config.gd INPUT_KEYS "climb", key_name; view/player_session.gd _unhandled_input; view/hud.gd _update_torch_hint; ui/options_menu.gd)
+    F (rebindable under Options > Controls as "Climb a wall post / enter or leave a watchtower") climbs
+    onto the nearest wall post of yours within PERCH_REACH or mans the nearest watchtower, and climbs down
+    or leaves again; G still does the same next to no ship. The hint above the crosshair says "F to climb
+    onto the Wall", "F to man the Outpost" near one, and "F to climb down from / leave the ..." while on it.
+    GameConfig.key_name(action) gives the bound key's name for messages.
+Watchtowers (sim/building.gd perch_kind, TOWER_WORDS)
+    A building is a watchtower when its name holds outpost, tower, warhut or castle (the European and Asian
+    Outposts, the natives' War Hut, the Asian Castles) and it is not a Wonder (the Porcelain Tower and the
+    Tower of Victory used to count).
+Batch spawn slots (main.gd _on_trained, _spawn_slots)
+    The units of one batch (a Russian Blockhouse trains Musketeers 5 at a time, Strelets 10, Halberdiers
+    4; a Shift-click batch of 5) are trained in the same physics frame. Each picked its spawn slot by
+    counting the units near the door, which did not see the one spawned just before it, so two of them
+    came out on the same spot, were sent to the same gather point slot and walked stacked inside each
+    other. Now the first unit of a frame counts the units at the door and the next ones of that building
+    in the same frame take the following slots (_spawn_slots, keyed by the building's instance id and
+    cleared every new frame; an army advances it by its size).
+Stride matches speed (view/unit_visual.gd configure_locomotion, set_locomotion_speed, SLOW_WALK_POINT, MIN_STRIDE_SCALE, STILL_SPEED; loco_speed node in _build_tree)
+    The locomotion blend space had the standing pose at 0 and the walk at the walking speed, so a unit
+    moving slowly (followers settling into their slot, units nudged aside by the avoidance) showed mostly
+    the standing pose and slid over the ground. A second walk point at SLOW_WALK_POINT (30 %) of the
+    walking speed makes any real movement show the walk, and a time scale after the blend space
+    ("loco_speed") sets the stride to the speed. loco_state() calls a unit idle below 15 % of its
+    walking speed.
+    Clip ground speed (view/unit_visual.gd clip_ground_speed, clip_speed, _stride_scale, stride_scale,
+    _clip_speeds, _travel_speeds, _travel_stride, CLIP_SAMPLES, GROUND_BAND, STANCE_BAND,
+    MIN_FOOT_TRAVEL, MIN_CLIP_SPEED, MAX_STRIDE_SCALE)
+    The AoE3 walk and run clips play in place (Bip01 does not travel, there is no master root motion)
+    and carry no speed of their own, and the unit data only gives maxvelocity and maxrunvelocity. Played
+    at their own rate the walks were made for 1 to 2.3 m/s (the Musketeer's march_rifleman 1.6, the
+    Pikeman's 1.5) while the units walk at 3.4 to 4.25 m/s, so the body glided over feet that stepped
+    far too slowly (planted foot moving forward 1.8 to 3.2 m/s). clip_ground_speed measures a clip from
+    its own keys: it poses the skeleton (rest pose where a bone has no track) at CLIP_SAMPLES (48) times
+    over the loop, in the visual's frame (model scale and the half turn included), takes the bones that
+    get within GROUND_BAND (6 cm) of the lowest point and travel at least MIN_FOOT_TRAVEL sideways (feet,
+    toes, a horse's hooves), and of every step where such a bone stays within STANCE_BAND (3 cm) of its
+    own lowest point it takes the backward speed (+z, toward the unit's back; signed, so the frames where
+    a foot already swings forward do not count as fast stance) and returns the median. clip_speed caches
+    it per library clip (the charge stance's walk and run too). _stride_scale plays the walk clip at
+    speed / its ground speed up to the walking speed, blends toward the run clip's ground speed between
+    walking and running speed (the blend space mixes both clips there), keeps at least MIN_STRIDE_SCALE
+    of the walking cadence when slow, 1 when still, and is limited to MAX_STRIDE_SCALE (5); a clip
+    without a usable measurement (below MIN_CLIP_SPEED) counts as made for the unit's own speed. The
+    travel model's player is advanced by delta times _travel_stride, the same rule for its current clip.
+    unit_sounds.gd _footsteps advances the footstep phase by stride_scale() too, so steps stay on the
+    feet. Planted foot slip with dev/autotest.gd foot_slip after this: hero walk +0.00, Settler,
+    Pikeman, Musketeer walks and the Pikeman and Musketeer runs within 0.03 m/s, Hussar within 0.21.
+Facing while pushed (sim/unit.gd NUDGE_FACE_SPEED, BACKING_DOT)
+    A unit without a move order of its own now also turns to face its movement when the avoidance pushes
+    it faster than NUDGE_FACE_SPEED (35 %) of its walking speed, or moves against its facing (BACKING_DOT);
+    moving backwards it turns at the fast rate. Before, followers made room for the hero walking back into
+    them by sliding backwards while facing forward.
+Follow pace (sim/controllers/ai_controller.gd FOLLOW_MIN_PACE)
+    A follower walking to its slot while the leader stands (or from far away) goes at least FOLLOW_MIN_PACE
+    (60 %) of its walking speed, instead of creeping the last metre.
+dev/autotest.gd climb_key, batch_spawn, leader_slide
+    climb_key places a Wall post, an Outpost, a War Hut, a Castle and a Porcelain Tower and presses the
+    climb key at each (hint, climbed, manning, climbed down). batch_spawn (--civ=russians, --three) trains
+    a Musketeer batch (or three) at a Blockhouse in the Colonial Age and reports where each unit appears and
+    the closest pair. leader_slide checks that a standing hero or AI leader with a following party does not
+    drift, walks the hero forward, stops, back into the party and forward again (scripted_move) and counts
+    followers moving backwards, in the standing pose, or slower than half a walk.
+dev/motion_log.gd (started by main.gd _finish_ready when the game is launched with --motion-log)
+    A watcher for units that slide or are pushed. It runs after every unit's physics step
+    (process_physics_priority 1000) and compares where each living land unit went with where it should
+    go: the local hero against the movement keys (moving against them faster than AGAINST_SPEED, more
+    than SIDEWAYS_ANGLE off them, or moving with no keys held, not counting the first KEY_CHANGE_SECONDS
+    after a key change, when the hero is still slowing down), every other unit against its facing
+    (backwards below BACKWARD_DOT, sideways beyond NPC_SIDEWAYS_ANGLE). A move longer than JUMP_FACTOR
+    times the running speed in one step is a jump (a teleport such as stepping off another unit or the
+    deep water rescue). Frames in a row make one episode, which ends after END_GAP without the problem
+    and is logged when it lasted at least HERO_MIN_SECONDS / HERO_MIN_METRES (hero) or NPC_MIN_SECONDS /
+    NPC_MIN_METRES (others), with the keys, the velocity the unit asked for and the move it made, its
+    facing, the unstick glide, making way, being in the air, its AI order, its position and what it
+    touched. Every SUMMARY_SECONDS a count per kind follows. Lines go to stdout (prefixed MOTION) and to
+    motion_log.txt in the 3rdAge folder (ignored by git).
+dev/autotest.gd foot_slip, foot_watch, hero_glide, _measure_feet
+    foot_slip walks and runs the hero and spawned units (--units=Musketeer,Pikeman,...) and reports with
+    _measure_feet how fast the planted foot (toe or foot bones, its lowest 3 cm; for rigs without them,
+    such as horses, the leaf bones at the bottom of the rest pose) moves over the ground along the facing
+    (median of the steps), the ground speed the clip effectively had, the time scale that would match it,
+    how far the pelvis drifts ahead of or behind the unit, the visual's measured clip speeds and stride
+    scale, how many frames advanced the animation and the time scale the tree really used. While it
+    measures a unit it sets is_hero so the visual animates every frame (otherwise a unit far from the
+    camera animates every 3rd or 5th frame), and it only samples frames in which the visual advanced. foot_watch hands the controls to the player and prints the same for the hero every 1.5 s
+    while he moves. hero_glide gives up to 10 of the player's units within 60 m a follow order in slots
+    behind the hero, then walks and runs the hero in eight directions (--dirs=N) for 3 s each (--long: 6 s,
+    --frames=N physics frames) and counts unstick glide frames of the hero and the followers, movement
+    against the input, and the walls (contacts steeper than about 45 degrees) the hero ran into. Every
+    follower glide start is printed with its length, whether it goes behind the follower or away from its
+    slot, how far the follower is off the navmesh and what it touches.
+    nav_probe prints at 0, 2, 5, 10, 20 and 40 s (--once: only at 0 s) the navmesh bakes, how far the hero
+    and 64 spots around the Town Center (rings of 12 to 40 m) are from the navmesh, how many of the spots
+    are deep water, and the ground, water surface and depth under the hero.

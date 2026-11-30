@@ -25,7 +25,7 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 9
+GENERATOR_VERSION = 10
 SOCKET_SIDE = 6.0
 SOCKET_SLACK = 1.0
 GROUPING_ROUTE_CLEARANCE = 4.0
@@ -438,6 +438,7 @@ class Generator:
         self.size_x = self.size_z = 0.0
         self.sea_level = 0.0
         self.sea_type = None
+        self.sea_floods = False
         self.base_mix = None
         self.map_types = set()
         self.world_circle = False
@@ -741,7 +742,8 @@ class Generator:
         self.kind[:] = LAND
         self.water_body[:] = -1
         self.water_level[:] = np.nan
-        if name.lower() == "water":
+        self.sea_floods = name.lower() == "water"
+        if self.sea_floods:
             body = self.sea_type or self.lib.waters.get("new england lake")
             self.kind[:] = WATER
             if body is not None:
@@ -1352,9 +1354,11 @@ class Generator:
             self.tex[mask] = self.texture_id(body.bottom or DEFAULT_TERRAIN)
             self.carve_water(mask, surface, body.depth, area.smooth)
         else:
-            lifts = area.base_height is not None and area.base_height >= self.sea_level - 0.01
-            if lifts or area.cliff:
+            if area.base_height is not None or area.cliff:
                 change = mask & (self.kind != BLOCKED)
+                if not area.cliff:
+                    surface = np.where(np.isnan(self.water_level), self.sea_level, self.water_level)
+                    change &= surface <= area.base_height + 0.01
                 self.kind[change] = LAND
                 self.water_body[change] = -1
                 self.water_level[change] = np.nan
@@ -2072,7 +2076,7 @@ class Generator:
         self.default_placement()
         ground = tile_average(self.heights)
         level = np.where(np.isnan(self.water_level), -np.inf, self.water_level)
-        if self.sea_type is not None:
+        if self.sea_type is not None and self.sea_floods:
             sea = (ground < self.sea_level - 0.05) & (level < self.sea_level)
             self.water_body[sea & (self.water_body < 0)] = self.water_id(self.sea_type)
             level = np.where(sea, self.sea_level, level)

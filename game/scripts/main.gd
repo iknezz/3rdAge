@@ -81,6 +81,7 @@ var treasures: Treasures = null
 var campaign: Campaign = null
 var trade_routes: TradeRoutes = null
 var victory: Victory = null
+var _spawn_slots: Dictionary = {}
 var modes: Modes = null
 var powers: Powers = null
 var _autotest_dir := ""
@@ -361,6 +362,11 @@ func _finish_ready() -> void:
 		var started := Time.get_ticks_msec()
 		var warmup := ShaderWarmup.run(self, rig.camera)
 		warmup.finished.connect(func(drawn: int) -> void: print("shader warm-up: %d models and effects in %d ms" % [drawn, Time.get_ticks_msec() - started]))
+	if OS.get_cmdline_user_args().has("--motion-log"):
+		var motion_log: Node = preload("res://scripts/dev/motion_log.gd").new()
+		motion_log.name = "MotionLog"
+		motion_log.set("main", self)
+		add_child(motion_log)
 	if _autotest_dir == "":
 		Music.play_category("gameplay")
 		var battle_music := BattleMusic.new()
@@ -773,9 +779,17 @@ func _on_building_damaged(building: Building, _amount: float, source: Node) -> v
 
 func _on_trained(building: Building, unit_name: String) -> void:
 	var index := 0
-	for node in get_tree().get_nodes_in_group("units"):
-		if (node as Node3D).global_position.distance_to(building.spawn_point()) < GameConfig.FORMATION_SPACING * 3.0:
-			index += 1
+	var frame := Engine.get_physics_frames()
+	var last: Array = _spawn_slots.get(building.get_instance_id(), [-1, 0])
+	if int(last[0]) == frame:
+		index = int(last[1])
+	else:
+		for node in get_tree().get_nodes_in_group("units"):
+			if (node as Node3D).global_position.distance_to(building.spawn_point()) < GameConfig.FORMATION_SPACING * 3.0:
+				index += 1
+	if int(last[0]) != frame:
+		_spawn_slots.clear()
+	_spawn_slots[building.get_instance_id()] = [frame, index + 1]
 	var unit: Unit = null
 	var at := building.spawn_point(index)
 	if Placement.is_water_building(building.unit_name) and WaterGrid.current:
@@ -790,6 +804,7 @@ func _on_trained(building: Building, unit_name: String) -> void:
 	var members := Techs.army_members(building.player, unit_name)
 	if not members.is_empty():
 		var army := spawn_army(building, members, index)
+		_spawn_slots[building.get_instance_id()] = [frame, index + maxi(army.size(), 1)]
 		for soldier_index in army.size():
 			building.send_to_gather_point(army[soldier_index], soldier_index)
 		if not army.is_empty() and army[0].visual and building.player == GameConfig.local_player:

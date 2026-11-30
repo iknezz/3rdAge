@@ -978,8 +978,10 @@ Generator
 
 Generator: map setup
     rmSetMapSize allocates the grids (2 m tiles). rmTerrainInitialize("water") fills the map with the sea
-    type (rmSetSeaType) at sea level, ground at sea level minus the water body's depth; any other name is
-    a texture or a mix, at the given height, painted with rmSetBaseTerrainMix if one was set. Map-level
+    type (rmSetSeaType) at sea level, ground at sea level minus the water body's depth, and sets
+    sea_floods; any other name is a texture or a mix, at the given height, painted with
+    rmSetBaseTerrainMix if one was set, and clears sea_floods (the sea type then means nothing, as in
+    AoE3, where it is only used when the terrain is initialised to water). Map-level
     elevation (rmSetMapElevationParameters) adds turbulence (absolute-value noise, so land never sinks
     below its base height) and rmSetMapElevationHeightBlend smooths it.
 
@@ -1015,7 +1017,8 @@ Generator: areas
 apply_area(area)
     Water areas become water of their type with the surface at the area's base height (sea level if none)
     and a bed carved below it (carve_water: bed depth from the water body, banks sloping up outside).
-    Other areas turn water into land only if they have a base height at or above sea level; terrain
+    Other areas turn water into land only where their base height is at or above the surface of the water
+    under them (a lake's own surface, sea level where there is no water); cliff areas always do; terrain
     types, mixes, forest floors and rmAddAreaTerrainLayer bands (by distance from the area's edge, in
     tiles) are painted on dry tiles only, so a forest or grass patch never drains a pond.
     raise_area(): the area's vertices get its base height plus its elevation noise; the ground outside,
@@ -1049,8 +1052,9 @@ Generator: groupings, trade routes, rivers
     sea level unless the land around is more than 4 m above it.
 
 finish()
-    Decides which tiles are wet: below their water surface (water areas, rivers) or, when a sea type was
-    set, below sea level (land that the edge blend left under water becomes beach shallows). Builds the
+    Decides which tiles are wet: below their water surface (water areas, rivers) or, when the map was
+    initialised to water (sea_floods) and a sea type was set, below sea level (land that the edge blend
+    left under water becomes beach shallows). Builds the
     water type per tile, the water surface per vertex (highest neighbouring wet tile) and the water
     colour per vertex, then paint_beaches() paints beach textures (by distance in metres) or bank and
     outer bank textures on land next to the nearest water body.
@@ -1587,5 +1591,23 @@ randommap.py grouping classes and constraints (GENERATOR_VERSION 9)
     "natives" class, but saw nothing and grew through the villages. With the stubs gone, villages keep 15 m
     from mesa cliffs and forests, mines and treasures keep their distance too. The generator version went
     to 9, so the importer regenerates every random map once.
+randommap.py sea only on water maps, islands rise out of their own lake (GENERATOR_VERSION 10)
+    Great Lakes sets rmSetSeaLevel(6.0) and rmSetSeaType("great lakes") but starts from land at 1 m, and
+    its lake is an area with its own surface at 0 m. finish() used to flood every tile below sea level
+    whenever a sea type was set, so 99.9 % of the map became 2.5 to 3 m deep water, the players' bases
+    included, and the game carved the navmesh away around them. The sea now floods only maps whose
+    terrain was initialised to water (Generator.sea_floods, set in api_terrain_initialize). Great Lakes
+    keeps its central lake (13.5 % of the map) with both players on dry land 22 and 30 m from the shore.
+    Sonora (a "land" map: no fish, no water flag) loses the water its -15 m canyons had; they are dry
+    valleys as in AoE3. Every other random map comes out the same.
+    apply_area() compared a land area's base height with the global sea level to decide whether it rises
+    out of the water. The trade island in the Great Lakes lake (base height 2 m, lake at 0 m, sea level
+    6 m) stayed WATER for placement, so it got fish and none of its silver, trees or nugget. Areas now
+    compare with the surface of the water under them; water maps are unchanged because their water is
+    at sea level.
+    The game's nav_probe on the regenerated map: hero 0.03 m off the navmesh, dry tile, depth -inf;
+    10 of the 64 ring spots are deep water, all on the lake side from 23 m out (the 12-unit ring is
+    dry). The script expects the shore that close: it puts the home-city water flag 31 to 59 m from
+    each player, at least 12 m from land.
 gr2.py write_gltf low-detail meshes
     A model's mesh named "lp_<name>" is left out when the same model has the full "<name>" mesh.

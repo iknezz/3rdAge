@@ -43,6 +43,8 @@ const FOLLOW_PULL := 0.8
 const FOLLOW_MOVING := 0.3
 const FOLLOW_CORRECTION := 0.35
 const FOLLOW_CORRECTION_MIN := 0.6
+const FOLLOW_MIN_PACE := 0.6
+const FOLLOW_PATH_BEND := 0.7
 var _avoid_site: ResourceSite = null
 var _avoid_spots: Dictionary = {}
 
@@ -451,6 +453,9 @@ func _follow_intent(order: Command, result: UnitIntent) -> void:
 	if order.use_offset:
 		goal += yaw * order.offset
 		arrive = SLOT_ARRIVE
+		var reachable := NavigationServer3D.map_get_closest_point(unit.agent.get_navigation_map(), goal)
+		if NavigationServer3D.map_get_iteration_id(unit.agent.get_navigation_map()) > 0 and Vector2(reachable.x - goal.x, reachable.z - goal.z).length() > SLOT_ARRIVE:
+			goal = Vector3(reachable.x, goal.y, reachable.z)
 	var offset := goal - unit.global_position
 	offset.y = 0.0
 	var distance := offset.length()
@@ -464,12 +469,15 @@ func _follow_intent(order: Command, result: UnitIntent) -> void:
 	if order.use_offset and leader_moving and distance <= FOLLOW_RUN_DISTANCE:
 		var correction := (offset * FOLLOW_PULL).limit_length(maxf(leader_velocity.length() * FOLLOW_CORRECTION, FOLLOW_CORRECTION_MIN))
 		var desired := leader_velocity + correction
+		var path := unit.steer_towards(goal)
+		if distance > SLOT_ARRIVE and path != Vector3.ZERO and path.dot(desired.normalized()) < FOLLOW_PATH_BEND:
+			desired = path * desired.length()
 		var top := unit.run_speed if desired.length() > unit.walk_speed else unit.walk_speed
 		result.move = desired.normalized() * clampf(desired.length() / maxf(top, 0.1), 0.0, 1.0)
 		result.run = top > unit.walk_speed
 	elif distance > arrive:
 		var slack := 0.0 if order.use_offset else arrive
-		var pace := leader_velocity.length() + maxf(distance - slack, 0.0) * FOLLOW_PULL
+		var pace := maxf(leader_velocity.length() + maxf(distance - slack, 0.0) * FOLLOW_PULL, unit.walk_speed * FOLLOW_MIN_PACE)
 		var running := distance > FOLLOW_RUN_DISTANCE or pace > unit.walk_speed
 		var top := unit.run_speed if running else unit.walk_speed
 		result.move = unit.steer_towards(goal) * clampf(pace / maxf(top, 0.1), 0.0, 1.0) if not running else unit.steer_towards(goal)

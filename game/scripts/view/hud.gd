@@ -677,6 +677,15 @@ func _update_torch_hint(rts: bool) -> void:
 		panel.visible = true
 		_torch_hint.text = "%s to board the %s" % [_key("board"), session.nearest_ship().display_name()]
 		return
+	if not rts and session.hero.is_alive() and is_instance_valid(session.hero.perch):
+		panel.visible = true
+		_torch_hint.text = "%s to %s the %s" % [_key("climb"), "leave" if session.hero.manning else "climb down from", session.hero.perch.display_name]
+		return
+	var perch: Building = null if rts or not session.hero.is_alive() else session.nearest_perch()
+	if perch:
+		panel.visible = true
+		_torch_hint.text = "%s to %s the %s" % [_key("climb"), "man" if perch.can_man() else "climb onto", perch.display_name]
+		return
 	var site: Building = null if rts else session.direct.build_target()
 	if site and session.hero.is_alive():
 		panel.visible = true

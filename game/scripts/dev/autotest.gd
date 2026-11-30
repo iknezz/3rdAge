@@ -896,6 +896,34 @@ const SCENARIOS := {
 		[6.0, "stuck_probe", null],
 		[0.0, "quit", null],
 	],
+	"climb_key": [
+		[1.5, "climb_key", null],
+		[0.0, "quit", null],
+	],
+	"batch_spawn": [
+		[2.0, "batch_spawn", null],
+		[0.0, "quit", null],
+	],
+	"leader_slide": [
+		[3.0, "leader_slide", null],
+		[0.0, "quit", null],
+	],
+	"foot_slip": [
+		[3.0, "foot_slip", null],
+		[0.0, "quit", null],
+	],
+	"foot_watch": [
+		[2.0, "foot_watch", null],
+		[0.0, "quit", null],
+	],
+	"hero_glide": [
+		[3.0, "hero_glide", null],
+		[0.0, "quit", null],
+	],
+	"nav_probe": [
+		[0.5, "nav_probe", null],
+		[0.0, "quit", null],
+	],
 	"build_chain": [
 		[3.0, "build_chain", null],
 		[0.0, "quit", null],
@@ -2395,6 +2423,20 @@ func _run() -> void:
 				await _follow_gait_test()
 			"stuck_probe":
 				await _stuck_probe()
+			"climb_key":
+				await _climb_key_test()
+			"batch_spawn":
+				await _batch_spawn_test()
+			"leader_slide":
+				await _leader_slide_test()
+			"foot_slip":
+				await _foot_slip_test()
+			"foot_watch":
+				await _foot_watch()
+			"hero_glide":
+				await _hero_glide_test()
+			"nav_probe":
+				await _nav_probe()
 			"build_chain":
 				await _build_chain_test()
 			"start_props":
@@ -6901,3 +6943,444 @@ func _stuck_probe() -> void:
 		print("AUTOTEST probe dir %d: moved %.1f m%s" % [direction, moved, "" if moved > 3.0 and only_angle == INF else " | " + " ; ".join(notes)])
 		unit.queue_free()
 		await _wait(0.2)
+
+
+func _climb_key_test() -> void:
+	var hero: Unit = main.hero
+	var base := hero.global_position + Vector3(0, 0, -8)
+	var names := ["WallConnector", "Outpost", "WarHut", "ypCastle", "ypWCPorcelainTower2"]
+	var placed: Array[Building] = []
+	for index in names.size():
+		placed.append(main.place_building(names[index], base + Vector3(-24.0 + index * 12.0, 0, 0), hero.player, true))
+	await _wait(1.0)
+	var press := func() -> void:
+		var event := InputEventAction.new()
+		event.action = "climb"
+		event.pressed = true
+		var ignored := GameConfig.ignore_player_input
+		GameConfig.ignore_player_input = false
+		main.session._unhandled_input(event)
+		GameConfig.ignore_player_input = ignored
+	var lines: Array[String] = []
+	for index in placed.size():
+		var building := placed[index]
+		if building == null:
+			lines.append("%s: not placed" % names[index])
+			continue
+		_place(hero, building.global_position + Vector3(0, 0.2, 2.0 + building.radius))
+		await _wait(0.6)
+		var hint_near := str(main.hud.get("_torch_hint").text) if main.hud.get("_torch_hint") else ""
+		press.call()
+		await _wait(0.5)
+		var up := hero.perch == building
+		var manning := hero.manning
+		var hint_on := str(main.hud.get("_torch_hint").text) if main.hud.get("_torch_hint") else ""
+		if index == 1:
+			await _shot("climb_key_outpost")
+		press.call()
+		await _wait(0.5)
+		lines.append("%s (%s): hint '%s', climbed %s, manning %s, hint up '%s', down again %s" % [names[index], building.perch_kind(), hint_near, str(up), str(manning), hint_on, str(hero.perch == null)])
+	for line in lines:
+		print("AUTOTEST climb key %s" % line)
+
+
+func _batch_spawn_test() -> void:
+	var me := GameConfig.local_player
+	var home: Vector3 = main.town_center.global_position
+	var spot: Variant = Placement.find_spot(main, "Blockhouse", home, 0.0, me, 16.0, 50.0, RandomNumberGenerator.new())
+	var house: Building = main.place_building("Blockhouse", spot, me, true, 0.0)
+	await _wait(0.5)
+	print("AUTOTEST batch spawn: civ %s, Blockhouse trains %s, Musketeer batch %d" % [str(Techs.civ_rules(me).get("name", "?")), str(house.trains), house.batch("Musketeer")])
+	for kind: String in ["Food", "Wood", "Gold"]:
+		Economy.add(me, kind, 4000.0)
+	Economy.ages[me] = 1
+	Economy.age_reached.emit(me, 1)
+	var born: Array[Unit] = []
+	var record := func(node: Node) -> void:
+		if node is Unit and str(node.name).begins_with("Musketeer"):
+			born.append(node)
+	get_tree().node_added.connect(record)
+	Economy.cheat_speed[me] = 20.0
+	var trained_name := "Musketeer" if house.trains.has("Musketeer") else (house.trains[0] if not house.trains.is_empty() else "")
+	var orders := 3 if OS.get_cmdline_user_args().has("--three") else 1
+	for order in orders:
+		print("AUTOTEST batch spawn: train %s -> '%s'" % [trained_name, house.train(trained_name)])
+	var waited := 0.0
+	while born.size() < house.batch(trained_name) * orders and waited < 30.0:
+		await _wait(0.1)
+		waited += 0.1
+	Economy.cheat_speed[me] = 1.0
+	await get_tree().physics_frame
+	var at_birth: Array[String] = []
+	for unit: Unit in born:
+		at_birth.append(str((unit.global_position - house.global_position).snapped(Vector3.ONE * 0.1)))
+	await _wait(3.0)
+	var later: Array[String] = []
+	for unit: Unit in born:
+		later.append(str((unit.global_position - house.global_position).snapped(Vector3.ONE * 0.1)))
+	var closest := INF
+	for a_index in born.size():
+		for b_index in range(a_index + 1, born.size()):
+			closest = minf(closest, born[a_index].global_position.distance_to(born[b_index].global_position))
+	get_tree().node_added.disconnect(record)
+	print("AUTOTEST batch spawn: %d units, at birth %s, 3 s later %s, closest pair %.2f m" % [born.size(), str(at_birth), str(later), closest])
+	main.session.toggle_rts()
+	main.rig.focus_on(house.global_position)
+	await _wait(0.5)
+	await _shot("batch_spawn")
+
+
+func _leader_slide_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var squad: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit != hero and unit.player == me and unit.controller is AIController and not unit.can_gather() and unit.global_position.distance_to(hero.global_position) < 40.0:
+			squad.append(unit)
+	for index in squad.size():
+		var slot := Vector3((index % 5 - 2) * 1.5, 0.0, 2.0 + floori(index / 5.0) * 1.5)
+		(squad[index].controller as AIController).command(Command.follow(hero, slot, true))
+	await _wait(4.0)
+	var start := hero.global_position
+	await _wait(5.0)
+	var hero_drift := Vector2(hero.global_position.x - start.x, hero.global_position.z - start.z).length()
+	var direct: DirectController = main.session.direct
+	for phase: Array in [["forward", Vector2(0, -1), 4.0], ["stopped", Vector2.ZERO, 3.0], ["back into the party", Vector2(0, 1), 3.0], ["stopped again", Vector2.ZERO, 3.0], ["forward again", Vector2(0, -1), 3.0], ["stopped at last", Vector2.ZERO, 3.0]]:
+		direct.scripted_move = phase[1]
+		var against := 0.0
+		var pushed := 0.0
+		var ticks := int(float(phase[2]) / 0.05)
+		var last := hero.global_position
+		var idle_moving := 0
+		var backwards := 0
+		var crawling := 0
+		for tick in ticks:
+			await get_tree().create_timer(0.05).timeout
+			for follower: Unit in squad:
+				if not is_instance_valid(follower):
+					continue
+				var speed := follower.horizontal_speed()
+				if speed < 0.15:
+					continue
+				var forward := -follower.global_basis.z
+				if Vector2(follower.velocity.x, follower.velocity.z).normalized().dot(Vector2(forward.x, forward.z).normalized()) < -0.2:
+					backwards += 1
+				if follower.visual.loco_state() == "idle":
+					idle_moving += 1
+				if speed < follower.walk_speed * 0.5:
+					crawling += 1
+			var step := hero.global_position - last
+			step.y = 0.0
+			last = hero.global_position
+			var wish := Basis(Vector3.UP, direct.aim_yaw) * Vector3(phase[1].x, 0.0, phase[1].y)
+			wish.y = 0.0
+			if wish.length() > 0.01:
+				against += maxf(0.0, -step.dot(wish.normalized()))
+			else:
+				pushed += step.length()
+		print("AUTOTEST leader slide hero %s: moved against the input %.2f m, moved while standing %.2f m; followers (samples of %d) backwards %d, idle pose while moving %d, slower than half a walk %d" % [phase[0], against, pushed, ticks * squad.size(), backwards, idle_moving, crawling])
+	direct.scripted_move = Vector2.ZERO
+	var leader: Unit = main.spawn("Musketeer", hero.global_position + Vector3(20, 0, 0), {"Civ": "british"}, me)
+	leader.set_controller(AIController.new())
+	var party: Array[Unit] = []
+	for index in 8:
+		var follower: Unit = main.spawn("Musketeer", leader.global_position + Vector3((index % 4 - 1.5) * 1.5, 0.0, 3.0 + floori(index / 4.0) * 1.5), {"Civ": "british"}, me)
+		follower.set_controller(AIController.new())
+		party.append(follower)
+	await _wait(0.5)
+	for index in party.size():
+		var slot := Vector3((index % 4 - 1.5) * 1.5, 0.0, 2.0 + floori(index / 4.0) * 1.5)
+		(party[index].controller as AIController).command(Command.follow(leader, slot, true))
+	await _wait(4.0)
+	var leader_start := leader.global_position
+	var samples: Array[String] = []
+	for tick in 5:
+		await _wait(1.0)
+		samples.append("%.2f" % Vector2(leader.global_position.x - leader_start.x, leader.global_position.z - leader_start.z).length())
+	(leader.controller as AIController).command(Command.move_to(leader.global_position + Vector3(0, 0, -15)))
+	var slides := {"idle": 0, "backward": 0, "samples": 0}
+	var watch := func(seconds: float) -> void:
+		var ticks := int(seconds / 0.1)
+		for tick in ticks:
+			await get_tree().create_timer(0.1).timeout
+			for follower: Unit in party:
+				if not is_instance_valid(follower):
+					continue
+				slides["samples"] += 1
+				var speed := follower.horizontal_speed()
+				if speed < 0.3:
+					continue
+				if follower.visual.loco_state() == "idle":
+					slides["idle"] += 1
+				var forward := -follower.global_basis.z
+				if Vector2(follower.velocity.x, follower.velocity.z).normalized().dot(Vector2(forward.x, forward.z).normalized()) < -0.2:
+					slides["backward"] += 1
+	await watch.call(6.0)
+	var stop_at := leader.global_position
+	await watch.call(4.0)
+	var after_stop := Vector2(leader.global_position.x - stop_at.x, leader.global_position.z - stop_at.z).length()
+	print("AUTOTEST leader slide followers: %d samples, moving with the idle pose %d, moving backwards %d" % [slides["samples"], slides["idle"], slides["backward"]])
+	print("AUTOTEST leader slide: hero with %d followers drifted %.2f m in 5 s; AI leader with %d followers drifted %s m (per second), %.2f m in 4 s after a walk" % [squad.size(), hero_drift, party.size(), str(samples), after_stop])
+
+
+func _foot_slip_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var direct: DirectController = main.session.direct
+	var names: Array = ["Musketeer", "Pikeman", "Settler", "Hussar"]
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--units="):
+			names = argument.trim_prefix("--units=").split(",")
+	for gait: String in ["walk", "run"]:
+		direct.scripted_run = gait == "run"
+		direct.scripted_move = Vector2(0, -1)
+		await _wait(1.5)
+		print("AUTOTEST foot slip hero %s: %s" % [gait, await _measure_feet(hero, 3.0)])
+		direct.scripted_move = Vector2.ZERO
+		await _wait(1.0)
+	direct.scripted_run = false
+	for unit_name: String in names:
+		var unit: Unit = main.spawn(unit_name, hero.global_position + Vector3(6, 0, 0), {"Civ": "british"}, me)
+		unit.set_controller(AIController.new())
+		await _wait(0.6)
+		for gait: String in ["walk", "run"]:
+			if gait == "run" and unit.run_speed <= unit.walk_speed + 0.01:
+				print("AUTOTEST foot slip %s run: no run speed (walk %.2f)" % [unit_name, unit.walk_speed])
+				continue
+			(unit.controller as AIController).command(Command.move_to(unit.global_position + Vector3(0, 0, -60), gait == "run"))
+			await _wait(1.5)
+			print("AUTOTEST foot slip %s %s: %s" % [unit_name, gait, await _measure_feet(unit, 3.0)])
+			(unit.controller as AIController).command(Command.hold())
+			await _wait(1.0)
+		unit.queue_free()
+
+
+func _hero_glide_test() -> void:
+	var hero: Unit = main.hero
+	var direct: DirectController = main.session.direct
+	var me := GameConfig.local_player
+	var party: Array[Unit] = []
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit != hero and unit.player == me and unit.controller is AIController and not unit.naval and party.size() < 10 and unit.global_position.distance_to(hero.global_position) < 60.0:
+			party.append(unit)
+	for index in party.size():
+		var slot := Vector3((index % 5 - 2) * 1.5, 0.0, 2.0 + floori(index / 5.0) * 1.5)
+		(party[index].controller as AIController).command(Command.follow(hero, slot, true))
+	print("AUTOTEST hero glide: map %s, %d followers %s" % [str(MatchSetup.map_id), party.size(), str(party.map(func(u: Unit) -> String: return str(u.name)))])
+	await _wait(4.0)
+	var frames := int(OS.get_cmdline_user_args().has("--long")) * 180 + 180
+	var directions := 8
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--frames="):
+			frames = int(argument.trim_prefix("--frames="))
+		if argument.begins_with("--dirs="):
+			directions = int(argument.trim_prefix("--dirs="))
+	var totals := {"glide": 0, "against": 0.0, "party_glide": 0}
+	for gait: String in ["walk", "run"]:
+		direct.scripted_run = gait == "run"
+		for direction in directions:
+			var angle := TAU * direction / float(directions)
+			direct.scripted_move = Vector2(sin(angle), -cos(angle))
+			var glide_frames := 0
+			var party_glide := 0
+			var blockers: Dictionary = {}
+			var gliding: Dictionary = {}
+			var against := 0.0
+			var travelled := 0.0
+			var last := hero.global_position
+			for tick in frames:
+				await get_tree().physics_frame
+				if float(hero.get("_glide_left")) > 0.0:
+					glide_frames += 1
+				for follower: Unit in party:
+					if is_instance_valid(follower) and float(follower.get("_glide_left")) > 0.0:
+						party_glide += 1
+						if not gliding.has(follower):
+							gliding[follower] = true
+							var target: Vector3 = follower.get("_glide_to")
+							var way := target - follower.global_position
+							way.y = 0.0
+							var heading := Vector3(follower.velocity.x, 0.0, follower.velocity.z)
+							var closest := NavigationServer3D.map_get_closest_point(follower.agent.get_navigation_map(), follower.global_position)
+							var touching: Array[String] = []
+							for index in follower.get_slide_collision_count():
+								var hit := follower.get_slide_collision(index)
+								if hit.get_collider() and hit.get_normal().y < 0.7:
+									touching.append(str((hit.get_collider() as Node).name))
+							var order: Command = (follower.controller as AIController).current()
+							var to_slot := hero.global_position + Basis(Vector3.UP, hero.global_rotation.y) * order.offset - follower.global_position if order else Vector3.ZERO
+							to_slot.y = 0.0
+							print("AUTOTEST glide start %s: %.1f m %s of facing, to slot %.1f m (glide goes %s the slot), off mesh %.2f m, height gap %.2f, hero speed %.1f, touching %s" % [follower.name, way.length(), "ahead" if way.dot(-follower.global_basis.z) > 0.0 else "BEHIND", to_slot.length(), "toward" if way.dot(to_slot) > 0.0 else "AWAY from", Vector2(closest.x - follower.global_position.x, closest.z - follower.global_position.z).length(), closest.y - follower.global_position.y, hero.horizontal_speed(), str(touching)])
+					elif gliding.has(follower):
+						gliding.erase(follower)
+				for index in hero.get_slide_collision_count():
+					var collision := hero.get_slide_collision(index)
+					var other := collision.get_collider() as Node
+					if other and collision.get_normal().y < 0.7:
+						blockers[str(other.name)] = true
+				var step := hero.global_position - last
+				step.y = 0.0
+				last = hero.global_position
+				travelled += step.length()
+				var wish := Basis(Vector3.UP, direct.aim_yaw) * Vector3(direct.scripted_move.x, 0.0, direct.scripted_move.y)
+				wish.y = 0.0
+				against += maxf(0.0, -step.dot(wish.normalized()))
+			totals["glide"] += glide_frames
+			totals["against"] += against
+			totals["party_glide"] += party_glide
+			print("AUTOTEST hero glide %s dir %d: travelled %.1f m, hero gliding %d of %d frames, moved against the input %.2f m, follower glide frames %d%s" % [gait, direction, travelled, glide_frames, frames, against, party_glide, (", walls hit: " + ", ".join(blockers.keys())) if not blockers.is_empty() else ""])
+			direct.scripted_move = Vector2.ZERO
+			await _wait(0.3)
+	direct.scripted_run = false
+	print("AUTOTEST hero glide total: hero gliding %d frames, moved against the input %.2f m, follower glide frames %d" % [totals["glide"], totals["against"], totals["party_glide"]])
+
+
+func _nav_probe() -> void:
+	var hero: Unit = main.hero
+	var map := hero.agent.get_navigation_map()
+	var home: Vector3 = main.town_center.global_position
+	var started := Time.get_ticks_msec()
+	for moment: float in [0.0, 2.0, 5.0, 10.0, 20.0, 40.0]:
+		while (Time.get_ticks_msec() - started) / 1000.0 < moment:
+			await get_tree().process_frame
+		var far := 0
+		var deep := 0
+		var worst := 0.0
+		var spots := 0
+		for ring: float in [12.0, 20.0, 30.0, 40.0]:
+			for k in 16:
+				var angle := TAU * k / 16.0
+				var spot := home + Vector3(cos(angle), 0.0, sin(angle)) * ring
+				spot.y = WorldMap.height(spot.x, spot.z)
+				var closest := NavigationServer3D.map_get_closest_point(map, spot)
+				var aside := Vector2(closest.x - spot.x, closest.z - spot.z).length()
+				spots += 1
+				worst = maxf(worst, aside)
+				if aside > 2.0:
+					far += 1
+				if WorldMap.is_deep_water(spot.x, spot.z):
+					deep += 1
+		var at_hero := NavigationServer3D.map_get_closest_point(map, hero.global_position)
+		var here := hero.global_position
+		var tile := WorldMap.data.tile_at(here.x, here.z) if WorldMap.data else Vector2i.ZERO
+		print("AUTOTEST nav probe %.0f s: map %s, bakes %d, baking %s, iteration %d, hero off mesh %.2f m, around the Town Center %d of %d spots more than 2 m off (worst %.1f m), %d deep water; at the hero ground %.2f, wet tile %s, water surface %.2f, depth %.2f, deep %s" % [moment, str(MatchSetup.map_id), main.field.bakes, str(main.field.region.is_baking()), NavigationServer3D.map_get_iteration_id(map), Vector2(at_hero.x - here.x, at_hero.z - here.z).length(), far, spots, worst, deep, WorldMap.height(here.x, here.z), str(WorldMap.data.is_wet_tile(tile.x, tile.y)) if WorldMap.data else "-", WorldMap.data.water_surface(here.x, here.z) if WorldMap.data else 0.0, WorldMap.water_depth(here.x, here.z), str(WorldMap.is_deep_water(here.x, here.z))])
+		if OS.get_cmdline_user_args().has("--once"):
+			return
+
+
+func _foot_watch() -> void:
+	GameConfig.ignore_player_input = false
+	print("AUTOTEST foot watch: controls are yours, walk and run (hold the run key); close the window to stop")
+	var started := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - started < 900000:
+		var hero: Unit = main.hero
+		if hero == null or not is_instance_valid(hero) or hero.horizontal_speed() < 0.3:
+			await _wait(0.25)
+			continue
+		var running := Input.is_action_pressed("run")
+		var report := await _measure_feet(hero, 1.5)
+		print("AUTOTEST foot watch %s: %s" % ["run key held" if running else "walking", report])
+
+
+func _measure_feet(unit: Unit, seconds: float) -> String:
+	var visual: UnitVisual = unit.visual
+	var feet: Array = []
+	var elapsed := 0.0
+	var since := 0.0
+	var samples: Array = []
+	var pelvis_track := {"min": INF, "max": -INF, "ahead": 0.0, "back": 0.0}
+	var last_pelvis := INF
+	var used := ""
+	var steps_seen := 0
+	var advanced := 0
+	var tree_scale := 0.0
+	var was_hero := unit.is_hero
+	unit.is_hero = true
+	while elapsed < seconds:
+		await RenderingServer.frame_pre_draw
+		var step := get_process_delta_time()
+		elapsed += step
+		since += step
+		steps_seen += 1
+		if float(visual.get("_anim_clock")) != 0.0:
+			continue
+		advanced += 1
+		tree_scale += float(visual.tree.get("parameters/loco_speed/scale")) if visual.tree else 0.0
+		var travel: Node3D = visual.get("_travel")
+		var bones: Skeleton3D = visual.skeleton
+		if travel and travel.visible:
+			var inner := travel.find_children("*", "Skeleton3D", true, false)
+			if not inner.is_empty():
+				bones = inner[0]
+		if bones == null:
+			unit.is_hero = was_hero
+			return "no skeleton"
+		used = "travel" if bones != visual.skeleton else "body"
+		if feet.is_empty():
+			for pair: Array in [["Bip01 L Toe0", "Bip01 R Toe0"], ["Bip01 L Foot", "Bip01 R Foot"]]:
+				var left := UnitVisual.find_bone(bones, pair[0])
+				var right := UnitVisual.find_bone(bones, pair[1])
+				if left >= 0 and right >= 0:
+					feet = [left, right]
+					break
+			if feet.is_empty():
+				var lowest := INF
+				for bone in bones.get_bone_count():
+					lowest = minf(lowest, bones.get_bone_global_rest(bone).origin.y)
+				for bone in bones.get_bone_count():
+					if bones.get_bone_global_rest(bone).origin.y <= lowest + 0.05 and bones.get_bone_children(bone).is_empty():
+						feet.append(bone)
+			if feet.is_empty():
+				unit.is_hero = was_hero
+				return "no foot bones"
+		var frame := unit.get_global_transform_interpolated()
+		var to_local := unit.global_transform.affine_inverse()
+		var entry := {"dt": since, "pos": frame.origin, "forward": -frame.basis.z, "feet": []}
+		since = 0.0
+		for bone: int in feet:
+			var local := to_local * (bones.global_transform * bones.get_bone_global_pose(bone).origin)
+			entry["feet"].append({"local": local, "world": frame * local})
+		var pelvis := UnitVisual.find_bone(bones, "Bip01 Pelvis")
+		if pelvis >= 0:
+			var forward_offset := -(to_local * (bones.global_transform * bones.get_bone_global_pose(pelvis).origin)).z
+			pelvis_track["min"] = minf(pelvis_track["min"], forward_offset)
+			pelvis_track["max"] = maxf(pelvis_track["max"], forward_offset)
+			if last_pelvis != INF:
+				pelvis_track["ahead"] = maxf(pelvis_track["ahead"], forward_offset - last_pelvis)
+				pelvis_track["back"] = maxf(pelvis_track["back"], last_pelvis - forward_offset)
+			last_pelvis = forward_offset
+		samples.append(entry)
+	unit.is_hero = was_hero
+	if samples.size() < 3:
+		return "too few samples"
+	var travelled := 0.0
+	var time := 0.0
+	for index in range(1, samples.size()):
+		var move: Vector3 = samples[index]["pos"] - samples[index - 1]["pos"]
+		travelled += Vector2(move.x, move.z).length()
+		time += float(samples[index]["dt"])
+	var ground := travelled / maxf(time, 0.001)
+	var slip_sum := 0.0
+	var slip_time := 0.0
+	var slips := PackedFloat32Array()
+	for foot in feet.size():
+		var lowest := INF
+		for entry: Dictionary in samples:
+			lowest = minf(lowest, (entry["feet"][foot]["local"] as Vector3).y)
+		for index in range(1, samples.size()):
+			var a: Dictionary = samples[index - 1]["feet"][foot]
+			var b: Dictionary = samples[index]["feet"][foot]
+			if (a["local"] as Vector3).y > lowest + 0.03 or (b["local"] as Vector3).y > lowest + 0.03:
+				continue
+			var dt := float(samples[index]["dt"])
+			var forward: Vector3 = samples[index]["forward"]
+			var move: Vector3 = b["world"] - a["world"]
+			slip_sum += Vector2(move.x, move.z).dot(Vector2(forward.x, forward.z).normalized())
+			slip_time += dt
+			slips.append(Vector2(move.x, move.z).dot(Vector2(forward.x, forward.z).normalized()) / maxf(dt, 0.0001))
+	slips.sort()
+	var slip := slips[slips.size() / 2] if not slips.is_empty() else 0.0
+	var clip_speed := ground - slip
+	return "%s model, ground %.2f m/s (walk %.2f, run %.2f), loco blend %.2f, state %s, planted foot moves %+.2f m/s along facing over %.2f s, clip ground speed %.2f, needs time scale %.2f, pelvis ahead of the unit %.2f..%.2f m, %d feet, measured clip speeds walk %.2f run %.2f, stride scale %.2f, animated %d of %d frames, tree loco scale %.2f, parent %s, samples %d" % [used, ground, unit.walk_speed, unit.run_speed, visual.locomotion_blend(), visual.loco_state(), slip, slip_time, clip_speed, ground / maxf(clip_speed, 0.01), pelvis_track["min"], pelvis_track["max"], feet.size(), visual.clip_speed("walk"), visual.clip_speed("run"), visual.stride_scale(), advanced, steps_seen, tree_scale / maxf(advanced, 1), str(visual.get_parent().get_class()), samples.size()]

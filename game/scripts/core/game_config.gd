@@ -143,6 +143,7 @@ const INPUT_KEYS := {
 	"home_city": [KEY_H],
 	"torch": [KEY_T],
 	"board": [KEY_G],
+	"climb": [KEY_F],
 	"broadside": [KEY_R],
 	"power_1": [KEY_3],
 	"power_2": [KEY_4],
@@ -170,6 +171,11 @@ func _ready() -> void:
 			var event := InputEventKey.new()
 			event.physical_keycode = key
 			InputMap.action_add_event(action, event)
+
+
+func key_name(action: String) -> String:
+	var keys: Array = Settings.bindings(action)
+	return OS.get_keycode_string(int(keys[0])) if not keys.is_empty() else action
 
 
 func layer_bit(layer: int) -> int:
