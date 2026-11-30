@@ -24,13 +24,13 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.8**
-> - 🏆 **Real win conditions:** Supremacy (wipe out the army, villagers, Town Centers and production buildings), **Resign** in the game menu, bots that resign when beaten, and the **Trade Monopoly** with its 5-minute countdown
-> - 🧭 **No more stuck units:** units on raised ground or wedged at a forest's edge get moving again, on every map
-> - 🐎 **Smooth following:** cavalry match your pace instead of stop-and-go
-> - 🛒 **A smarter start:** villagers open the starting crates, builders walk on to the next foundation, wagons resume their building, and the Settler Wagon shows its cart and mule
+> **🆕 New in v0.2.9**
+> - 🛑 **No more sliding:** your Explorer and your units are no longer pushed backwards while they walk and run, and units following you walk around trees
+> - 👣 **Feet keep up:** walking and running animations match each unit's real speed, for every nation and cavalry too, and everyone moves smoothly
+> - 🏞️ **Great Lakes fixed:** both bases stand on dry land beside the lake instead of under water
+> - 🧗 **F to climb:** climb onto your wall posts and man your Outposts, War Huts and Castles
 >
-> Full notes: **[v0.2.8 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.8)** · No importer run needed when updating from v0.2.7.
+> Full notes: **[v0.2.9 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.9)** · Updating from v0.2.8? Run the importer once so Great Lakes is regenerated.
 
 ## ✨ Highlights
 
@@ -131,7 +131,8 @@ All keys can be changed under **Options › Controls**.
 | **B** | Build menu |
 | **H** | Home City shipments |
 | **T** (hold) | Throw torches at a building |
-| **G** | Board a ship / go ashore; stand on your wall post or man your watchtower (you become the tower and fire its guns) / leave |
+| **G** | Board a ship / go ashore |
+| **F** | Climb onto your wall post, or man your watchtower (Outpost, War Hut, Castle: you become the tower and fire its guns); press again to climb down or leave. **G** does it too |
 | **3**–**8** | Hero powers (Sharpshooter, Spyglass, War Chief powers...), shown under the hero card |
 | **Esc** | Free the mouse |
 
@@ -172,7 +173,7 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever; the settlers who built it start farming it right away.
 
-**Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once. A building queues up to 25 units, as far as your resources and houses allow.
+**Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once, side by side. A building queues up to 25 units, as far as your resources and houses allow.
 
 **Gathering:** your starting settlers open the crates beside the Town Center first. Every bush, tree, mine, carcass and field has its own free work spots; settlers each take one, spread around a cluster, pick reachable trees at a forest's edge, and move on to the next resource when one is full. A settler who finishes a building walks on to the nearest unfinished one.
 
