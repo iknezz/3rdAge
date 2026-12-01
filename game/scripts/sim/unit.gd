@@ -12,6 +12,8 @@ const ACCELERATION := 30.0
 const DODGE_TECH := "YPDodge"
 const DODGE_POWER := "ypPowerDodge"
 const DODGE_FLASH := 0.3
+const Celebration := preload("res://scripts/sim/celebration.gd")
+const CHEER_STILL_SPEED := 0.5
 const MOVE_STRIDE := 2
 const TURN_RATE := 10.0
 const DEEP_WATER_LOOKAHEAD := 0.8
@@ -163,6 +165,8 @@ var _safe_velocity := Vector3.ZERO
 var _has_safe_velocity := false
 var _revive_check := 0.0
 var puppet := false
+var _cheer_left := 0.0
+var _aim_cleared := false
 var trains: Array[String] = []
 var train_queue: Array[String] = []
 var train_elapsed := 0.0
@@ -575,6 +579,17 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 		_knock_out()
 	else:
 		_die(damage_type)
+	Celebration.after_kill(self, source)
+
+
+func cheer() -> void:
+	var ai := controller as AIController
+	if life != Life.ALIVE or visual == null or naval or garrisoned_in != null or stunned_left > 0.0:
+		return
+	if ai == null or not ai.is_idle() or velocity.length() > CHEER_STILL_SPEED or not visual.cheer():
+		return
+	_cheer_left = visual.action_length(UnitVisual.CHEER)
+	Net.unit_event(self, "action", [UnitVisual.CHEER, false, -1.0, 0.0])
 
 
 func _fight_back(source: Node) -> void:
@@ -1019,6 +1034,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_training(delta)
 	combat.tick(delta)
+	if _cheer_left > 0.0:
+		_cheer_left -= delta
+		if life != Life.ALIVE or velocity.length() > CHEER_STILL_SPEED:
+			_cheer_left = 0.0
+			if visual:
+				visual.cancel_full_action()
 	if stunned_left > 0.0 and life == Life.ALIVE:
 		stunned_left -= delta
 		velocity = Vector3.ZERO
@@ -1220,7 +1241,15 @@ func _regenerate(delta: float) -> void:
 		if _since_hurt >= regen_idle and hp < max_hp:
 			hp = minf(max_hp, hp + regen_rate * delta)
 	else:
-		take_damage(-regen_rate * delta, "", null)
+		_wear_down(-regen_rate * delta)
+
+
+func _wear_down(amount: float) -> void:
+	if life != Life.ALIVE:
+		return
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		_die("")
 
 
 func _unit_below() -> Unit:
@@ -1533,8 +1562,11 @@ func _process(_delta: float) -> void:
 	var attack := combat.current()
 	var remote_aim := puppet and direct == null and is_hero
 	if (direct == null and not remote_aim) or attack == null or life != Life.ALIVE:
-		visual.set_aim(0.0, Quaternion.IDENTITY, true)
+		if not _aim_cleared:
+			_aim_cleared = true
+			visual.set_aim(0.0, Quaternion.IDENTITY, true)
 		return
+	_aim_cleared = false
 	var raised := direct.weapon_raised() if direct else _net_ready
 	var aim_yaw := direct.aim_yaw if direct else _net_aim.y
 	var aim_pitch := direct.aim_pitch if direct else _net_aim.x

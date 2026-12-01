@@ -2,6 +2,10 @@ class_name Hud
 extends CanvasLayer
 
 const FRAME_ART := "art/ui/ingame/ingame/mission_objectives"
+const RESULT_SCREEN := preload("res://scripts/ui/result_screen.gd")
+const BANNER_SECONDS := 7.0
+const BANNER_AT := Vector2(0, 150)
+const MONOPOLY_AT := Vector2(0, 44)
 const CARD_PORTRAIT := 56.0
 const RESOURCE_ICONS := {"Food": "art/ui/ingame/ingame/resource_food", "Wood": "art/ui/ingame/ingame/resource_wood", "Gold": "art/ui/ingame/ingame/resource_gold", "Trade": "art/ui/ingame/resource_trade"}
 const POPULATION_ICON := "art/ui/ingame/ingame/resource_population"
@@ -19,8 +23,8 @@ const PORTRAIT_SIZE := 64
 const TRACK_TOAST_SECONDS := 5.0
 const NOTICE_SECONDS := 6.0
 const HIT_MARKER_SECONDS := 0.2
-const TARGET_LINGER := 3.0
-const TARGET_OFFSET := Vector2(0, -96)
+const TARGET_LINGER := 0.15
+const TARGET_GAP := 8.0
 const TARGET_BAR_SIZE := Vector2(240, 10)
 const TARGET_WELL := Color(0.25, 0.75, 0.2)
 const TARGET_HURT := Color(0.85, 0.2, 0.1)
@@ -68,6 +72,11 @@ var _shipment_menu: ShipmentMenu = null
 var _age_label: Label = null
 var _notice: Label
 var _notice_tween: Tween = null
+var _banner_title: Label = null
+var _banner_text: Label = null
+var _banner_tween: Tween = null
+var _monopoly: Label = null
+var result_screen: Control = null
 var _hit_timer := 0.0
 var _bars: HudBars
 var _box: Panel
@@ -109,6 +118,10 @@ func _ready() -> void:
 	_notice.add_theme_font_override("font", UiArt.font(UiArt.TITLE_FONT))
 	_notice.add_theme_color_override("font_color", UiArt.GOLD)
 	_notice.get_parent().modulate.a = 0.0
+	_build_banner()
+	_monopoly = _framed(15, Control.PRESET_CENTER_TOP, MONOPOLY_AT)
+	_monopoly.add_theme_color_override("font_color", UiArt.GOLD)
+	_monopoly.get_parent().visible = false
 	_crosshair = _label(22, Control.PRESET_CENTER)
 	_crosshair.text = "+"
 	_crosshair.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -178,6 +191,71 @@ func show_notice(text: String) -> void:
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(NOTICE_SECONDS)
 	_notice_tween.tween_property(panel, "modulate:a", 0.0, 1.0)
+
+
+func _build_banner() -> void:
+	var panel := PanelContainer.new()
+	var frame := UiArt.box(FRAME_ART, 6)
+	frame.content_margin_left = 30
+	frame.content_margin_right = 30
+	frame.content_margin_top = 10
+	frame.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", frame)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.modulate.a = 0.0
+	add_child(panel)
+	var column := VBoxContainer.new()
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(column)
+	_banner_title = UiArt.title_label("", 40)
+	_banner_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_banner_title)
+	_banner_text = Label.new()
+	_banner_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_text.add_theme_font_size_override("font_size", 17)
+	_banner_text.add_theme_color_override("font_color", UiArt.PARCHMENT)
+	_banner_text.add_theme_color_override("font_outline_color", UiArt.SHADOW)
+	_banner_text.add_theme_constant_override("outline_size", 3)
+	_banner_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_banner_text)
+
+
+func show_banner(title: String, text: String, seconds := BANNER_SECONDS) -> void:
+	_banner_title.text = title
+	_banner_text.text = text
+	var panel := _banner_title.get_parent().get_parent() as Control
+	panel.size = panel.get_combined_minimum_size()
+	panel.position = Vector2((get_viewport().get_visible_rect().size.x - panel.size.x) * 0.5, BANNER_AT.y).round()
+	if _banner_tween:
+		_banner_tween.kill()
+	panel.modulate.a = 1.0
+	_banner_tween = create_tween()
+	_banner_tween.tween_interval(seconds)
+	_banner_tween.tween_property(panel, "modulate:a", 0.0, 1.2)
+
+
+func show_result(result: String, text: String, xp: int, minutes: float) -> void:
+	if is_instance_valid(result_screen):
+		result_screen.queue_free()
+	result_screen = RESULT_SCREEN.new()
+	result_screen.set("result", result)
+	result_screen.set("reason", text)
+	result_screen.set("xp", xp)
+	result_screen.set("minutes", minutes)
+	add_child(result_screen)
+
+
+func _update_monopoly() -> void:
+	var world: Node = session.world if session else null
+	var victory: Victory = world.get("victory") if world else null
+	var holder := _monopoly.get_parent() as Control
+	holder.visible = victory != null and victory.monopoly_player >= 0
+	if not holder.visible:
+		return
+	var owner_name := str(MatchSetup.slot_of(victory.monopoly_player).get("name", "Player %d" % victory.monopoly_player))
+	_monopoly.text = "Trade Monopoly  -  %s  -  %s" % [owner_name, Victory.clock_text(victory.monopoly_left)]
+	holder.size = holder.get_combined_minimum_size()
+	holder.position = Vector2((get_viewport().get_visible_rect().size.x - holder.size.x) * 0.5, MONOPOLY_AT.y).round()
 
 
 func show_objectives(lines: Array[String]) -> void:
@@ -436,7 +514,7 @@ func _update_economy_panels(rts: bool) -> void:
 	var placer := session.placer
 	_placing.get_parent().visible = placer.active()
 	if placer.active():
-		var name_text := str(AssetCache.unit(placer.building_name).get("display_name", placer.building_name))
+		var name_text := BuildPlacer.CampLights.display(placer.building_name) if BuildPlacer.CampLights.is_kind(placer.building_name) else str(AssetCache.unit(placer.building_name).get("display_name", placer.building_name))
 		var hint := "left-click to place (Shift: more), right-click to cancel, B to pick another" if rts else "left-click to place, right-click to cancel, B to pick another building"
 		_placing.text = "Placing %s (%s)%s  —  %s" % [name_text, Economy.cost_text(placer.cost()), "" if placer.valid else ": " + placer.reason, hint]
 		_placing.add_theme_color_override("font_color", Color.WHITE if placer.valid else Color(1.0, 0.55, 0.5))
@@ -754,7 +832,9 @@ func _update_target_bar(rts: bool, delta: float) -> void:
 	_target_bar.value = share * 100.0
 	_target_fill.bg_color = TARGET_HURT.lerp(TARGET_WELL, share)
 	_target_panel.size = _target_panel.get_combined_minimum_size()
-	_target_panel.position = (get_viewport().get_visible_rect().size * 0.5 + TARGET_OFFSET - _target_panel.size * 0.5).round()
+	var notice_panel := _notice.get_parent() as Control
+	var top := notice_panel.position.y + notice_panel.size.y + TARGET_GAP
+	_target_panel.position = Vector2((get_viewport().get_visible_rect().size.x - _target_panel.size.x) * 0.5, top).round()
 
 
 func _key(action: String) -> String:
@@ -835,6 +915,7 @@ func _process(delta: float) -> void:
 	var rig := session.rig
 	var rts := session.in_rts()
 	_hit_timer = maxf(0.0, _hit_timer - delta)
+	_update_monopoly()
 	_crosshair.text = "×" if _hit_timer > 0.0 else "+"
 	_crosshair.add_theme_color_override("font_color", HIT_COLOR if _hit_timer > 0.0 else Color.WHITE)
 	_weapon.text = _weapon_text()

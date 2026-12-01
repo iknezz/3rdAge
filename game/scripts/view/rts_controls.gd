@@ -8,6 +8,8 @@ signal box_changed(rect: Rect2, visible: bool)
 
 const CLICK_PIXELS := 6.0
 const RAY_LENGTH := 2000.0
+const PICK_DEPTH := 24
+const PICK_MARGIN := 0.15
 const UNIT_SCREEN_HEIGHT := 0.9
 const DOUBLE_CLICK_RADIUS := 40.0
 const DELETE_ACTION := "delete_selected"
@@ -232,9 +234,35 @@ func same_type_near(clicked: Unit) -> Array[Unit]:
 
 
 func pick_object(screen: Vector2) -> Node3D:
-	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
-	var collider: Object = hit.get("collider") if not hit.is_empty() else null
-	return collider as Node3D if collider is Building or collider is ResourceSite else null
+	var origin := rig.camera.project_ray_origin(screen)
+	var end := origin + rig.camera.project_ray_normal(screen) * RAY_LENGTH
+	var query := PhysicsRayQueryParameters3D.create(origin, end, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
+	var skipped: Array[RID] = []
+	var first: Building = null
+	for _step in PICK_DEPTH:
+		query.exclude = skipped
+		var hit := rig.get_world_3d().direct_space_state.intersect_ray(query)
+		var collider: Object = hit.get("collider") if not hit.is_empty() else null
+		if collider is ResourceSite:
+			return collider as Node3D
+		if not collider is Building:
+			break
+		if _model_hit(collider as Building, origin, end):
+			return collider as Node3D
+		if first == null:
+			first = collider as Building
+		skipped.append((collider as Building).get_rid())
+	return first
+
+
+func _model_hit(building: Building, origin: Vector3, end: Vector3) -> bool:
+	for mesh: MeshInstance3D in building.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree():
+			continue
+		var inverse := mesh.global_transform.affine_inverse()
+		if mesh.get_aabb().grow(PICK_MARGIN).intersects_segment(inverse * origin, inverse * end):
+			return true
+	return false
 
 
 func pick_unit(screen: Vector2) -> Unit:
@@ -243,8 +271,19 @@ func pick_unit(screen: Vector2) -> Unit:
 
 
 func ground_point(screen: Vector2) -> Variant:
-	var hit := _ray(screen, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
-	return hit["position"] if not hit.is_empty() else null
+	var origin := rig.camera.project_ray_origin(screen)
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + rig.camera.project_ray_normal(screen) * RAY_LENGTH, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD))
+	var skipped: Array[RID] = []
+	for _step in PICK_DEPTH:
+		query.exclude = skipped
+		var hit := rig.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return null
+		var collider: Object = hit.get("collider")
+		if not (collider is Building or collider is ResourceSite):
+			return hit["position"]
+		skipped.append((collider as CollisionObject3D).get_rid())
+	return null
 
 
 func order_at_screen(screen: Vector2, queue := false) -> void:

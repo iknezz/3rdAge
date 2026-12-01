@@ -26,10 +26,18 @@ const END_OVERLAP := 0.3
 const BOGIE := 2.0
 const MIN_BOGIE := 0.5
 const BOGIE_SHARE := 0.3
+const RAIL_HALF_WIDTH := 1.5
+const SOCKET_GAP := 1.5
+const SOCKET_EXTRA_STEPS := 4
+const SOCKET_STEP := 1.0
+const SOCKET_ALIGN_REACH := 25.0
+const SOCKET_FRONT_TURN := 0.0
 
 var data: Dictionary = {}
 var routes: Array[Dictionary] = []
 var sockets: Array[Dictionary] = []
+static var _socket_lines: Array[PackedVector2Array] = []
+static var _socket_lines_for := -1
 var _profile: Dictionary = {}
 var _profile_read := false
 var fog: FogOfWar = null
@@ -72,8 +80,9 @@ func setup() -> void:
 		var proto := str(obj.get("proto", ""))
 		if int(obj.get("player", 0)) != 0 or not Techs.types_of(proto).has("tradepostsocket"):
 			continue
-		var at: Vector3 = WorldMap.data.to_world(obj["at"])
-		var socket := {"proto": proto, "at": at, "yaw": WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0])),
+		var placed := socket_place(WorldMap.data.to_world(obj["at"]), WorldMap.data.yaw_of(obj.get("facing", [0.0, 1.0])))
+		var at: Vector3 = placed[0]
+		var socket := {"proto": proto, "at": at, "yaw": float(placed[1]),
 			"subciv": str(AssetCache.unit(proto).get("proto", {}).get("subciv", "")), "post": null, "route": -1, "along": 0.0}
 		if socket["subciv"] == "":
 			var best := INF
@@ -86,15 +95,89 @@ func setup() -> void:
 		sockets.append(socket)
 
 
-func _add_route(entry: Dictionary) -> void:
+static func route_line(entry: Dictionary) -> PackedVector2Array:
 	var raw := PackedVector2Array()
 	for point: Variant in entry.get("points", []):
 		var at: Vector3 = WorldMap.data.to_world(point)
 		if raw.is_empty() or raw[raw.size() - 1].distance_to(Vector2(at.x, at.z)) > 0.01:
 			raw.append(Vector2(at.x, at.z))
 	if raw.size() < 2:
+		return PackedVector2Array()
+	return resample(smooth(raw, SMOOTH_PASSES), PATH_STEP)
+
+
+static func _lines_for_sockets() -> Array[PackedVector2Array]:
+	if WorldMap.data == null:
+		return [] as Array[PackedVector2Array]
+	if _socket_lines_for != WorldMap.data.get_instance_id():
+		_socket_lines_for = WorldMap.data.get_instance_id()
+		_socket_lines.clear()
+		for entry: Variant in WorldMap.data.trade_routes:
+			if entry is Dictionary:
+				var line := route_line(entry)
+				if line.size() >= 2:
+					_socket_lines.append(line)
+	return _socket_lines
+
+
+static func _nearest_on_lines(lines: Array[PackedVector2Array], flat: Vector2) -> Array:
+	var best: Array = [INF, flat, Vector2.ZERO]
+	for line in lines:
+		for k in line.size() - 1:
+			var a := line[k]
+			var segment := line[k + 1] - a
+			var t := clampf((flat - a).dot(segment) / maxf(segment.length_squared(), 0.0001), 0.0, 1.0)
+			var on := a + segment * t
+			var distance := flat.distance_to(on)
+			if distance < float(best[0]):
+				best = [distance, on, Vector2(-segment.y, segment.x).normalized()]
+	return best
+
+
+static func socket_clearance() -> float:
+	return Placement.footprint(POST) + RAIL_HALF_WIDTH * GameConfig.AOE3_UNIT_SCALE + SOCKET_GAP
+
+
+static func socket_spot(at: Vector3) -> Vector3:
+	var lines := _lines_for_sockets()
+	if lines.is_empty():
+		return at
+	var clearance := socket_clearance()
+	var flat := Vector2(at.x, at.z)
+	var nearest := _nearest_on_lines(lines, flat)
+	if float(nearest[0]) >= clearance:
+		return at
+	var on: Vector2 = nearest[1]
+	var away: Vector2 = (flat - on).normalized() if float(nearest[0]) > 0.05 else nearest[2]
+	var half := WorldMap.half_extents()
+	for side: float in [1.0, -1.0]:
+		for step in SOCKET_EXTRA_STEPS + 1:
+			var candidate := on + away * side * (clearance + step * SOCKET_STEP)
+			if absf(candidate.x) >= half.x or absf(candidate.y) >= half.y or WorldMap.is_water(candidate.x, candidate.y):
+				continue
+			if float(_nearest_on_lines(lines, candidate)[0]) < clearance - 0.01:
+				continue
+			return Vector3(candidate.x, WorldMap.height(candidate.x, candidate.y), candidate.y)
+	return at
+
+
+static func socket_place(at: Vector3, yaw: float) -> Array:
+	var lines := _lines_for_sockets()
+	if lines.is_empty() or float(_nearest_on_lines(lines, Vector2(at.x, at.z))[0]) > SOCKET_ALIGN_REACH:
+		return [at, yaw]
+	var spot := socket_spot(at)
+	var flat := Vector2(spot.x, spot.z)
+	var toward: Vector2 = (_nearest_on_lines(lines, flat)[1] as Vector2) - flat
+	if toward.length() < 0.01:
+		return [spot, yaw]
+	toward = toward.normalized()
+	return [spot, atan2(-toward.x, -toward.y) + SOCKET_FRONT_TURN]
+
+
+func _add_route(entry: Dictionary) -> void:
+	var flat := route_line(entry)
+	if flat.size() < 2:
 		return
-	var flat := resample(smooth(raw, SMOOTH_PASSES), PATH_STEP)
 	var heights := PackedFloat32Array()
 	for at in flat:
 		heights.append(WorldMap.height(at.x, at.y))

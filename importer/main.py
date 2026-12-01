@@ -21,6 +21,7 @@ import fnmatch
 import gr2
 import locate
 import homecity
+import lightsets
 import personalities
 import randommap
 import scenario
@@ -35,7 +36,7 @@ from locate import detect_content, find_install, registry_info
 
 IMPORTER_VERSION = "0.1.1"
 CACHE_LAYOUT = 1
-MATERIAL_VERSION = 2
+MATERIAL_VERSION = 4
 WHEEL_VERSION = 1
 SKIN_VERSION = 1
 GENERATOR_PALETTE = (locate.BUNDLE if locate.FROZEN else Path(__file__).resolve().parent.parent) / "World Generator" / "palette.json"
@@ -635,6 +636,8 @@ def write_maps(importer, archive_set, cache, maps, unit_files, cliffs=None, stri
             document["trade_routes"] = item.trade_routes
         if getattr(item, "mercs", None):
             document["mercs"] = list(item.mercs)
+        if getattr(item, "lighting", ""):
+            document["lighting"] = item.lighting
         cliff = map_cliff(importer, archive_set, item, counts, cliffs or {})
         if cliff:
             document["cliff_type"] = cliff["type"]
@@ -979,6 +982,8 @@ def run(args):
         homecity_file = write_json(cache, homecity.HOMECITY_FILE, homecity_section) if homecity_section else None
         nugget_file = write_json(cache, homecity.NUGGETS_FILE, nugget_section) if nugget_section else None
         trade_file = write_json(cache, homecity.TRADE_FILE, trade_section) if trade_section else None
+        lighting_section = lightsets.read(archive_set)
+        lighting_file = write_json(cache, lightsets.LIGHTSETS_FILE, lighting_section) if lighting_section["sets"] else None
         campaign_file = write_json(cache, campaigns.CAMPAIGN_FILE, campaigns.read(root, map_strings, campaign_texture(importer, archive_set, catalog.sources), set(map_section))) if map_section else None
         sound_section = import_sounds(importer, catalog_sounds, [manifest for manifest, _ in planned],
                                       effect_section.get("sounds", [])) if catalog_sounds else {}
@@ -1002,6 +1007,7 @@ def run(args):
         "homecity": homecity_file,
         "nuggets": nugget_file,
         "traderoutes": trade_file,
+        "lightsets": lighting_file,
         "campaigns": campaign_file,
         "ui": ui_section,
         "fonts": font_section,

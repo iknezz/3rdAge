@@ -6,6 +6,8 @@ const FOOTSTEP_TAGS := ["FootstepLeft", "FootstepRight"]
 const ANY_CIV := "*"
 const CHEST_HEIGHT := 1.2
 const HORSE_FOOTPRINT := "horse"
+const FALLBACK_VOICE := "Acknowledge"
+const ORDER_VOICES := ["Attack"]
 
 var visual: UnitVisual = null
 var civ := "british"
@@ -43,7 +45,7 @@ func set_for(sound_type: String) -> String:
 func voice_for_order(order: Command) -> String:
 	match order.kind:
 		Command.Kind.ATTACK, Command.Kind.CHARGE:
-			return "Attack"
+			return "Attack" if _types.has("Attack") else FALLBACK_VOICE
 		Command.Kind.BUILD:
 			return "Build" if _types.has("Build") else "Acknowledge"
 		Command.Kind.GATHER:
@@ -65,7 +67,10 @@ func voice_for_order(order: Command) -> String:
 
 
 func voice(sound_type: String) -> bool:
-	return Sfx.voice(set_for(sound_type))
+	var chosen := set_for(sound_type)
+	if chosen == "" and ORDER_VOICES.has(sound_type):
+		chosen = set_for(FALLBACK_VOICE)
+	return Sfx.voice(chosen)
 
 
 func play(sound_type: String, gain := 1.0) -> bool:

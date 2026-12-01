@@ -1,5 +1,6 @@
 extends Node
 
+const CampLights := preload("res://scripts/sim/camp_lights.gd")
 signal hero_ready(hero: Unit)
 signal everyone_ready
 signal notice_received(text: String)
@@ -728,6 +729,11 @@ func _place(building_name: String, point: Vector3, yaw: float, builder_ids: Arra
 	if not is_host() or world == null:
 		return
 	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if player > 0 and CampLights.is_kind(building_name):
+		var trouble: String = world.camp_lights.request(building_name, point, yaw, player)
+		if trouble != "":
+			notify(player, "Can't place the %s: %s" % [CampLights.display(building_name), trouble])
+		return
 	if player <= 0 or not Economy.buildings_for(player).has(building_name):
 		return
 	var problem := Economy.age_problem(player, building_name)

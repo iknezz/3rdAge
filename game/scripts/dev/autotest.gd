@@ -265,6 +265,70 @@ const SCENARIOS := {
 		[0.0, "measure", 3.0],
 		[0.0, "quit", null],
 	],
+	"lighting_shots": [
+		[1.5, "lighting_shots", null],
+		[0.0, "quit", null],
+	],
+	"field_block": [
+		[1.0, "field_block", null],
+		[0.0, "quit", null],
+	],
+	"native_post": [
+		[2.0, "native_post", null],
+		[0.0, "quit", null],
+	],
+	"rider_axes": [
+		[1.0, "rider_axes", null],
+		[0.0, "quit", null],
+	],
+	"rider_shots": [
+		[1.0, "rider_shots", null],
+		[0.0, "quit", null],
+	],
+	"team_lineup": [
+		[1.0, "team_lineup", null],
+		[0.0, "quit", null],
+	],
+	"strelet_upgrade": [
+		[1.0, "strelet_upgrade", null],
+		[0.0, "quit", null],
+	],
+	"strelet_fire": [
+		[1.0, "camp_lights", null],
+		[0.5, "strelet_colors", null],
+		[0.0, "quit", null],
+	],
+	"strelet_night": [
+		[0.5, "sky_hour", 23.5],
+		[1.0, "strelet_colors", null],
+		[0.0, "quit", null],
+	],
+	"strelet_colors": [
+		[1.0, "strelet_colors", null],
+		[0.0, "quit", null],
+	],
+	"strelet_sounds": [
+		[1.0, "strelet_sounds", null],
+		[0.0, "quit", null],
+	],
+	"socket_clearance": [
+		[2.0, "train_setup", null],
+		[1.0, "socket_clearance", null],
+		[0.0, "quit", null],
+	],
+	"camp_lights": [
+		[1.0, "camp_lights", null],
+		[0.0, "quit", null],
+	],
+	"age_sound": [
+		[1.0, "give", {"Food": 3000, "Gold": 2000, "Wood": 2000}],
+		[0.0, "age_up", null],
+		[0.0, "speed", 10.0],
+		[91.0, "speed", 1.0],
+		[0.5, "age_report", "after"],
+		[0.5, "played", null],
+		[0.0, "quit", null],
+	],
 	"ages": [
 		[1.0, "age_report", "start"],
 		[0.0, "build_menu", null],
@@ -855,6 +919,8 @@ const SCENARIOS := {
 	"win_rules": [
 		[3.0, "win_rules", "spare_house"],
 		[5.0, "win_rules", "report"],
+		[1.0, "shot", "win_rules_result"],
+		[0.0, "played", null],
 		[0.0, "quit", null],
 	],
 	"lose_rules": [
@@ -862,6 +928,7 @@ const SCENARIOS := {
 		[5.0, "win_rules", "report"],
 		[0.0, "win_rules", "menu_resign"],
 		[3.0, "win_rules", "report"],
+		[1.0, "shot", "lose_rules_result"],
 		[0.0, "quit", null],
 	],
 	"bot_resign": [
@@ -874,7 +941,9 @@ const SCENARIOS := {
 	"trade_monopoly": [
 		[3.0, "monopoly", "posts"],
 		[3.0, "monopoly", "research"],
-		[3.0, "monopoly", "report"],
+		[1.0, "shot", "monopoly_banner"],
+		[0.0, "played", null],
+		[2.0, "monopoly", "report"],
 		[0.0, "monopoly", "break"],
 		[3.0, "monopoly", "report"],
 		[12.0, "monopoly", "posts"],
@@ -882,6 +951,8 @@ const SCENARIOS := {
 		[2.0, "monopoly", "shorten"],
 		[8.0, "monopoly", "report"],
 		[0.0, "win_rules", "report"],
+		[1.0, "shot", "monopoly_result"],
+		[0.0, "played", null],
 		[0.0, "quit", null],
 	],
 	"stuck_hunt": [
@@ -1062,6 +1133,65 @@ const SCENARIOS := {
 		[1.5, "perch_test", null],
 		[0.0, "quit", null],
 	],
+	"stress_sim": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[0.0, "split_toggle", "fx_cull_off"],
+		[0.0, "stress_fight", null],
+		[4.0, "perf_measure", "fighting A"],
+		[0.0, "perf_measure", "fighting A2"],
+		[0.0, "split_toggle", "simulators"],
+		[0.5, "perf_measure", "no bone simulators B"],
+		[0.0, "perf_measure", "no bone simulators B2"],
+		[0.0, "split_toggle", "offscreen_fx"],
+		[0.5, "perf_measure", "plus no off-screen fx C"],
+		[0.0, "perf_measure", "plus no off-screen fx C2"],
+		[0.0, "node_census", null],
+		[0.0, "quit", null],
+	],
+	"stress_ab": [
+		[0.5, "physics_rate", null],
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[2.0, "perf_measure", "300 standing"],
+		[0.0, "stress_fight", null],
+		[4.0, "perf_measure", "300 fighting"],
+		[1.0, "perf_measure", "300 fighting again"],
+		[0.0, "node_census", null],
+		[0.0, "quit", null],
+	],
+	"stress_split": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[0.0, "stress_fight", null],
+		[3.0, "perf_measure", "base fighting"],
+		[0.0, "split_toggle", "sounds"],
+		[0.5, "perf_measure", "no unit sounds process"],
+		[0.0, "split_toggle", "sounds"],
+		[0.0, "split_toggle", "bars"],
+		[0.5, "perf_measure", "no health bars"],
+		[0.0, "split_toggle", "bars"],
+		[0.5, "perf_measure", "base again"],
+		[0.0, "split_toggle", "holders"],
+		[0.5, "perf_measure", "hidden holders removed"],
+		[0.0, "split_toggle", "tree"],
+		[0.5, "perf_measure", "no tree advance"],
+		[0.0, "split_toggle", "tree"],
+		[0.0, "split_toggle", "shadows"],
+		[0.5, "perf_measure", "no unit shadows"],
+		[0.0, "split_toggle", "shadows"],
+		[0.0, "split_toggle", "physicsrate"],
+		[1.0, "perf_measure", "physics 30 Hz"],
+		[0.0, "split_toggle", "physicsrate"],
+		[1.0, "perf_measure", "base end"],
+		[0.0, "quit", null],
+	],
 	"stress300": [
 		[1.0, "stress_spawn", 150],
 		[0.0, "tab", null],
@@ -1139,6 +1269,8 @@ const SCENARIOS := {
 	],
 	"revolution": [
 		[1.5, "revolution_test", null],
+		[0.5, "shot", "revolution_banner"],
+		[0.0, "played", null],
 		[0.0, "quit", null],
 	],
 	"asian": [
@@ -1469,7 +1601,7 @@ func _run() -> void:
 			"played":
 				var names := Sfx.played.keys()
 				names.sort()
-				print("AUTOTEST sounds played: %s" % ", ".join(names.map(func(key: String) -> String: return "%s x%d" % [key, Sfx.played[key]])))
+				print("AUTOTEST sounds played: %s; music '%s'" % [", ".join(names.map(func(key: String) -> String: return "%s x%d" % [key, Sfx.played[key]])), Music.current_title])
 			"turn_setup":
 				var target := _dummy(0)
 				_place(target, main.hero.global_position + Vector3(-9.0, 0, 3.0))
@@ -1930,6 +2062,76 @@ func _run() -> void:
 					return ", ".join(keys.slice(0, 14).map(func(key: String) -> String: return "%s %d" % [key, int(table[key])]))
 				print("AUTOTEST perf process: %s" % top.call(processing))
 				print("AUTOTEST perf physics: %s" % top.call(physics))
+			"node_census":
+				var counted := {}
+				for node in get_tree().current_scene.find_children("*", "", true, false):
+					var script: Script = node.get_script()
+					var label: String = script.get_global_name() if script and script.get_global_name() != "" else (script.resource_path.get_file() if script else node.get_class())
+					counted[label] = int(counted.get(label, 0)) + 1
+				var keys: Array = counted.keys()
+				keys.sort_custom(func(a: String, b: String) -> bool: return int(counted[a]) > int(counted[b]))
+				print("AUTOTEST node census: %s" % ", ".join(keys.slice(0, 22).map(func(key: String) -> String: return "%s %d" % [key, int(counted[key])])))
+				var emitting := 0
+				for particles: GPUParticles3D in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
+					if particles.emitting:
+						emitting += 1
+				print("AUTOTEST node census: %d GPUParticles3D emitting, %d lights" % [emitting, get_tree().current_scene.find_children("*", "Light3D", true, false).size()])
+			"physics_rate":
+				for arg in OS.get_cmdline_user_args():
+					if arg.begins_with("--physics="):
+						Engine.physics_ticks_per_second = int(arg.trim_prefix("--physics="))
+				print("AUTOTEST physics rate %d Hz, interpolation %s" % [Engine.physics_ticks_per_second, get_tree().physics_interpolation])
+			"split_toggle":
+				var soldiers: Array = get_tree().get_nodes_in_group("units").filter(func(n: Node) -> bool: return n is Unit and (n as Unit).visual != null)
+				match str(step[2]):
+					"sounds":
+						for soldier: Unit in soldiers:
+							soldier.visual.sounds.set_process(not soldier.visual.sounds.is_processing())
+					"bars":
+						var bars: Node = main.hud.get("_bars")
+						bars.set_process(not bars.is_processing())
+						(bars as CanvasItem).visible = not (bars as CanvasItem).visible
+					"holders":
+						var removed := 0
+						for soldier: Unit in soldiers:
+							for holder: Node in soldier.visual.find_children("Attach_*", "", true, false):
+								if holder is Node3D and not (holder as Node3D).visible:
+									holder.get_parent().remove_child(holder)
+									removed += 1
+						print("AUTOTEST split: removed %d hidden attachment holders from %d units" % [removed, soldiers.size()])
+					"tree":
+						for soldier: Unit in soldiers:
+							soldier.visual.set_meta("frozen", not bool(soldier.visual.get_meta("frozen", false)))
+							soldier.visual.set_process(not soldier.visual.is_processing())
+					"shadows":
+						for soldier: Unit in soldiers:
+							for mesh: GeometryInstance3D in soldier.visual.find_children("*", "GeometryInstance3D", true, false):
+								mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					"physicsrate":
+						Engine.physics_ticks_per_second = 30 if Engine.physics_ticks_per_second == 60 else 60
+					"simulators":
+						var gone := 0
+						for simulator: Node in get_tree().current_scene.find_children("*", "PhysicalBoneSimulator3D", true, false):
+							if simulator.get_child_count() == 0:
+								simulator.get_parent().remove_child(simulator)
+								simulator.queue_free()
+								gone += 1
+						print("AUTOTEST split: removed %d empty bone simulators" % gone)
+					"fx_cull_off":
+						AoeParticles.cull_offscreen = false
+					"offscreen_fx":
+						AoeParticles.cull_offscreen = true
+						var gone := 0
+						var camera := get_viewport().get_camera_3d()
+						for particles: GPUParticles3D in get_tree().current_scene.find_children("*", "GPUParticles3D", true, false):
+							if camera and not camera.is_position_in_frustum(particles.global_position):
+								particles.queue_free()
+								gone += 1
+						print("AUTOTEST split: freed %d off-screen particle systems" % gone)
+					"immortal":
+						for soldier: Unit in soldiers:
+							soldier.max_hp = 1.0e9
+							soldier.hp = 1.0e9
 			"perf_measure":
 				var frames := 0
 				var started := Time.get_ticks_usec()
@@ -2247,6 +2449,28 @@ func _run() -> void:
 				await _round9_test()
 			"firepit_check":
 				await _firepit_test()
+			"strelet_colors":
+				await _strelet_colors_test()
+			"strelet_upgrade":
+				await _strelet_upgrade_test()
+			"team_lineup":
+				await _team_lineup_test()
+			"rider_shots":
+				await _rider_shots_test()
+			"rider_axes":
+				await _rider_axes_test()
+			"native_post":
+				await _native_post_test()
+			"field_block":
+				await _field_block_test()
+			"lighting_shots":
+				await _lighting_shots_test()
+			"camp_lights":
+				await _camp_lights_test()
+			"socket_clearance":
+				await _socket_clearance_test()
+			"strelet_sounds":
+				await _strelet_sounds_test()
 			"wagon_resume":
 				await _wagon_resume_test()
 			"start_crates":
@@ -7140,6 +7364,337 @@ func _leader_slide_test() -> void:
 	var after_stop := Vector2(leader.global_position.x - stop_at.x, leader.global_position.z - stop_at.z).length()
 	print("AUTOTEST leader slide followers: %d samples, moving with the idle pose %d, moving backwards %d" % [slides["samples"], slides["idle"], slides["backward"]])
 	print("AUTOTEST leader slide: hero with %d followers drifted %.2f m in 5 s; AI leader with %d followers drifted %s m (per second), %.2f m in 4 s after a walk" % [squad.size(), hero_drift, party.size(), str(samples), after_stop])
+
+
+func _strelet_sounds_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var squad: Array[Unit] = []
+	for index in 4:
+		var unit: Unit = main.spawn("Strelet", hero.global_position + Vector3(-3.0 + index * 1.5, 0.0, -6.0), {"Civ": "russians"}, me)
+		unit.set_controller(AIController.new())
+		squad.append(unit)
+	var foe: Unit = main.spawn("Musketeer", hero.global_position + Vector3(0.0, 0.0, -22.0), {"Civ": "british"}, GameConfig.ENEMY_PLAYER)
+	foe.set_controller(AIController.new())
+	await _wait(0.8)
+	Sfx.played.clear()
+	var voice_set := squad[0].visual.sounds.set_for(squad[0].visual.sounds.voice_for_order(Command.attack(foe)))
+	var spoke := RtsControls.speak(squad, "Attack")
+	for unit in squad:
+		(unit.controller as AIController).command(Command.attack(foe))
+	await _wait(8.0)
+	var names := Sfx.played.keys()
+	names.sort()
+	print("AUTOTEST strelet sounds: attack voice set '%s', spoke %s; played %s" % [voice_set, spoke, ", ".join(names.map(func(key: String) -> String: return "%s x%d" % [key, Sfx.played[key]]))])
+
+
+func _socket_clearance_test() -> void:
+	var me := GameConfig.local_player
+	var routes: TradeRoutes = main.trade_routes
+	var clearance := TradeRoutes.socket_clearance()
+	var route_gaps: Array[float] = []
+	var shot_post: Building = null
+	for socket: Dictionary in routes.sockets:
+		if int(socket["route"]) >= 0:
+			var bare: Vector3 = socket["at"]
+			await _camera_shot("socket_bare", bare + Vector3(0.0, 30.0, 0.5), bare, 55.0)
+			break
+	for socket: Dictionary in routes.sockets:
+		if int(socket["route"]) < 0:
+			continue
+		var gap := INF
+		for route: Dictionary in routes.routes:
+			gap = minf(gap, routes._project(route, socket["at"]).y)
+		route_gaps.append(gap)
+		var post: Building = main.place_building(TradeRoutes.POST, socket["at"], me, true, float(socket["yaw"]))
+		if post and shot_post == null:
+			shot_post = post
+	route_gaps.sort()
+	var too_close := route_gaps.filter(func(gap: float) -> bool: return gap < clearance - 0.05).size()
+	print("AUTOTEST socket clearance: %d route sockets, clearance %.2f m, closest %s, %d closer than the clearance" % [route_gaps.size(), clearance, str(route_gaps.slice(0, 4).map(func(gap: float) -> String: return "%.2f" % gap)), too_close])
+	var on_track: Vector3 = routes.routes[0]["points"][int((routes.routes[0]["points"] as PackedVector3Array).size() / 3)] if not routes.routes.is_empty() else Vector3.ZERO
+	print("AUTOTEST building on the rails: Manor '%s', House '%s'" % [Placement.problem(main, "Manor", on_track, 0.0, me, false), Placement.problem(main, "House", on_track + Vector3(2.0, 0.0, 0.0), 0.0, me, false)])
+	await _wait(1.0)
+	if shot_post:
+		var at := shot_post.global_position
+		await _camera_shot("socket_post", at + Vector3(0.0, 30.0, 0.5), at, 55.0)
+	var shore := Vector3.INF
+	var half := WorldMap.half_extents()
+	for ring in range(4, 60):
+		for k in 24:
+			var probe := Vector2.from_angle(TAU * k / 24.0) * ring * 4.0
+			if absf(probe.x) < half.x - 20.0 and absf(probe.y) < half.y - 20.0 and not WorldMap.is_water(probe.x, probe.y) and WorldMap.near_water(probe.x, probe.y, 6.0):
+				shore = Vector3(probe.x, WorldMap.height(probe.x, probe.y), probe.y)
+				break
+		if shore != Vector3.INF:
+			break
+	if shore != Vector3.INF:
+		await _camera_shot("socket_shore", shore + Vector3(0.0, 18.0, 16.0), shore, 60.0)
+
+
+func _camp_lights_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var placer: BuildPlacer = main.session.placer
+	Economy.add(me, "Wood", 500.0)
+	var wood := Economy.amount(me, "Wood")
+	var far: String = main.camp_lights.request("CampTorch", hero.global_position + Vector3(40, 0, 0), 0.0, me)
+	placer.begin("CampTorch")
+	placer.update(hero.global_position + Vector3(-2.5, 0, -5), 0.0)
+	var torch_ok := placer.valid
+	placer.confirm([])
+	placer.begin("CampFire")
+	placer.update(hero.global_position + Vector3(2.5, 0, -5), 0.0)
+	var fire_ok := placer.valid
+	placer.confirm([])
+	print("AUTOTEST camp lights: far torch refused '%s'; torch valid %s, campfire valid %s; placed %d torch, %d campfire; wood %d -> %d; placer active %s" % [far, torch_ok, fire_ok,
+		main.camp_lights.count("CampTorch", me), main.camp_lights.count("CampFire", me), roundi(wood), roundi(Economy.amount(me, "Wood")), placer.active()])
+	var focus := hero.global_position + Vector3(0.0, 1.0, -5.0)
+	main.sky.set_hour(13.0)
+	await _wait(1.0)
+	print("AUTOTEST camp lights day: darkness %.2f, light energy %.2f" % [main.camp_lights.darkness(), (main.camp_lights.get_child(0).get_node("Light") as OmniLight3D).light_energy])
+	await _camera_shot("camp_lights_day", focus + Vector3(0.0, 2.0, 8.0), focus, 55.0)
+	main.sky.set_hour(23.5)
+	await _wait(1.5)
+	print("AUTOTEST camp lights night: darkness %.2f, light energy %.2f" % [main.camp_lights.darkness(), (main.camp_lights.get_child(0).get_node("Light") as OmniLight3D).light_energy])
+	await _camera_shot("camp_lights_night", focus + Vector3(0.0, 2.0, 8.0), focus, 55.0)
+
+
+func _strelet_report(unit: Unit) -> String:
+	var report: Array[String] = []
+	for mesh: MeshInstance3D in unit.find_children("*", "MeshInstance3D", true, false):
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.mesh.surface_get_material(surface)
+			var extras: Variant = material.get_meta("extras", {}) if material else {}
+			if extras is Dictionary and extras.has("aoe3_material"):
+				report.append("%s team=%s tinted=%s" % [extras["aoe3_material"], extras.get("aoe3_team"), mesh.get_surface_override_material(surface) is ShaderMaterial])
+	return "; ".join(report)
+
+
+func _lighting_shots_test() -> void:
+	var sky: SkyCycle = main.sky
+	sky.set_weather(SkyCycle.Weather.CLEAR)
+	var hero: Unit = main.hero
+	var focus := hero.global_position + Vector3(0.0, 1.5, 0.0)
+	var from := focus + Vector3(9.0, 5.0, 12.0)
+	var current: Dictionary = sky.active_look()
+	print("AUTOTEST lighting %s: set '%s', look %s" % [MatchSetup.map_id, WorldMap.data.lighting if WorldMap.data else "", str(current).substr(0, 400)])
+	for pass_info: Array in [[12.0, true, "noon_original"], [12.0, false, "noon_plain"], [17.5, true, "evening_original"]]:
+		Settings.values["map_lighting"] = pass_info[1]
+		sky.set_hour(pass_info[0])
+		await _wait(0.6)
+		await _camera_shot("light_%s" % pass_info[2], from, focus, 60.0)
+	Settings.values["map_lighting"] = true
+
+
+func _field_block_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var spot := hero.global_position + Vector3(0.0, 0.0, 30.0)
+	spot.y = WorldMap.height(spot.x, spot.z)
+	var mill: Building = main.place_building("Mill", spot, me, true, 0.0)
+	await _wait(0.5)
+	var half := Placement.field_half("Mill")
+	var on_field := spot + Vector3(half.x * 0.7, 0.0, 0.0)
+	var beside := spot + Vector3(half.x + 8.0, 0.0, 0.0)
+	print("AUTOTEST field block: mill %s, field half %s; House on the field '%s'; House beside '%s'" % [mill != null, str(half), Placement.problem(main, "House", on_field, 0.0, me, false), Placement.problem(main, "House", beside, 0.0, me, false)])
+	var house: Building = main.place_building("House", spot + Vector3(-40.0, 0.0, 0.0), me, true, 0.0)
+	await _wait(0.3)
+	var covering := house.global_position + Vector3(half.x * 0.6, 0.0, 0.0)
+	print("AUTOTEST field block: Mill whose field covers a House '%s'" % Placement.problem(main, "Mill", covering, 0.0, me, false))
+
+
+func _native_post_test() -> void:
+	var me := GameConfig.local_player
+	var routes: TradeRoutes = main.trade_routes
+	var native: Array[Dictionary] = []
+	for socket: Dictionary in routes.sockets:
+		if str(socket["subciv"]) != "":
+			native.append(socket)
+	var settlers := 0
+	for node in get_tree().get_nodes_in_group("props"):
+		if str(node.name).begins_with("SM"):
+			settlers += 1
+	print("AUTOTEST native post: %d native sockets %s, %d settlement members on the map" % [native.size(), str(native.map(func(socket: Dictionary) -> String: return str(socket["subciv"]))), settlers])
+	if native.is_empty():
+		return
+	var socket: Dictionary = native[0]
+	var at: Vector3 = socket["at"]
+	var near := 0
+	for node in get_tree().get_nodes_in_group("props"):
+		if str(node.name).begins_with("SM") and (node as Node3D).global_position.distance_to(at) < 45.0:
+			near += 1
+	main.hero.global_position = at + Vector3(6.0, 0.0, 6.0)
+	Economy.add(me, "Wood", 500.0)
+	Economy.add(me, "Gold", 500.0)
+	var placer: BuildPlacer = main.session.placer
+	placer.begin(TradeRoutes.POST)
+	placer.update(at + Vector3(2.0, 0.0, 1.0), 0.0)
+	var valid := placer.valid
+	var reason := placer.reason
+	var post: Building = placer.confirm([])
+	await _wait(0.5)
+	var claimed: Variant = socket.get("post")
+	print("AUTOTEST native post %s: %d settlers within 45 m; placer snapped %s, valid %s '%s'; post %s, claims the socket %s, tribe '%s'" % [socket["subciv"], near, str(placer.point.distance_to(at) < 0.5 if post == null else post.global_position.distance_to(at) < 0.5), valid, reason,
+		post.unit_name if post else "none", is_instance_valid(claimed) and claimed == post, str(post.get_meta("socket_subciv", "")) if post else ""])
+	if post:
+		post.progress = post.build_points
+		post.hp = post.max_hp
+	await _wait(1.0)
+	await _camera_shot("native_post", at + Vector3(0.0, 28.0, 18.0), at, 60.0)
+
+
+func _bone_at(bones: Skeleton3D, words: Array) -> Variant:
+	for index in bones.get_bone_count():
+		var lowered := bones.get_bone_name(index).to_lower()
+		if words.all(func(word: String) -> bool: return lowered.contains(word)):
+			return (bones.global_transform * bones.get_bone_global_pose(index)).origin
+	return null
+
+
+func _rider_axes_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var names: Array = []
+	for proto: String in AssetCache.manifest.get("units", {}):
+		var manifest := AssetCache.unit(proto)
+		var listed: Variant = manifest.get("attachments", {})
+		if listed is Dictionary and (listed as Dictionary).keys().any(func(key: String) -> bool: return key.to_lower().contains("rider")):
+			names.append(proto)
+	names.sort()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--units="):
+			names = Array(arg.trim_prefix("--units=").split(","))
+	var off := 0
+	for index in names.size():
+		var at := hero.global_position + Vector3((index % 10) * 6.0 - 27.0, 0.0, 16.0 + floori(index / 10.0) * 6.0)
+		var unit: Unit = main.spawn(str(names[index]), at, {}, me)
+		if unit == null or unit.visual == null or unit.visual._synced.is_empty():
+			continue
+		await _wait(0.05)
+		var horse: Skeleton3D = unit.visual.skeleton
+		var rider: Skeleton3D = unit.visual._synced[0]["skeleton"]
+		var hl: Variant = _bone_at(horse, ["hip", "lt"])
+		var hr: Variant = _bone_at(horse, ["hip", "rt"])
+		var rl: Variant = _bone_at(rider, ["l thigh"])
+		var rr: Variant = _bone_at(rider, ["r thigh"])
+		if hl == null or hr == null or rl == null or rr == null:
+			print("AUTOTEST rider axes %s: bones missing (horse %s %s, rider %s %s)" % [names[index], hl != null, hr != null, rl != null, rr != null])
+			continue
+		var horse_side := Vector2((hr as Vector3).x - (hl as Vector3).x, (hr as Vector3).z - (hl as Vector3).z)
+		var rider_side := Vector2((rr as Vector3).x - (rl as Vector3).x, (rr as Vector3).z - (rl as Vector3).z)
+		var angle := rad_to_deg(absf(angle_difference(horse_side.angle(), rider_side.angle())))
+		if OS.get_cmdline_user_args().has("--detail"):
+			var roots: Array = Array(rider.get_parentless_bones()).map(func(bone: int) -> String: return "%s %s %s" % [rider.get_bone_name(bone), str(rider.get_bone_global_rest(bone).origin.snapped(Vector3.ONE * 0.01)), str((rider.get_bone_global_rest(bone).basis.get_euler() * 57.3).snapped(Vector3.ONE))])
+			var model_node := rider.get_parent() as Node3D
+			print("AUTOTEST rider detail %s: roots %s; rider model transform euler %s origin %s; holder bone %s; pose root euler %s" % [names[index], str(roots), str((model_node.transform.basis.get_euler() * 57.3).snapped(Vector3.ONE)), str(model_node.transform.origin.snapped(Vector3.ONE * 0.01)), (model_node.get_parent() as BoneAttachment3D).bone_name if model_node.get_parent() is BoneAttachment3D else "-", str((rider.get_bone_global_pose(rider.get_parentless_bones()[0]).basis.get_euler() * 57.3).snapped(Vector3.ONE))])
+		if angle > 30.0:
+			off += 1
+		print("AUTOTEST rider axes %s: rider turned %.0f deg from the horse" % [names[index], angle])
+		unit.queue_free()
+	print("AUTOTEST rider axes: %d of %d riders turned more than 30 deg" % [off, names.size()])
+
+
+func _rider_shots_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var names: Array = ["Cossack:russians", "Hussar:british", "Dragoon:british", "Spahi:ottomans"]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--units="):
+			names = Array(arg.trim_prefix("--units=").split(","))
+	var walk := OS.get_cmdline_user_args().has("--walk")
+	for index in names.size():
+		var parts := str(names[index]).split(":")
+		var at := hero.global_position + Vector3(index * 8.0 - names.size() * 4.0, 0.0, 14.0)
+		var unit: Unit = main.spawn(parts[0], at, {"Civ": parts[1] if parts.size() > 1 else "british"}, me)
+		if unit == null:
+			print("AUTOTEST rider %s: not spawned" % parts[0])
+			continue
+		unit.set_controller(AIController.new())
+		unit.rotation.y = PI * 0.5
+		if walk:
+			(unit.controller as AIController).command(Command.move_to(at + Vector3(-40.0, 0.0, 0.0)))
+		await _wait(1.2)
+		var center := unit.global_position + Vector3.UP * 1.3
+		var side := unit.global_basis.x.normalized()
+		var pelvis: Variant = _bone_at(unit.visual.skeleton, ["pelvis"])
+		var head: Variant = _bone_at(unit.visual.skeleton, ["head"])
+		if pelvis != null and head != null:
+			var ahead := Vector3((head as Vector3).x - (pelvis as Vector3).x, 0.0, (head as Vector3).z - (pelvis as Vector3).z).normalized()
+			side = ahead.cross(Vector3.UP).normalized()
+		await _camera_shot("rider_%s" % parts[0].to_lower(), center + side * 5.0 + Vector3.UP * 0.4, center, 50.0)
+		unit.queue_free()
+
+
+func _team_lineup_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var picks: Array = [["Pikeman", "none", "spanish"], ["Pikeman", "veteranpikemen", "spanish"], ["ypFlameThrower", "none", "chinese"], ["ypFlameThrower", "ypdisciplinedflamethrower", "chinese"],
+		["ypFlyingCrow", "none", "chinese"], ["ypSiegeElephantMansabdar", "none", "indians"], ["TrainCarFood", "none", "british"], ["TrainCaboose", "none", "british"]]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--units="):
+			picks = []
+			for item: String in arg.trim_prefix("--units=").split(","):
+				var parts := item.split(":")
+				picks.append([parts[0], parts[1] if parts.size() > 1 else "none", parts[2] if parts.size() > 2 else "british"])
+	var spacing := 3.2
+	for index in picks.size():
+		var pick: Array = picks[index]
+		var at := hero.global_position + Vector3((index - picks.size() * 0.5) * spacing, 0.0, -8.0)
+		var unit: Unit = main.spawn(str(pick[0]), at, {"Civ": pick[2], "Tech": pick[1]}, me)
+		if unit == null:
+			print("AUTOTEST team lineup %s: not spawned" % pick[0])
+			continue
+		unit.set_controller(AIController.new())
+		unit.rotation.y = 0.0
+		print("AUTOTEST team lineup %s (%s): %s" % [pick[0], pick[1], _strelet_report(unit)])
+	await _wait(1.5)
+	var focus := hero.global_position + Vector3(0.0, 1.0, -8.0)
+	await _camera_shot("team_lineup", focus + Vector3(0.0, 4.0, 15.0), focus, 60.0)
+
+
+func _strelet_upgrade_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var squad: Array[Unit] = []
+	for index in 3:
+		var unit: Unit = main.spawn("Strelet", hero.global_position + Vector3(4.0 + index * 1.6, 0.0, -4.0), {"Civ": "russians"}, me)
+		unit.set_controller(AIController.new())
+		squad.append(unit)
+	await _wait(1.0)
+	print("AUTOTEST strelet upgrade base: tech '%s': %s" % [squad[0].selectors.get("Tech", "none"), _strelet_report(squad[0])])
+	var focus := hero.global_position + Vector3(5.6, 1.0, -4.0)
+	await _camera_shot("strelet_upgrade_0_base", focus + Vector3(0.0, 0.8, 4.5), focus, 50.0)
+	for tech: String in ["VeteranStrelets", "GuardStrelets"]:
+		Techs.activate(me, tech)
+		await _wait(1.5)
+		var unit: Unit = squad[0]
+		print("AUTOTEST strelet upgrade %s: status '%s', unit tech '%s': %s" % [tech, Techs.status(me, tech), unit.selectors.get("Tech", "none"), _strelet_report(unit)])
+		await _camera_shot("strelet_upgrade_%s" % tech.to_lower(), focus + Vector3(0.0, 0.8, 4.5), focus, 50.0)
+	main.sky.set_hour(23.5)
+	await _wait(1.5)
+	await _camera_shot("strelet_upgrade_night", focus + Vector3(0.0, 0.8, 4.5), focus, 50.0)
+
+
+func _strelet_colors_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var techs := ["none", "veteranstrelets", "guardstrelets"]
+	for index in techs.size():
+		var at := hero.global_position + Vector3(4.0 + index * 1.6, 0.0, -4.0)
+		var unit: Unit = main.spawn("Strelet", at, {"Civ": "russians", "Tech": techs[index]}, me)
+		unit.set_controller(AIController.new())
+		var report: Array[String] = []
+		for mesh: MeshInstance3D in unit.find_children("*", "MeshInstance3D", true, false):
+			for surface in mesh.mesh.get_surface_count():
+				var material := mesh.mesh.surface_get_material(surface)
+				var extras: Variant = material.get_meta("extras", {}) if material else {}
+				if extras is Dictionary and extras.has("aoe3_material"):
+					report.append("%s team=%s tinted=%s" % [extras["aoe3_material"], extras.get("aoe3_team"), mesh.get_surface_override_material(surface) is ShaderMaterial])
+		print("AUTOTEST strelet %s: %s" % [techs[index], "; ".join(report)])
+	await _wait(1.5)
+	var focus := hero.global_position + Vector3(5.6, 1.0, -4.0)
+	await _camera_shot("strelet_colors", focus + Vector3(0.0, 0.8, 4.5), focus, 50.0)
 
 
 func _foot_slip_test() -> void:

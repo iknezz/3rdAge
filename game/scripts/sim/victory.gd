@@ -12,6 +12,9 @@ const EVENT := "victory"
 const DEFEATED := "defeated"
 const RESIGNED := "resigned"
 const MONOPOLY := "monopoly"
+const MONOPOLY_TRACK := "someofakind"
+const MONOPOLY_START_SOUND := "UI_StrategyWarning"
+const MONOPOLY_LOST_SOUND := "TradeMonopolyLost"
 
 var world: Node3D = null
 var out: Dictionary = {}
@@ -250,10 +253,23 @@ func _start_monopoly(player: int, seconds: float) -> void:
 		if mark >= seconds:
 			_marks[mark] = true
 	var local := GameConfig.local_player
+	var text := ""
 	if player == local or not GameConfig.is_enemy(local, player):
-		_say_local("Trade Monopoly started! Hold more than half of the Trading Post sites for %s to win." % clock_text(seconds))
+		text = "Hold more than half of the Trading Post sites for %s to win." % clock_text(seconds)
+		_say_local("Trade Monopoly started! " + text)
 	else:
+		text = "%s must lose Trading Posts within %s, or you lose." % [_name(player), clock_text(seconds)]
 		_say_local("%s has started a Trade Monopoly! Take their Trading Posts down to half of the sites within %s." % [_name(player), clock_text(seconds)])
+	Sfx.play_flat(MONOPOLY_START_SOUND)
+	Music.play_special(MONOPOLY_TRACK)
+	var hud: Variant = world.get("hud") if world else null
+	if hud:
+		hud.call("show_banner", "Trade Monopoly", text)
+
+
+func _monopoly_ended() -> void:
+	Sfx.play_flat(MONOPOLY_LOST_SOUND)
+	Music.end_special()
 
 
 func _break_monopoly() -> void:
@@ -262,6 +278,7 @@ func _break_monopoly() -> void:
 	Techs.deactivate(player, MONOPOLY_TECH)
 	Net.world_event(EVENT, ["monopoly", player, -1.0])
 	_say_local("The Trade Monopoly of %s has been broken." % _name(player))
+	_monopoly_ended()
 
 
 func apply_event(args: Array) -> void:
@@ -280,6 +297,7 @@ func apply_event(args: Array) -> void:
 			if seconds < 0.0:
 				if monopoly_player == player:
 					_say_local("The Trade Monopoly of %s has been broken." % _name(player))
+					_monopoly_ended()
 				monopoly_player = -1
 				Techs.deactivate(player, MONOPOLY_TECH)
 			else:

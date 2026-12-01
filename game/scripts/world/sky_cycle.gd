@@ -4,6 +4,7 @@ extends Node
 enum Weather { CLEAR, CLOUDY, PRECIPITATION, FOG }
 
 const SKY_SHADER := preload("res://shaders/sky.gdshader")
+const LightingSet := preload("res://scripts/world/lighting_set.gd")
 const START_HOUR := 9.0
 const SUNRISE := 6.0
 const SUNSET := 19.0
@@ -45,12 +46,15 @@ var _wet := 0.0
 var _particles: GPUParticles3D = null
 var rts_view := false
 var _was_night := false
+var look: Dictionary = {}
+var _post_name := "-"
 
 
-func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_value: int, snowy_map: bool) -> void:
+func setup(world_environment: Environment, sun_light: DirectionalLight3D, seed_value: int, snowy_map: bool, lighting_name := "") -> void:
 	environment = world_environment
 	sun = sun_light
 	snowy = snowy_map
+	look = LightingSet.look_for(lighting_name) if lighting_name != "" else {}
 	_random.seed = seed_value
 	environment.fog_density = 0.0
 	environment.fog_sky_affect = SKY_FOG
@@ -125,7 +129,27 @@ func _next_weather() -> Weather:
 	return Weather.FOG if is_night() else Weather.CLOUDY
 
 
+func active_look() -> Dictionary:
+	return look if bool(Settings.get_value("map_lighting")) else {}
+
+
+func _apply_post(current: Dictionary) -> void:
+	var post_name := str(current.get("name", ""))
+	if post_name == _post_name:
+		return
+	_post_name = post_name
+	environment.tonemap_exposure = float(current.get("exposure", 1.0))
+	var glow := float(current.get("glow", 0.0))
+	environment.glow_enabled = glow > 0.0
+	environment.glow_intensity = glow
+	environment.glow_hdr_threshold = float(current.get("glow_threshold", 1.0))
+	environment.glow_bloom = 0.0
+
+
 func _apply(delta: float) -> void:
+	var current := active_look()
+	_apply_post(current)
+	var day_light: Color = current.get("sun_tint", DAY_LIGHT)
 	var target_cloud: float = [0.22, 0.6, 0.85, 0.5][weather]
 	var target_fog: float = SNOW_FOG if weather == Weather.PRECIPITATION and snowy else float(WEATHER_FOG[weather])
 	var target_wet: float = 1.0 if weather == Weather.PRECIPITATION else 0.0
@@ -150,15 +174,15 @@ func _apply(delta: float) -> void:
 	sky_material.set_shader_parameter("ground_color", horizon.darkened(0.55))
 	sky_material.set_shader_parameter("sun_direction", sun_toward)
 	sky_material.set_shader_parameter("moon_direction", moon_toward)
-	sky_material.set_shader_parameter("sun_color", DAY_LIGHT.lerp(DUSK_LIGHT, dusk))
+	sky_material.set_shader_parameter("sun_color", day_light.lerp(DUSK_LIGHT, dusk))
 	sky_material.set_shader_parameter("cloud_coverage", _cloud)
 	sky_material.set_shader_parameter("cloud_color", Color(1, 1, 1).lerp(DUSK_LIGHT, dusk * 0.4) * maxf(day, 0.08))
 	sky_material.set_shader_parameter("cloud_darkness", overcast)
 	sky_material.set_shader_parameter("star_strength", clampf(1.0 - day * 1.6, 0.0, 1.0) * (1.0 - _cloud * 0.8))
-	var sun_energy := clampf(elevation * 3.0, 0.0, 1.0) * 1.25 * (1.0 - overcast * 0.55)
+	var sun_energy := clampf(elevation * 3.0, 0.0, 1.0) * 1.25 * (1.0 - overcast * 0.55) * float(current.get("sun_scale", 1.0))
 	sun.visible = sun_energy > 0.01
 	sun.light_energy = sun_energy
-	sun.light_color = DAY_LIGHT.lerp(DUSK_LIGHT, dusk)
+	sun.light_color = day_light.lerp(DUSK_LIGHT, dusk)
 	sun.look_at_from_position(Vector3.ZERO, -sun_toward, Vector3.UP if absf(sun_toward.y) < 0.99 else Vector3.FORWARD)
 	var moon_energy := clampf(moon_toward.y * 3.0, 0.0, 1.0) * 0.32 * (1.0 - overcast * 0.6)
 	moon.visible = moon_energy > 0.01
@@ -166,9 +190,13 @@ func _apply(delta: float) -> void:
 	if moon.visible:
 		moon.look_at_from_position(Vector3.ZERO, -moon_toward, Vector3.UP if absf(moon_toward.y) < 0.99 else Vector3.FORWARD)
 	environment.ambient_light_energy = lerpf(0.28, 0.85, day) * (1.0 - overcast * 0.25)
-	environment.fog_light_color = horizon
-	environment.fog_density = _fog
-	environment.fog_enabled = not rts_view and _fog > FOG_VISIBLE
+	var tinted := 1.0 - float(current.get("ambient_mix", 0.0)) * day
+	environment.ambient_light_sky_contribution = tinted
+	environment.ambient_light_color = current.get("ambient_color", Color.WHITE)
+	environment.fog_light_color = horizon.lerp(current.get("fog_color", horizon), 0.6 * day)
+	var fog_now := _fog + float(current.get("haze", 0.0)) * day
+	environment.fog_density = fog_now
+	environment.fog_enabled = not rts_view and fog_now > FOG_VISIBLE
 	_update_particles()
 
 

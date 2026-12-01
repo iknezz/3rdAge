@@ -10,10 +10,12 @@ const DEFAULTS := {
 	"master_volume": 0.9, "music_volume": 0.6, "sfx_volume": 0.9, "voice_volume": 0.9,
 	"fullscreen": false, "vsync": true, "msaa": 2, "shadows": true, "mouse_sensitivity": 1.0,
 	"player_name": "Explorer", "show_fps": true, "day_night": true, "day_minutes": 24.0, "weather": true, "fog_of_war": true,
-	"grass": true,
+	"grass": true, "physics_rate": 0, "map_lighting": true,
 }
 const MSAA_LEVELS := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
 const MSAA_NAMES := ["Off", "2x", "4x", "8x"]
+const PHYSICS_RATES := [60, 30]
+const PHYSICS_NAMES := ["Smooth (60 Hz)", "Faster big battles (30 Hz)"]
 
 var values := DEFAULTS.duplicate()
 var keys := {}
@@ -95,6 +97,7 @@ func apply() -> void:
 			DisplayServer.window_set_mode(mode)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(values["vsync"]) else DisplayServer.VSYNC_DISABLED)
 	get_viewport().msaa_3d = MSAA_LEVELS[clampi(int(values["msaa"]), 0, MSAA_LEVELS.size() - 1)]
+	Engine.physics_ticks_per_second = PHYSICS_RATES[clampi(int(values["physics_rate"]), 0, PHYSICS_RATES.size() - 1)]
 	MatchSetup.player_name = str(values["player_name"])
 	applied.emit()
 

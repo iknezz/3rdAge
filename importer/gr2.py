@@ -155,9 +155,12 @@ class Primitive:
 
 
 ALPHATEST_WORD = "alphatest"
-PLAYERCOLOR_WORD = "playercolor"
 ALPHA_NAMES = ("alpha",)
 TEAM_WORDS = ("playercol", "pixelx", "xform")
+MASK_ALPHA = 128
+COLOURED_MASK = 0.3
+MASKED_SHARE = 0.85
+MASK_MIN_SAMPLES = 8
 STRUCTURE_PREFIXES = ("art/units/naval/", "art/buildings/constructions/")
 VEHICLE_PREFIXES = ("art/units/trade/", "art/units/trains/", "art/units/villagers/covered_wagon/",
                     "art/units/villagers/settler_wagon/", "art/units/cavalry/war_wagon/")
@@ -418,10 +421,13 @@ def covered_texels(mesh, primitive, png_path, points=SAMPLE_POINTS):
     values = []
     for weights in points:
         uv = mesh.uvs[triangles[:, 0]] * weights[0] + mesh.uvs[triangles[:, 1]] * weights[1] + mesh.uvs[triangles[:, 2]] * weights[2]
+        uv = uv[np.isfinite(uv).all(axis=1)]
+        if not len(uv):
+            continue
         x = np.clip((uv[:, 0] % 1.0) * width, 0, width - 1).astype(int)
         y = np.clip((uv[:, 1] % 1.0) * height, 0, height - 1).astype(int)
         values.append(texels[y, x])
-    return np.concatenate(values)
+    return np.concatenate(values) if values else None
 
 
 def covered_alpha(mesh, primitive, png_path, points=SAMPLE_POINTS):
@@ -445,6 +451,24 @@ def hole_mask(mesh, primitive, png_path):
     if not HOLE_SHARE < holes < MAX_HOLE_SHARE or graded >= GRADED_SHARE:
         return False
     return float(texels[empty][:, :3].mean()) / 255.0 < DARK_HOLES
+
+
+def coloured_under_mask(mesh, primitive, png_path):
+    texels = covered_texels(mesh, primitive, png_path)
+    if texels is None:
+        return False
+    under = texels[texels[:, 3] < MASK_ALPHA][:, :3].astype(np.float32) / 255.0
+    if len(under) < MASK_MIN_SAMPLES or len(under) < len(texels) * MASKED_SHARE:
+        return False
+    brightest = under.max(axis=1)
+    saturation = (brightest - under.min(axis=1)) / np.maximum(brightest, 1e-6)
+    return float(np.mean(saturation)) >= COLOURED_MASK
+
+
+def false_mask(mesh, primitive, texture):
+    if mesh is None or texture is None or texture.get("alpha") != "player_color" or team_material(primitive.material_name):
+        return False
+    return coloured_under_mask(mesh, primitive, texture.get("png_path"))
 
 
 def material_word(name):
@@ -803,7 +827,9 @@ def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=
         textures[source] = texture_for(source)
     texture = textures.get(source) if source else None
     alpha_test = bool(mesh is not None and wants_alpha_test(source_path, mesh, primitive, texture))
-    key = (source, alpha_test, PLAYERCOLOR_WORD in primitive.material_name.lower())
+    team = team_material(primitive.material_name)
+    unmasked = false_mask(mesh, primitive, texture)
+    key = (source, alpha_test, team, unmasked)
     if key in cache:
         return cache[key]
     material = {"name": Path(texture_archive_path(source)).stem if source else "untextured",
@@ -813,7 +839,8 @@ def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=
         builder.doc["textures"].append({"source": len(builder.doc["images"]) - 1, "sampler": 0})
         material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(builder.doc["textures"]) - 1}
         material["extras"] = {"aoe3_texture": texture["name"], "aoe3_alpha": texture["alpha"],
-                              "aoe3_material": primitive.material_name, "aoe3_alphatest": alpha_test}
+                              "aoe3_material": primitive.material_name, "aoe3_alphatest": alpha_test, "aoe3_team": team,
+                              "aoe3_unmasked": unmasked}
     elif source:
         material["extras"] = {"aoe3_texture_missing": source}
     builder.doc["materials"].append(material)

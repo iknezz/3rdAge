@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
+import ddt
 import xmb
 import xs
 
@@ -25,7 +26,7 @@ except ImportError:
 
 log = logging.getLogger("import")
 
-GENERATOR_VERSION = 10
+GENERATOR_VERSION = 13
 SOCKET_SIDE = 6.0
 SOCKET_SLACK = 1.0
 GROUPING_ROUTE_CLEARANCE = 4.0
@@ -54,6 +55,8 @@ CLIFF_BLEND = 1.0
 RAMP_BLEND = 6.0
 DEFAULT_SIDE_HEIGHT = 1.5
 BEACH_LIMIT = 12.0
+FLAT_PROBE_MIP = 3
+FLAT_SPREAD = 1.0
 CIVS = ["Spanish", "British", "French", "Portuguese", "Dutch", "Russians", "Germans", "Ottomans", "XPIroquois", "XPSioux",
         "XPAztec", "Japanese", "Chinese", "Indians"]
 DEFAULT_TERRAIN = "great_plains\\ground1_gp"
@@ -64,8 +67,8 @@ LIBRARY_SOURCES = {
     "waters": ["data/waterbodies.xml.xmb", "data/waterbodies2.xml.xmb"],
 }
 MIX_GLOB = "art/terrain/mix/*.xml.xmb"
-IGNORED = re.compile(r"^rm(SetStatusText|EchoInfo|EchoError|EchoWarning|SetLightingSet|SetWindMagnitude|SetGlobalRain|SetGlobalSnow|"
-                     r"SetGlobalStormLength|SetOceanReveal|SetNuggetDifficulty|SetSubCiv|AllocateSubCivs|SetHomeCity\w*|"
+IGNORED = re.compile(r"^rm(SetStatusText|EchoInfo|EchoError|EchoWarning|SetWindMagnitude|SetGlobalRain|SetGlobalSnow|"
+                     r"SetGlobalStormLength|SetOceanReveal|SetNuggetDifficulty|SetHomeCity\w*|"
                      r"\w*Trigger\w*|SetAreaWarnFailure|SetAreaEdgeFilling|SetTeamSpacingModifier|RiverSetBankNoiseParams|"
                      r"RiverSetConnections|RiverConnectRiver|RiverReveal|SetObjectDefGarrisonStartingUnits|SetAreaReveal|"
                      r"SetMapClustering\w*|PlaceMapClusters|\w*Connection\w*|SetVPFile|SetGaiaCiv|SetIgnoreForceToGaia)$")
@@ -173,6 +176,20 @@ def texture_key(name):
     return name.replace("\\", "/").strip().lower()
 
 
+def flat_texture(archive_set, key):
+    entry = archive_set.get(f"art/terrain/{key}.ddt")
+    if entry is None:
+        return False
+    try:
+        data = entry.read()
+        info = ddt.parse(data)
+        image = ddt.decode_face(data, info, min(FLAT_PROBE_MIP, info.mip_count - 1))
+    except (ddt.DdtError, OSError, ValueError):
+        return False
+    spread = np.asarray(image.convert("RGB"), dtype=np.float32).reshape(-1, 3).std(axis=0).max()
+    return float(spread) < FLAT_SPREAD
+
+
 def number(value, default=0.0):
     try:
         return float(value)
@@ -246,6 +263,8 @@ class WaterBody:
 
 class TerrainLibrary:
     def __init__(self, sources, archive_set, catalog):
+        self.archive_set = archive_set
+        self._flat = {}
         self.kinds = {}
         self.mixes = {}
         self.forests = {}
@@ -317,6 +336,26 @@ class TerrainLibrary:
                 depth = number(body.get("depth"), 3.0)
                 self.waters[name.lower()] = WaterBody(name, body.tag, color, depth, body.get("bottom", ""), body.get("bank", ""),
                                                       body.get("outerbank", ""), sorted(beach), depth < 1.0)
+        self._stand_in_beaches()
+
+    def is_flat(self, name):
+        key = texture_key(name)
+        if key not in self._flat:
+            self._flat[key] = flat_texture(self.archive_set, key)
+        return self._flat[key]
+
+    def _stand_in_beaches(self):
+        for body in self.waters.values():
+            if not any(self.is_flat(texture) for _, _, texture in body.beach):
+                continue
+            spare = [name for name in (body.bank, body.outerbank, body.bottom) if name and not self.is_flat(name)]
+            beach = []
+            for meters, variance, texture in body.beach:
+                if spare and self.is_flat(texture):
+                    texture = spare.pop(0)
+                beach.append((meters, variance, texture))
+            log.debug("water %s: flat beach textures stand in as %s", body.name, [item[2] for item in beach])
+            body.beach = beach
 
     @staticmethod
     def _xml(sources, relative):
@@ -845,6 +884,23 @@ class Generator:
         lowered = [civ.lower() for civ in CIVS]
         key = str(name).lower()
         return lowered.index(key) if key in lowered else 100 + int(hashlib.sha1(key.encode()).hexdigest()[:4], 16)
+
+    def api_set_lighting_set(self, name):
+        self.lighting_set = str(name)
+        return True
+
+    def api_allocate_sub_civs(self, count):
+        self.sub_civs = [-1] * max(0, int(count))
+        return True
+
+    def api_set_sub_civ(self, index, name):
+        index = int(index)
+        if not hasattr(self, "sub_civs"):
+            self.sub_civs = []
+        while len(self.sub_civs) <= index:
+            self.sub_civs.append(-1)
+        self.sub_civs[index] = self.api_get_civ_id(name)
+        return True
 
     def api_get_player_civ(self, player):
         return 1 if int(player) > 0 else -1
@@ -2160,6 +2216,7 @@ class RandomMap:
     map_types: list = field(default_factory=list)
     trade_routes: list = field(default_factory=list)
     mercs: list = field(default_factory=list)
+    lighting: str = ""
     cliff_types: list = field(default_factory=list)
 
     def texture_of(self, tile):
@@ -2211,6 +2268,7 @@ def generate(script, library, players=DEFAULT_PLAYERS, seed=DEFAULT_SEED, key=No
         map_types=sorted(generator.map_types),
         trade_routes=trade_routes,
         mercs=list(generator.mercs),
+        lighting=getattr(generator, "lighting_set", ""),
         cliff_types=list(generator.cliff_types),
         key=key or map_key(script.stem),
         source=script.as_posix(),

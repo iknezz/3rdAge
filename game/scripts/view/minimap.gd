@@ -5,6 +5,7 @@ signal clicked(world_point: Vector3)
 
 const RESOLUTION := 160
 const REFRESH := 0.2
+const YAW_STEP := 0.003
 const UNIT_DOT := 2.0
 const BUILDING_DOT := 4.5
 const RESOURCE_COLORS := {"AbstractMine": Color(0.95, 0.82, 0.25), "BerryBush": Color(0.85, 0.25, 0.35)}
@@ -16,6 +17,8 @@ const FLARE_COLOR := Color(1.0, 0.9, 0.2)
 const FLARE_PULSE := 6.0
 var _base: ImageTexture = null
 var _timer := 0.0
+var _view := Transform2D.IDENTITY
+var _yaw := 0.0
 
 
 func _ready() -> void:
@@ -26,6 +29,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_timer -= delta
+	var yaw := _view_yaw()
+	if absf(angle_difference(yaw, _yaw)) > YAW_STEP:
+		_yaw = yaw
+		_timer = 0.0
 	if _timer <= 0.0:
 		_timer = REFRESH
 		queue_redraw()
@@ -40,9 +47,23 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+func _view_yaw() -> float:
+	if session == null or session.rig == null or session.rig.camera == null:
+		return 0.0
+	var forward := -session.rig.camera.global_basis.z
+	if Vector2(forward.x, forward.z).length() < 0.01:
+		forward = session.rig.camera.global_basis.y
+	return -PI * 0.5 - atan2(forward.z, forward.x)
+
+
+func _view_transform() -> Transform2D:
+	var fit := 1.0 / (absf(cos(_yaw)) + absf(sin(_yaw)))
+	return Transform2D(_yaw, Vector2(fit, fit), 0.0, size * 0.5) * Transform2D(0.0, -size * 0.5)
+
+
 func to_world(local: Vector2) -> Vector3:
 	var extent := WorldMap.size()
-	var fraction := (local / size).clamp(Vector2.ZERO, Vector2.ONE)
+	var fraction := (_view_transform().affine_inverse() * local / size).clamp(Vector2.ZERO, Vector2.ONE)
 	return Vector3((fraction.x - 0.5) * extent.x, 0.0, (fraction.y - 0.5) * extent.y)
 
 
@@ -52,6 +73,8 @@ func to_local_point(world: Vector3) -> Vector2:
 
 
 func _draw() -> void:
+	_view = _view_transform()
+	draw_set_transform_matrix(_view)
 	if _base:
 		draw_texture_rect(_base, Rect2(Vector2.ZERO, size), false)
 	var fog: FogOfWar = get_tree().current_scene.get("fog") if get_tree().current_scene else null
@@ -86,8 +109,9 @@ func _draw() -> void:
 	draw_circle(hero_at, 3.5, GameConfig.HERO_COLOR)
 	draw_arc(hero_at, 3.5, 0.0, TAU, 12, Color.BLACK, 1.0)
 	if session.in_rts():
-		var focus := to_local_point(session.rig.rts_focus)
-		var half := Vector2(28.0, 18.0) * (session.rig.rts_height / GameConfig.RTS_HEIGHT) / WorldMap.size() * size
+		var focus := _view * to_local_point(session.rig.rts_focus)
+		var half := Vector2(28.0, 18.0) * (session.rig.rts_height / GameConfig.RTS_HEIGHT) / WorldMap.size() * size * _view.get_scale()
+		draw_set_transform_matrix(Transform2D.IDENTITY)
 		draw_rect(Rect2(focus - half, half * 2.0), Color(1, 1, 1, 0.9), false, 1.0)
 	else:
 		var forward := -session.rig.camera.global_basis.z

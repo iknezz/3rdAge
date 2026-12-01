@@ -28,6 +28,10 @@ AI_ASSIGNMENT = re.compile(r"\b((?:cv|bt|g)[A-Z]\w*)\s*=\s*(true|false|-?\d+(?:\
 AI_HANDICAP = re.compile(r"kbSetPlayerHandicap\s*\(\s*cMyID\s*,\s*kbGetPlayerHandicap\s*\(\s*cMyID\s*\)\s*\*\s*([\d.]+)")
 
 
+LIGHTING_PATTERN = re.compile(rb"\xff\xff\xff\xff.{4}\x01\x00\x00\x80\x3f.{4}", re.DOTALL)
+LIGHTING_MAX_CHARS = 64
+
+
 class ScenarioError(Exception):
     pass
 
@@ -58,6 +62,7 @@ class Scenario:
     camera_tracks: list = field(default_factory=list)
     camera_start: dict = field(default_factory=dict)
     player_ai: dict = field(default_factory=dict)
+    lighting: str = ""
 
     def texture_of(self, tile):
         group = self.tile_group[tile]
@@ -308,6 +313,22 @@ def _trade_routes(data, width, height):
     return routes
 
 
+def _lighting(data):
+    found = ""
+    for match in LIGHTING_PATTERN.finditer(data):
+        length = _u32(data, match.end() - 4)
+        start = match.end()
+        if not 0 < length <= LIGHTING_MAX_CHARS or start + length * 2 > len(data):
+            continue
+        try:
+            name = data[start:start + length * 2].decode("utf-16-le")
+        except UnicodeDecodeError:
+            continue
+        if name.isprintable():
+            found = name
+    return found
+
+
 def _top_chunks(data):
     offset = data.find(b"J1")
     found = {}
@@ -400,7 +421,7 @@ def read(path, label=None):
     player_ai = {number: {"script": script, "params": _ai_params(root, script)} for number, script in trigger_data.read_player_ai(data).items()}
     return Scenario(source=label or str(path), title=_title(data), protos=protos, objects=objects, triggers=triggers,
                     objectives=objectives, player_names=names, teams=teams, trade_routes=routes, camera_tracks=_camera_tracks(data, chunks),
-                    camera_start=_camera_start(data, chunks), player_ai=player_ai, **terrain)
+                    camera_start=_camera_start(data, chunks), player_ai=player_ai, lighting=_lighting(data), **terrain)
 
 
 def texture_art_path(name):

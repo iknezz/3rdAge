@@ -120,7 +120,7 @@ func _refresh() -> void:
 	var transit := HomeCity.in_transit(player)
 	var status := "%d shipment%s ready" % [ready, "" if ready == 1 else "s"]
 	if not transit.is_empty():
-		status = "%s arriving in %d s  -  %s" % [Techs.display(str(transit["card"])), ceili(float(transit["left"])), status]
+		status = "%s arriving in %d s%s  -  %s" % [Techs.display(str(transit["card"])), ceili(float(transit["left"])), HomeCity.queued_text(player), status]
 	_footer.text = "%s  -  XP %d / %d  -  H to close" % [status, floori(HomeCity.xp(player)), roundi(HomeCity.next_cost(player))]
 	for card: String in _cells:
 		var cell: Dictionary = _cells[card]

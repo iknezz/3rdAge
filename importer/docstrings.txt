@@ -1211,6 +1211,12 @@ importer/main.py Importer.plan (optional attachment models)
 importer/main.py MATERIAL_VERSION
     Part of every model's fingerprint, so changing how materials are written re-converts the models.
     Texture info handed to gr2 includes png_path, the decoded PNG in the cache, for the coverage test.
+    3: add_material keeps team materials (team_material: playercolor, pixelxform, xform) apart from the
+    plain ones that share their texture and writes "aoe3_team" into the glTF extras. The original tints
+    only the faces on the team material; before, "-xform" faces were merged into the "-map" material.
+
+importer/sounds.py INTERFACE_SETS
+    "AgeAdvance" (ui\AgeAdvance.wav) is imported for the age-up fanfare.
 
 Impact sounds (importer/effects.py import_effects, importer/main.py import_sounds)
     import_effects also returns "sounds": every sound set the converted impact effects name (CannonImpactDirt,
@@ -1618,3 +1624,58 @@ Card units and techs for every card effect (homecity.py SHIP_SUBTYPES, card_link
     units powers create (data/abilities/powers.xml createunit: the Hot Air Balloon). TechTree.linked follows
     SetOnBuildingDeathTech targets and the "tech" attribute too, so ypSpawnIrregulars and ypSpawnPeasants (Call
     to Arms) are exported. xpSpy is no longer skipped (the Spy cards); it converts without errors.
+
+importer/randommap.py flat_texture(), TerrainLibrary.is_flat(), _stand_in_beaches(), FLAT_PROBE_MIP, FLAT_SPREAD
+    Some beach textures in the install are one flat colour: great_lakes/ground_shoreline1_gl (light grey) and
+    ground_shoreline2_gl (dark grey), every DXT1 block the same. Their bump map (ground_ice1_bump_gl) is flat
+    as well, so they are plain grey in the original too, and in 3rdAge they drew as an untextured grey slab
+    along the Great Lakes shore. A texture counts as flat when its mip FLAT_PROBE_MIP (64 x 64) has a colour
+    spread under FLAT_SPREAD. When a water body's beachtextureplacement uses flat textures, they are
+    replaced, in order, by that body's own bank, outerbank and bottom textures that are not flat (Great
+    Lakes: new_england shoreline3_ne sand at the water, shoreline4_ne sand and grass next). Textured beach
+    entries stay. GENERATOR_VERSION 11 regenerates the random maps.
+
+importer/gr2.py coloured_under_mask(), false_mask(), MASK_ALPHA, COLOURED_MASK, MASK_MIN_SAMPLES; main.py MATERIAL_VERSION 4
+    Several textures flagged "player_color" keep a shine or gloss map in their alpha instead of a team
+    mask, so the game tinted whole units: Strelet age 3/4 coats, the Veteran Pikeman's plain material, the
+    Chinese Flying Crow and Flamethrower carts, the Indian Mansabdar Siege Elephant, campaign heroes (Morgan
+    Black, Jinhai, Huang, Edwardson, the Harbour Master), some Asian animals. Real team areas are painted
+    grey so the team colour shows through: on the texels a surface covers with alpha below MASK_ALPHA,
+    real team surfaces measured a mean colour saturation of 0.03-0.08, the false ones 0.5-0.67.
+    false_mask(): a surface whose texture is "player_color", whose material is not named as a team
+    material, and whose covered texels under the mask (at least MASK_MIN_SAMPLES) average a saturation of
+    COLOURED_MASK or more, with at least MASKED_SHARE (85 %) of its texels under the mask, is written with "aoe3_unmasked": true in the glTF extras and is never tinted. The
+    material cache key includes the flag, so two surfaces sharing a texture keep separate materials (the
+    Veteran Pikeman's "15 - Default" is unmasked, its grey "Material #63" stays tinted).
+    The "Map Amounts" values 12-15 in the Max material data looked like a team marker on the Strelet and
+    Musketeer pairs, but across 1084 named team/plain pairs 748 had the same values on both, so they are not
+    used.
+    covered_texels() skips texture coordinates that are not finite (some models carry NaN UVs, which
+    turned into an out-of-range index and crashed the import once every team surface was sampled).
+    MASKED_SHARE keeps the rule to surfaces that are nearly all "team": ship hulls and sails, fort walls and
+    other surfaces only half under the mask (0.45-0.65 in the scan) can hold real grey team stripes next to
+    coloured parts and keep their tint.
+
+importer/randommap.py api_allocate_sub_civs(), api_set_sub_civ(), sub_civs; GENERATOR_VERSION 12
+    rmAllocateSubCivs and rmSetSubCiv were on the IGNORED list, so rmAllocateSubCivs returned 0. Most scripts
+    pick their tribes inside "if (rmAllocateSubCivs(n) == true)", so subCiv0..3 stayed -1, every
+    "if (subCiv0 == rmGetCivID(...))" was false and the native villages were never created: 24 of the 46
+    random maps whose scripts place natives had none (Carolina, Great Plains, Bayou, California, Pampas,
+    Painted Desert, Mongolia, Silk Road, Indochina, Honshu...). rmAllocateSubCivs now returns true and
+    rmSetSubCiv records the tribe's civ id, so the villages, their sockets and their settlement members (the SM
+    figures) are placed. Asian villages (Sufi, Shaolin, Zen...) have no SM figures in their groupings.
+
+importer/lightsets.py read(), LIGHTSETS_FILE; main.py "lightsets" manifest entry
+    AoE3's look per map comes from its lighting set: Art/lightsets/<name>.lgt (120 in the install, XMB). Each
+    has the sun colour and intensity, sun angles, ambient and ambient2, hemisphere sky and ground colours,
+    shadow colour, exposure, display gamma, bloom, fog colour, density and start, planar fog and a sky
+    cubemap. read() decodes all of them into lightsets.json: {"sets": {lower-case name: {field: number, list of
+    numbers or text, "name": original name}}}.
+importer/randommap.py api_set_lighting_set(), RandomMap.lighting; GENERATOR_VERSION 13
+    rmSetLightingSet was ignored. The generator now keeps the last set the script names (for Great Lakes the
+    summer or winter branch it took), and the map JSON gets "lighting".
+importer/scenario.py _lighting(), LIGHTING_PATTERN, LIGHTING_MAX_CHARS, Scenario.lighting
+    A scenario stores its lighting set near the end of its J1 chunk as ff ff ff ff, a u32, 01, the float 1.0
+    and a u32 length followed by the UTF-16 name. The last such string that is printable is taken; all 145
+    campaign scenarios give a set that exists (New England, Pampas, 302a_base, default...). Trigger effects
+    that switch the lighting are not followed.

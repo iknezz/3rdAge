@@ -38,6 +38,7 @@ var camera_start: Dictionary = {}
 var player_ai: Dictionary = {}
 var cliff_texture := ""
 var description := ""
+var lighting := ""
 
 
 static func load_map(map_id: String) -> MapData:
@@ -92,6 +93,7 @@ func _read(document: Dictionary) -> bool:
 	map_types = document.get("map_types", [])
 	trade_routes = document.get("trade_routes", [])
 	mercs = document.get("mercs", [])
+	lighting = str(document.get("lighting", ""))
 	cliff_type = str(document.get("cliff_type", ""))
 	triggers = document.get("triggers", [])
 	objectives = document.get("objectives", [])

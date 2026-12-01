@@ -9,12 +9,15 @@ const CELL := Vector2(92, 104)
 const ICON := 56.0
 const LOCKED := Color(0.32, 0.3, 0.3)
 const SHORT := Color(1.0, 0.55, 0.45)
+const CAMP_CELL := Vector2(150, 44)
+const CampLights := preload("res://scripts/sim/camp_lights.gd")
 
 var session: PlayerSession = null
 var _grid: GridContainer = null
 var _title: Label = null
 var _footer: Label = null
 var _cells: Dictionary = {}
+var _camp_cells: Dictionary = {}
 
 
 func _ready() -> void:
@@ -44,6 +47,25 @@ func _ready() -> void:
 	_grid.add_theme_constant_override("h_separation", 6)
 	_grid.add_theme_constant_override("v_separation", 6)
 	column.add_child(_grid)
+	var camp := HBoxContainer.new()
+	camp.alignment = BoxContainer.ALIGNMENT_CENTER
+	camp.add_theme_constant_override("separation", 6)
+	column.add_child(camp)
+	var camp_title := Label.new()
+	camp_title.text = "%s:" % HomeCity.hero_name(session.hero.player)
+	camp_title.add_theme_font_size_override("font_size", 14)
+	camp_title.add_theme_color_override("font_color", UiArt.GOLD_DIM)
+	camp.add_child(camp_title)
+	for kind: String in CampLights.KINDS:
+		var button := Button.new()
+		button.custom_minimum_size = CAMP_CELL
+		button.focus_mode = Control.FOCUS_NONE
+		button.add_theme_font_size_override("font_size", 12)
+		button.tooltip_text = "%s
+Lights the night. The Explorer places it within %d m of himself." % [CampLights.display(kind), int(CampLights.REACH)]
+		button.pressed.connect(func() -> void: _choose_camp(kind))
+		camp.add_child(button)
+		_camp_cells[kind] = button
 	_footer = Label.new()
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_footer.add_theme_font_size_override("font_size", 14)
@@ -117,6 +139,12 @@ func _refresh() -> void:
 		(cell["lock"] as Label).text = "" if age_problem == "" else (Economy.AGE_NUMERALS[Economy.required_age(building_name, player)] if Economy.age_problem(player, building_name) != "" else "max")
 		var display := Techs.unit_display(player, building_name)
 		button.tooltip_text = "%s\n%s%s" % [display, Economy.cost_text(price), "" if age_problem == "" else "\n" + age_problem.capitalize()]
+	for kind: String in _camp_cells:
+		var affordable := Economy.can_afford(player, CampLights.cost(kind))
+		var button := _camp_cells[kind] as Button
+		button.text = "%s
+%s" % [CampLights.display(kind), Economy.cost_text(CampLights.cost(kind))]
+		button.add_theme_color_override("font_color", UiArt.PARCHMENT if affordable else SHORT)
 	var next := Economy.age(player) + 1
 	if Economy.age_progress(player) >= 0.0:
 		_footer.text = "Advancing to the %s: %d %%" % [Economy.AGE_NAMES[next], floori(Economy.age_progress(player) * 100.0)]
@@ -143,6 +171,15 @@ func _choose(building_name: String) -> void:
 		session.notice.emit("Can't build %s: %s" % [str(AssetCache.unit(building_name).get("display_name", building_name)), problem])
 		return
 	chosen.emit(building_name)
+	close()
+
+
+func _choose_camp(kind: String) -> void:
+	var player := session.hero.player
+	if not Economy.can_afford(player, CampLights.cost(kind)):
+		session.notice.emit("Can't place the %s: need %s" % [CampLights.display(kind), Economy.missing(player, CampLights.cost(kind))])
+		return
+	chosen.emit(kind)
 	close()
 
 

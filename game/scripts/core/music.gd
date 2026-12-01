@@ -15,6 +15,7 @@ var _playlist: Array[String] = []
 var _index := -1
 var _random := RandomNumberGenerator.new()
 var _fade: Tween = null
+var _resume := ""
 
 
 func _ready() -> void:
@@ -65,6 +66,10 @@ func switch_category(name: String) -> void:
 
 func next() -> void:
 	if _playlist.is_empty():
+		if _resume != "":
+			var back := _resume
+			_resume = ""
+			play_category(back)
 		return
 	_index += 1
 	if _index >= _playlist.size():
@@ -83,6 +88,43 @@ func next() -> void:
 	_fade_to(SILENT_DB if muted else VOLUME_DB)
 	current_title = title_of(relative)
 	track_started.emit(current_title)
+
+
+func find_track(word: String) -> String:
+	for list: Variant in AssetCache.manifest.get("music", {}).values():
+		for relative: Variant in list:
+			if str(relative).get_file().to_lower().contains(word.to_lower()):
+				return str(relative)
+	return ""
+
+
+func play_special(word: String) -> bool:
+	var relative := find_track(word)
+	var stream := load_track(relative) if relative != "" else null
+	if stream == null:
+		return false
+	if _resume == "":
+		_resume = category if category != "" else "gameplay"
+	category = word
+	_playlist.clear()
+	if _fade:
+		_fade.kill()
+		_fade = null
+	_player.stream = stream
+	_player.volume_db = SILENT_DB
+	_player.play()
+	_fade_to(SILENT_DB if muted else VOLUME_DB)
+	current_title = title_of(relative)
+	track_started.emit(current_title)
+	return true
+
+
+func end_special() -> void:
+	if _resume == "":
+		return
+	var back := _resume
+	_resume = ""
+	switch_category(back)
 
 
 func toggle_mute() -> void:

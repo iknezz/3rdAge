@@ -2,6 +2,10 @@ extends Node3D
 
 const REVOLUTION_MILITIA := "xpColonialMilitia"
 const INACTIVE_AI := "ailoaderinactive"
+const AGE_SOUND := "AgeAdvance"
+const REVOLUTION_TRACK := "revolootin"
+const REVOLUTION_SOUND := "UI_StrategyWarning"
+const CampLights := preload("res://scripts/sim/camp_lights.gd")
 const MUSKETEER_COUNT := 10
 const MUSKETEER_SPACING := 1.5
 const MUSKETEER_DISTANCE := 2.0
@@ -64,6 +68,7 @@ var rig: CameraRig = null
 var rts: RtsControls = null
 var session: PlayerSession = null
 var hud: Hud = null
+var match_started_msec := 0
 var field: Field = null
 var town_center: Building = null
 var enemy_town_center: Building = null
@@ -78,6 +83,7 @@ var _attack_notice := {}
 var sky: SkyCycle = null
 var fog: FogOfWar = null
 var treasures: Treasures = null
+var camp_lights: CampLights = null
 var campaign: Campaign = null
 var trade_routes: TradeRoutes = null
 var victory: Victory = null
@@ -116,6 +122,7 @@ func _ready() -> void:
 	Net.world = self
 	_autotest_dir = autotest_dir
 	var started := Time.get_ticks_msec()
+	match_started_msec = started
 	WorldMap.use(MapData.load_map(MatchSetup.map_id) if MatchSetup.map_id != MatchSetup.HANDMADE_MAP else null)
 	if Campaign.applies(WorldMap.data):
 		Campaign.configure(WorldMap.data)
@@ -351,6 +358,9 @@ func _build_map_features() -> void:
 	treasures.name = "Treasures"
 	add_child(treasures)
 	treasures.collected.connect(func(player: int, text: String) -> void: _tell(player, text))
+	camp_lights = CampLights.new()
+	camp_lights.name = "CampLights"
+	add_child(camp_lights)
 
 
 func _place_treasures() -> void:
@@ -752,11 +762,26 @@ func _process(delta: float) -> void:
 
 
 
+func _announce_revolution(player: int, tech: String) -> void:
+	if session == null or hud == null:
+		return
+	var nation := Techs.display(tech) if tech != "" else "a new nation"
+	if player == GameConfig.local_player:
+		Sfx.play_flat(REVOLUTION_SOUND)
+		Music.play_special(REVOLUTION_TRACK)
+		hud.show_banner("Revolution!", "You have broken with %s. Long live %s!" % [HomeCity.city_name(MatchSetup.civ_selector(player)), nation])
+	else:
+		session.notice.emit("%s has revolted: %s" % [str(MatchSetup.slot_of(player).get("name", "Player %d" % player)), nation])
+
+
 func finish_local(result: String, text: String) -> void:
 	if outcome != "" or session == null:
 		return
 	outcome = result
-	session.notice.emit("%s  +%d Home City XP" % [text, roundi(HomeCity.finish_match(GameConfig.local_player))])
+	var xp := roundi(HomeCity.finish_match(GameConfig.local_player))
+	session.notice.emit("%s  +%d Home City XP" % [text, xp])
+	if hud:
+		hud.show_result(result, text, xp, (Time.get_ticks_msec() - match_started_msec) / 60000.0)
 	if result == "victory":
 		for bot in bots:
 			if GameConfig.is_enemy(GameConfig.local_player, bot.player):
@@ -890,6 +915,7 @@ func _on_shipment_sent(player: int, card: String) -> void:
 
 func _on_revolted(player: int, tech: String) -> void:
 	HomeCity.revolt(player)
+	_announce_revolution(player, tech)
 	if not Net.simulates():
 		return
 	var converted := 0
@@ -1048,6 +1074,9 @@ func apply_world_event(kind: String, args: Array) -> void:
 		"treasure":
 			if treasures and args.size() >= 1:
 				treasures.apply_event(int(args[0]))
+		CampLights.EVENT:
+			if camp_lights:
+				camp_lights.apply_event(args)
 		"power":
 			if powers and args.size() >= 3:
 				powers.remote_cast(int(args[0]), str(args[1]), Net.entities.get(int(args[2])) as Building)
@@ -1065,6 +1094,7 @@ func _on_age_reached(player: int, age: int) -> void:
 	if session == null:
 		return
 	if player == GameConfig.local_player:
+		Sfx.play_flat(AGE_SOUND)
 		session.notice.emit("You have reached the %s!" % Economy.AGE_NAMES[age])
 	else:
 		session.notice.emit("%s has reached the %s." % [str(MatchSetup.slot_of(player).get("name", "Player %d" % player)), Economy.AGE_NAMES[age]])
@@ -1191,10 +1221,7 @@ func _read_trails() -> void:
 	for entry: Variant in WorldMap.data.trade_routes:
 		if not entry is Dictionary:
 			continue
-		var line := PackedVector2Array()
-		for point: Variant in (entry as Dictionary).get("points", []):
-			var at: Vector3 = WorldMap.data.to_world(point)
-			line.append(Vector2(at.x, at.z))
+		var line := TradeRoutes.route_line(entry)
 		if line.size() < 2:
 			continue
 		var box := Rect2(line[0], Vector2.ZERO)
@@ -1246,7 +1273,7 @@ func _spot_clear(at: Vector3, radius: float, solid: bool) -> bool:
 func clear_spot(unit_name: String, at: Vector3) -> Vector3:
 	var types := Techs.types_of(unit_name)
 	if types.has("tradepostsocket"):
-		return at
+		return TradeRoutes.socket_spot(at)
 	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
 	var radius := float(proto.get("obstructionradiusx", 0.0)) * GameConfig.AOE3_UNIT_SCALE
 	var solid := types.has("building") or unit_name.to_lower().begins_with("native") or radius >= SOLID_RADIUS
@@ -1289,6 +1316,8 @@ func _place_map_objects(props_only := false) -> void:
 			continue
 		at = clear_spot(unit_name, at)
 		var yaw := map.yaw_of(obj.get("facing", [0.0, 1.0]))
+		if Techs.types_of(unit_name).has("tradepostsocket"):
+			yaw = float(TradeRoutes.socket_place(map.to_world(obj["at"]), yaw)[1])
 		var resource: Variant = manifest.get("proto", {}).get("initialresource", null)
 		if resource != null and props_only:
 			continue
@@ -1394,7 +1423,7 @@ func _build_environment() -> void:
 	sky = SkyCycle.new()
 	sky.name = "SkyCycle"
 	add_child(sky)
-	sky.setup(environment, sun, MatchSetup.game_seed, _snowy_map())
+	sky.setup(environment, sun, MatchSetup.game_seed, _snowy_map(), WorldMap.data.lighting if WorldMap.data else "")
 
 
 func _snowy_map() -> bool:

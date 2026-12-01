@@ -2,6 +2,12 @@ class_name Variants
 extends RefCounted
 
 const RELAXED := ["Culture", "Civ", "Tech"]
+const NO_TECH := "none"
+const PLACEHOLDER := "data"
+
+
+static func is_placeholder(value: String) -> bool:
+	return value.length() > PLACEHOLDER.length() and value.begins_with(PLACEHOLDER) and value.substr(PLACEHOLDER.length()).is_valid_int()
 
 
 static func is_threshold(value: String) -> bool:
@@ -54,6 +60,8 @@ static func _matching(variants: Array, selectors: Dictionary) -> Array:
 			var wanted := str(when[key])
 			if is_threshold(wanted):
 				continue
+			if key == "Tech" and is_placeholder(wanted):
+				wanted = NO_TECH
 			if selectors.has(key) and str(selectors[key]) != wanted:
 				ok = false
 				break

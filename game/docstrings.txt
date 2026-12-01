@@ -847,6 +847,12 @@ Teams
 unit_visual.gd apply_team_color
     Nature objects (player 0) whose texture lives under art/terrain and is flagged "player_color" get an
     alpha cut-out instead of team colour: underbrush and plant cards use the alpha that way.
+    _note_team_textures(mesh), _team_textures: a texture that any model uses on a surface the importer
+    marked "aoe3_team" (the playercolor / pixelxform / xform material) is tinted only on such surfaces,
+    as in the original. On other faces its alpha is not a mask (Strelet age 3 and 4 keep a dim gloss map
+    in it, which tinted the whole soldier, and through the shared texture his musket and axe, which are
+    separate models with only a plain material). Textures never seen on a team surface are tinted by
+    alpha as before. The body is coloured before its attachments, so the set is filled in time.
 
 autotest map
     Loads a map (--map=<id>), prints size, load time, starts, navmesh and object counts and takes an
@@ -1995,6 +2001,12 @@ Regeneration (sim/unit.gd _regenerate; civs.xml unitregen)
     A unit whose type a nation's unitregen lists heals at that rate once it has taken no damage for the
     idle time: every nation's Hero (the Explorer) 0.25 hit points a second after 3.5 s, the Ottomans'
     Spahis too; a negative rate (Minuteman, -2) wears the unit down. Host only.
+    _wear_down(amount): the negative rate lowers hp directly and kills at zero; it does not go through
+    take_damage, so there is no flinch, pain sound, "hit" net event, fight-back or reset of the
+    regeneration idle time.
+main.gd AGE_SOUND, _on_age_reached
+    The local player reaching an age plays the install's AgeAdvance sound set (Sfx.play_flat) with the
+    notice. Silent with a cache imported before the importer listed that set.
 Resource display (view/console.gd, view/hud.gd)
     Stockpiles are floats summed from many small gathers, so 200 could show as 199; the labels round
     with a 0.01 margin.
@@ -3149,8 +3161,8 @@ Treasures away from player starts (sim/treasures.gd _near_start)
     A random map is generated for one player count, so with other counts a start can fall on a treasure
     spot; outside campaigns treasure spots within 25 m of any player start are left empty.
 Building health bar (view/hud.gd _build_target_bar, _update_target_bar)
-    In first and third person, aiming at an enemy building shows a framed panel 96 px above the crosshair
-    with its name, hit points and a bar from green to red; it stays 3 s after the aim leaves it. It is
+    In first and third person, aiming at an enemy building shows a framed panel at the top centre, under the notice panel,
+    with its name, hit points and a bar from green to red; it goes away when the aim leaves it. It is
     placed by hand each frame (centred on the viewport), since anchoring under the CanvasLayer did not
     centre it.
 Gun smoke only for guns (view/unit_visual.gd fires_gun, GUN_WEAPONS; sim/unit.gd _hunt)
@@ -3570,3 +3582,219 @@ Units that train units (sim/unit.gd trains, train_queue, train_elapsed, train_ra
     entries with a queue count and progress bar) and Cancel when no building is selected; clients ask the
     host. Tested with card_mechanics --civ=japanese: an Ashigaru from a Daimyo took 33.0 s, 16.5 s after
     Bakufu; --panel saves daimyo_panel.png with the Daimyo selected and units queued.
+
+Celebration, rotating minimap, picking through buildings (2026-12-01)
+sim/celebration.gd Celebration.after_kill(victim, source)
+    Called from Unit.take_damage when a unit dies or a hero is knocked out. Remembers the fall (place,
+    time, owner) for WINDOW seconds. When no living enemy of the killer's player is left within RADIUS of
+    the victim and at least MIN_FALLEN enemies fell inside that circle within the window, every living
+    unit of a player (not nature) in the circle is told to cheer after a random DELAY_MIN..DELAY_MAX, and
+    those falls are forgotten so one fight cheers once. Host only, because take_damage is.
+    The script has no class_name: a new global class only exists after Godot re-scans the project, so a
+    running copy would fail to compile. unit.gd preloads it as the constant Celebration instead.
+sim/unit.gd cheer(), _cheer_left, CHEER_STILL_SPEED
+    Cheers only when alive, on land, not garrisoned or stunned, AI-controlled, idle and standing still;
+    sends the "action" net event so clients see it. _physics_process fades the cheer out
+    (UnitVisual.cancel_full_action) as soon as the unit moves or stops being alive.
+view/unit_visual.gd CHEER, cheer(), cancel_full_action()
+    "Cheer" is the install's own animation (cheer_A..E for infantry), registered in prepare_combat and
+    played as a full-body one-shot unless another action is running.
+view/minimap.gd _view_yaw(), _view_transform(), YAW_STEP
+    The map is drawn turned so the camera's forward points up, in RTS and in 3rd/1st person. The turned
+    square is scaled by 1 / (|cos| + |sin|) so its corners stay inside the frame. to_world() undoes the
+    transform for clicks. A yaw change above YAW_STEP redraws at once instead of waiting for REFRESH.
+    The RTS view rectangle is drawn screen-aligned at the transformed focus.
+view/rts_controls.gd pick_object(), _model_hit(), ground_point(), PICK_DEPTH, PICK_MARGIN
+    A building's collider is a box over its whole footprint and height, larger than the model, so the
+    box of a building in front swallowed clicks meant for one behind. pick_object now walks the ray
+    through up to PICK_DEPTH colliders and returns the first building whose mesh bounds (grown by
+    PICK_MARGIN) the ray really crosses; if none is crossed it falls back to the first box hit.
+    ground_point skips buildings and resource sites and returns the terrain under the cursor, so a
+    building placement ghost, a move order or a gather point is no longer lifted onto or stopped by a
+    building standing between the camera and the ground.
+view/hud.gd _update_target_bar, TARGET_LINGER, TARGET_GAP
+    The enemy building's name and health bar shows only while the crosshair is on the building;
+    TARGET_LINGER (0.15 s) just bridges a frame or two of the crosshair slipping off, it used to stay
+    3 s. It sits at the top centre, TARGET_GAP below the notice panel (shipment arrived and the like),
+    instead of above the crosshair.
+view/variants.gd is_placeholder(), NO_TECH, PLACEHOLDER
+    Nine anim files (Strelet among them) name their base model's tech "data0" / "data1" instead of
+    "none". Nothing matched a unit without an upgrade, the Tech rule was dropped and a random age's model
+    was picked, so Colonial Strelets wore Fortress or Industrial clothes. Such a value now counts as
+    "none".
+core/home_city.gd queued(), queued_text(), card_problem, snapshot
+    Shipments queue: a card can be sent while another is on its way (the "already on its way" refusal is
+    gone). The transit list delivers head first, each taking SHIPMENT_SECONDS once it is the head. The
+    tracker, the shipment menu and the Town Center row show "(+N queued)". The snapshot row carries the
+    waiting cards as an eighth entry so clients show the same queue.
+autotest strelet_colors, age_sound
+    strelet_colors spawns a Strelet per age (no upgrade, veteran, guard), prints each surface's material,
+    team flag and whether it is tinted, and takes a picture. age_sound advances an age at speed 10 and
+    prints the sound sets played (AgeAdvance must be among them).
+
+
+Explorer's torch and campfire (2026-12-01)
+sim/camp_lights.gd (no class_name; main.gd, net.gd, build_placer.gd and build_menu.gd preload it as CampLights)
+    Two things only the Explorer puts down, for light at night. They are not Buildings: no hit points,
+    no construction, not selectable, no collision. main.gd owns one CampLights node (camp_lights).
+    KINDS: "CampTorch" (10 wood, at most 16 per player) and "CampFire" (40 wood, at most 6), each with
+    the light's range, energy, height and colour. Past the limit the player's oldest one is removed.
+    problem(): refused on water, when the player's hero is down, further than REACH (14 m) from the
+    hero, or without the wood.
+    make_visual(parent, kind, lit): the campfire is the install's Campfire unit (model B of five,
+    CAMPFIRE_VARIATION, at CAMPFIRE_SCALE) with its own flames; the torch is a plain wooden pole
+    (generated cylinder) carrying the install's hand torch model, turned so its flame bone points up and
+    sits over the pole, with the torch flame particles. lit adds an OmniLight3D without shadows; the
+    placement ghost is made unlit.
+    request(): clients ask the host through Net.request_place with the kind's name (net.gd _place
+    branches on CampLights.is_kind); the host checks, spends, places and sends the EVENT world event,
+    which main.apply_world_event hands to apply_event on clients. Not written into anything saved and
+    not sent to a player who joins later.
+    darkness(): 0 by day, 1 at night, blended over the hour and a half around SkyCycle.SUNRISE/SUNSET.
+    _process: light energy = the kind's energy x (DAY_SHARE..1 by darkness) x a two-sine flicker with a
+    random phase per light.
+view/build_placer.gd begin/cancel/cost/update/confirm
+    A CampLights kind as building_name takes its own short path: unlit ghost, CampLights.problem for
+    validity, camp_lights.request on confirm. hud.gd shows the kind's display name while placing.
+ui/build_menu.gd _camp_cells, _choose_camp, CAMP_CELL
+    A row under the building grid, titled with the hero's name, with one button per kind (name and
+    cost, red when unaffordable).
+autotest camp_lights
+    Refuses a torch 40 m away, places a torch and a campfire through the placer, prints counts, wood
+    spent and the light energy by day and at night, and takes a day and a night picture.
+
+Trade sockets beside the rails (2026-12-01)
+world/trade_routes.gd route_line(), socket_spot(), socket_clearance(), RAIL_HALF_WIDTH, SOCKET_GAP, SOCKET_EXTRA_STEPS, SOCKET_STEP
+    route_line(entry) is the drawn centre line of a route: the map's points smoothed SMOOTH_PASSES times and
+    resampled every PATH_STEP, the same line _add_route builds the road and rails on.
+    socket_spot(at): a trade post socket closer to any drawn route than socket_clearance() (the trading
+    post's footprint + half the rail sleepers + SOCKET_GAP, about 6.2 m) is moved straight away from the
+    nearest route point to that distance (up to SOCKET_EXTRA_STEPS more metres, the other side if blocked by
+    water, the map edge or another route). The importer puts sockets 6 m from the raw route, but the
+    smoothed route bends away from the raw one and a 6.8 m wide post still reached the rails, so posts were
+    built on the tracks. Used for the socket model (main.clear_spot) and the socket entry
+    (TradeRoutes.setup), so both stay at the same spot; it works on every map without a re-import.
+main.gd _read_trails
+    The trail lines that keep buildings and map objects off the routes are route_line() too, so the
+    "too close to the trade route" check and clear_spot follow the drawn road and rails, not the raw points.
+autotest socket_clearance (--map=<id>)
+    Turns the routes into railways, prints each route socket's distance to the drawn routes against the
+    clearance, builds a trading post on every route socket, checks a Manor and a House on the rails are
+    refused, and takes a picture of one post and of the nearest shore.
+
+view/unit_sounds.gd FALLBACK_VOICE, ORDER_VOICES, voice(), voice_for_order()
+    Some units' sound files have no "Attack" line (the Strelet's strelet_snds.xml lists only Select,
+    Acknowledge, Grunt, Death and Creation), so an attack order was silent. A missing order voice in
+    ORDER_VOICES falls back to the unit's Acknowledge set, as Build and the gather orders already did.
+autotest strelet_sounds
+    Four Strelets attack a Musketeer; prints the attack voice set, whether it spoke, and every sound set
+    played in 8 s (MusketShot must be among them).
+
+view/unit_visual.gd apply_team_color, aoe3_unmasked
+    A surface the importer marked "aoe3_unmasked" (its "team" texels are coloured, so the alpha is a shine
+    map, not a team mask) is left untinted, for units and buildings alike. See importer/docstrings.txt
+    false_mask.
+autotest team_lineup (--units=Unit:tech:civ,...)
+    Spawns a row of units (default: Pikeman base and veteran, Flamethrower base and disciplined, Flying
+    Crow, Mansabdar Siege Elephant, the food car and the caboose), prints every surface's material, team
+    flag and whether it is tinted, and takes a picture.
+
+Riders facing their horse (view/unit_visual.gd _add_attachment_model, BIPED_ROOTS)
+    A rider is attached from its "hotspot" bone to the horse's attach point, but no rider model has a hotspot
+    bone, so the root bone stood in. For most riders that root is the Biped root "Bip01 Root" at the origin, and
+    it carries 3ds Max's Biped turn of 90 degrees, so 78 of 88 mounted units (Cossack, Hussar, Dragoon,
+    Spahi, Lancer, Uhlan, the native and Asian riders...) sat sideways on their horses. A fallback root named
+    Bip01 or Bip01 Root is no longer used as the grip: the model is placed by its origin, as AoE3 does when the
+    from bone is missing. Riders whose root stands 1.14 up (Cuirassier, Outlaw Riders) already used the
+    origin and were right. Weapon and tool roots (bone_gun, bone_master, Bip01 Prop01) still grip by their
+    bone, turn included.
+autotest rider_axes
+    Spawns every unit with a rider attachment and prints the angle between the rider's thighs line and the
+    horse's hips line (0 = seated facing forward, 90 = sideways), and how many are off by more than 30.
+
+Trade sockets along the route (world/trade_routes.gd socket_place(), SOCKET_ALIGN_REACH, SOCKET_FRONT_TURN; main.gd _place_map_objects)
+    Random maps give sockets a random facing, so the Asian socket model (12.5 m long, lopsided along its X axis)
+    and the Silk Road waystations (ypTradingPostCapture, also a TradePostSocket) could lie across the track,
+    and some waystations stood 0.8-1.8 m from the route line. A socket within SOCKET_ALIGN_REACH (25 m) of a
+    drawn route is moved clear (socket_spot) and turned so its local -Z faces the nearest route point: its
+    long side runs parallel to the road or rails, whatever the route level (dirt, stone, rails). The socket
+    model (main.gd) and the socket entry (TradeRoutes.setup, used for the yaw of the post built on it) get the
+    same yaw. Sockets far from any route keep the map's facing.
+
+Fields keep buildings off (sim/placement.gd field_problem(), field_half(), boxes_overlap(), FIELD_GAP)
+    A building's collider is only its footprint, so houses and manors (the player's and the AI's) were built
+    on top of mill and farm fields. Placement.problem now refuses a spot whose footprint (plus FIELD_GAP)
+    overlaps the field of an existing building ("too close to a field"), and a field building whose field
+    would cover an existing building ("the field would cover a building"). The field is the ground decal's
+    size (manifest decal width/height x AOE3_UNIT_SCALE / 2, as FieldSite.half_size), turned with the
+    building. boxes_overlap is a separating-axis test of two turned rectangles. Find_spot, the build placer,
+    net placement and the AI all go through Placement.problem.
+
+Revolution and Trade Monopoly announcements (main.gd _announce_revolution, REVOLUTION_TRACK, REVOLUTION_SOUND;
+sim/victory.gd MONOPOLY_TRACK, MONOPOLY_START_SOUND, MONOPOLY_LOST_SOUND, _monopoly_ended; view/hud.gd
+show_banner(), _update_monopoly(), BANNER_AT, MONOPOLY_AT; core/music.gd play_special(), end_special(), find_track())
+    Revolting plays the strategy sting (UI_StrategyWarning) and the expansion's revolution track Revolootin'
+    (from the soundtrack, found by file name), and shows a large banner "Revolution!" with the home city broken
+    with and the revolutionary named. Other players' revolutions are a notice.
+    Starting a Trade Monopoly plays the sting and the other strategy track Some Of A Kind and shows a banner;
+    while it runs a countdown ("Trade Monopoly - <player> - m:ss") sits under the resource bar in every view.
+    A broken monopoly plays TradeMonopolyLost and the music goes back to the playlist it left. play_special
+    plays one track and then resumes the previous category.
+Victory and defeat screen (ui/result_screen.gd, view/hud.gd show_result(), main.gd finish_local, match_started_msec)
+    The end of a game used to be a one-line notice. finish_local now also opens a result screen: "Victory!" or
+    "Defeat", the reason (enemies defeated, Trade Monopoly, resigned), the game length, the Home City XP, and
+    Keep Playing / Main Menu. It plays the install's Win or Lose sound. The script has no class_name; hud.gd
+    preloads it.
+autotest native_post (--map=<id>), trade_monopoly, revolution, win_rules, lose_rules
+    native_post counts native sockets and settlement members, places a Trading Post on the first native socket
+    through the build placer and checks it snaps, is valid and claims the socket for that tribe. The monopoly,
+    revolution, win and lose tests now also take a picture (banner, result screen) and print the sounds and
+    the music track.
+
+Frame-rate work for big battles (2026-12-01)
+    Measured with autotest stress_ab / stress_split / stress_sim (300 units, RTS camera, units made unkillable so
+    every reading sees the same fight): with 300 units fighting the unit physics tick costs 16-20 ms and runs
+    about three times per drawn frame, script work is about 30-40 ms a frame, and shot particles pile up to
+    1,300-1,500 live GPUParticles3D nodes (draw calls climb from about 2,600 to 4,000 within seconds). Removing
+    the empty PhysicalBoneSimulator3D that Godot's glTF loader puts on every skeleton, the hidden attachment
+    holders, the unit sounds or the health bars changed nothing measurable, so they stay. Running physics at
+    30 Hz roughly doubled the frame rate early in a fight (29 vs 16 fps) but was not adopted: it changes the
+    feel of the hero's movement for everyone.
+view/unit_visual.gd set_locomotion_speed, _process, _update_aim_offset; LOCO_BLEND, LOCO_STRIDE, AIM_BLEND,
+WORK_BLEND, LOCO_SEND_STEP, AIM_IDLE_WEIGHT, _loco_sent, _stride_sent, _aim_sent, _work_sent
+    AnimationTree parameters are only set when the value changed (by more than LOCO_SEND_STEP for the
+    locomotion blend and stride), and with StringName paths: every unit set two of them each physics tick
+    and two more each drawn frame. The AimOffset skeleton modifier (a script callback per unit per frame) is
+    switched off while its weight is below AIM_IDLE_WEIGHT and there is no aim rotation, which is every unit
+    that is not aiming or playing an upper-body action.
+sim/unit.gd _process, _aim_cleared
+    AI units cleared their aim (visual.set_aim(0)) every frame; they now do it once until they aim again.
+view/aoe_particles.gd seen(), cull_offscreen, live_effects, FX_DISTANCE, FX_FRUSTUM_MARGIN, MAX_LIVE_EFFECTS
+    One-shot effect sets (musket smoke, impacts, death puffs) are not spawned outside the camera's view or
+    farther than FX_DISTANCE (140 m), and no more than MAX_LIVE_EFFECTS (260) are alive at once; the count
+    drops when an emitter leaves the tree. Looping attachments (building fires) are not affected.
+autotest stress_ab (--physics=<Hz>), stress_split, stress_sim, node_census
+    stress_ab: 300 unkillable units standing, then fighting, measured at the physics rate given. stress_split
+    and stress_sim switch single systems off during that fight and measure. node_census counts the nodes in
+    the scene by script or class, plus emitting particle systems and lights.
+core/settings.gd physics_rate, PHYSICS_RATES, PHYSICS_NAMES; ui/options_menu.gd "Simulation rate"
+    The physics rate is an option: Smooth (60 Hz, default) or Faster big battles (30 Hz). Physics interpolation is
+    on in the project, so units still move smoothly at 30 Hz; the hero reacts up to one tick later. Applied at
+    once with the other settings.
+
+Original map lighting (world/lighting_set.gd, world/sky_cycle.gd active_look(), _apply_post(), look; world/map_data.gd lighting;
+main.gd _build_environment; core/settings.gd map_lighting; ui/options_menu.gd "Original map lighting")
+    Each map's AoE3 lighting set (lightsets.json, the map's "lighting") becomes its daytime look. look_for() turns a
+    set into: the sun tint (sun colour normalised to its brightest channel) and a sun strength relative to the
+    median of all sets (SUN_SCALE_MIN..MAX); an ambient colour (ambient, ambient2 and the hemisphere sky colour,
+    normalised, times AMBIENT_LEVEL) mixed into the sky's ambient by AMBIENT_MIX; the fog colour and a light haze
+    (HAZE_BASE times the set's fog density over the median, up to HAZE_MAX_SCALE); a tonemap exposure from the set's
+    exposure against the median (2^(difference x EXPOSURE_STEPS), clamped); glow from the bloom intensity and
+    threshold. The sky cycle applies them by day only: dusk and night keep its own colours, the haze and ambient
+    tint fade with daylight, and the haze shows only in hero view like the weather fog. Exposure and glow are set
+    when the active set changes. The option switches it off at once (Settings map_lighting, on by default).
+    Maps without a set (the practice field) keep the plain look. The sky stays the game's sky; the sets'
+    cubemaps, shadow colour and sun angles are not used.
+autotest lighting_shots (--map=<id>)
+    Prints the map's set and the derived look, and takes the same view at noon with the original lighting, at
+    noon without it, and at 17:30 with it.

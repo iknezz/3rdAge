@@ -1100,7 +1100,7 @@ func _building_work(building: Building) -> Array[Dictionary]:
 	var transit := HomeCity.in_transit(player)
 	if building.unit_name == "TownCenter" and building.is_complete() and not transit.is_empty():
 		var card := str(transit["card"])
-		rows.append({"icon": Techs.icon(card), "caption": "Shipment: %s  (%d s)" % [Techs.display(card), ceili(float(transit["left"]))],
+		rows.append({"icon": Techs.icon(card), "caption": "Shipment: %s  (%d s)%s" % [Techs.display(card), ceili(float(transit["left"])), HomeCity.queued_text(player)],
 			"value": 1.0 - float(transit["left"]) / HomeCity.SHIPMENT_SECONDS})
 	if building.is_complete() and building.maintained_unit() != "":
 		var spawned := building.maintained_unit()

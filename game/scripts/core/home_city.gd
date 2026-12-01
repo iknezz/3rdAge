@@ -510,6 +510,15 @@ func in_transit(player: int) -> Dictionary:
 	return transit[0] if not transit.is_empty() else {}
 
 
+func queued(player: int) -> int:
+	return maxi((state(player).get("transit", []) as Array).size() - 1, 0)
+
+
+func queued_text(player: int) -> String:
+	var waiting := queued(player)
+	return "  (+%d queued)" % waiting if waiting > 0 else ""
+
+
 func used(player: int, card: String) -> int:
 	return int(state(player).get("used", {}).get(card, 0))
 
@@ -540,8 +549,6 @@ func card_problem(player: int, card: String) -> String:
 		return "already sent"
 	if not card_usable(card):
 		return "not available in 3rdAge yet"
-	if not in_transit(player).is_empty():
-		return "a shipment is already on its way"
 	if ready_count(player) <= 0:
 		return "no shipment ready (%d / %d XP)" % [floori(xp(player)), roundi(next_cost(player))]
 	return ""
@@ -653,7 +660,8 @@ func snapshot() -> Dictionary:
 	for player: int in _match:
 		var entry: Dictionary = _match[player]
 		var transit := in_transit(player)
-		result[player] = [entry["xp"], entry["total"], entry["earned"], entry["sent"], entry["used"], str(transit.get("card", "")), float(transit.get("left", 0.0))]
+		var waiting: Array = (entry["transit"] as Array).slice(1).map(func(item: Dictionary) -> String: return str(item["card"]))
+		result[player] = [entry["xp"], entry["total"], entry["earned"], entry["sent"], entry["used"], str(transit.get("card", "")), float(transit.get("left", 0.0)), waiting]
 	return result
 
 
@@ -669,3 +677,6 @@ func apply_snapshot(values: Dictionary) -> void:
 		entry["sent"] = row[3]
 		entry["used"] = row[4]
 		entry["transit"] = [{"card": row[5], "left": row[6]}] if str(row[5]) != "" else []
+		if row.size() > 7 and not (entry["transit"] as Array).is_empty():
+			for card: Variant in row[7]:
+				entry["transit"].append({"card": str(card), "left": SHIPMENT_SECONDS})

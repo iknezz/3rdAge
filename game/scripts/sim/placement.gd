@@ -13,6 +13,7 @@ const SETTLE_SAMPLES := 4
 const TRAIL_GAP := 2.0
 const CHECK_HITS := 16
 const PROP_GROUP := "props"
+const FIELD_GAP := 0.5
 
 
 static func slope(point: Vector3, radius: float) -> float:
@@ -83,6 +84,9 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 			return "too close to the water"
 		if world.has_method("trail_distance") and float(world.call("trail_distance", point.x, point.z)) < maxf(radius, footprint_depth(unit_name)) + TRAIL_GAP:
 			return "too close to the trade route"
+		var field_reason := field_problem(world, unit_name, point, yaw)
+		if field_reason != "":
+			return field_reason
 	if check_cost:
 		var price := Economy.price(player, unit_name)
 		if not Economy.can_afford(player, price):
@@ -106,6 +110,42 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 		if collider is Node and (collider as Node).is_in_group(PROP_GROUP):
 			return "something is in the way"
 	return ""
+
+
+static func field_half(unit_name: String) -> Vector2:
+	if not Building.makes_field(unit_name):
+		return Vector2.ZERO
+	var info: Variant = AssetCache.unit(unit_name).get("decal", {})
+	if not info is Dictionary:
+		return Vector2.ZERO
+	return Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE * 0.5
+
+
+static func field_problem(world: Node3D, unit_name: String, point: Vector3, yaw: float) -> String:
+	var own_field := field_half(unit_name)
+	var own := Vector2(footprint(unit_name), footprint_depth(unit_name)).max(own_field)
+	for node in world.get_tree().get_nodes_in_group("buildings"):
+		var other := node as Building
+		if other == null or other.dying or not other.is_inside_tree():
+			continue
+		var other_field: Vector2 = other.field_site.half_size if other.field_site else field_half(other.unit_name)
+		if other_field == Vector2.ZERO and own_field == Vector2.ZERO:
+			continue
+		var other_half := Vector2(other.radius, footprint_depth(other.unit_name)).max(other_field)
+		if boxes_overlap(Vector2(point.x, point.z), own + Vector2.ONE * FIELD_GAP, yaw, Vector2(other.global_position.x, other.global_position.z), other_half, other.global_rotation.y):
+			return "too close to a field" if other_field != Vector2.ZERO else "the field would cover a building"
+	return ""
+
+
+static func boxes_overlap(center_a: Vector2, half_a: Vector2, yaw_a: float, center_b: Vector2, half_b: Vector2, yaw_b: float) -> bool:
+	var axes: Array[Vector2] = [Vector2(cos(yaw_a), -sin(yaw_a)), Vector2(sin(yaw_a), cos(yaw_a)), Vector2(cos(yaw_b), -sin(yaw_b)), Vector2(sin(yaw_b), cos(yaw_b))]
+	var offset := center_b - center_a
+	for axis in axes:
+		var reach_a := half_a.x * absf(axis.dot(axes[0])) + half_a.y * absf(axis.dot(axes[1]))
+		var reach_b := half_b.x * absf(axis.dot(axes[2])) + half_b.y * absf(axis.dot(axes[3]))
+		if absf(offset.dot(axis)) > reach_a + reach_b:
+			return false
+	return true
 
 
 static func find_spot(world: Node3D, unit_name: String, center: Vector3, yaw: float, player: int, min_distance: float, max_distance: float, random: RandomNumberGenerator) -> Variant:

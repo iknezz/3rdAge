@@ -6,6 +6,9 @@ const LEAF_WORD := "leaf"
 const LEAF_REFERENCE_TEXELS := 128.0
 const VISIBILITY := AABB(Vector3(-25.0, -5.0, -25.0), Vector3(50.0, 40.0, 50.0))
 const EXTRA_LINGER := 0.5
+const FX_DISTANCE := 140.0
+const FX_FRUSTUM_MARGIN := 3.0
+const MAX_LIVE_EFFECTS := 260
 const SURFACE_FALLBACKS := {"terraindirt": "terraingrass", "terrainsand": "terraindirt", "terrainsnow": "terraingrass",
 	"terrainstone": "terraingrass", "dirt": "terraingrass", "snow": "terraingrass", "wood": "stone", "stone": "terraingrass",
 	"flesh": "dirt", "rooftile": "wood"}
@@ -13,6 +16,8 @@ const SURFACE_FALLBACKS := {"terraindirt": "terraingrass", "terrainsand": "terra
 static var _data: Dictionary = {}
 static var _loaded := false
 static var _templates: Dictionary = {}
+static var cull_offscreen := true
+static var live_effects := 0
 static var _random := RandomNumberGenerator.new()
 
 
@@ -157,6 +162,10 @@ static func _spawn(scene: Node, key: String, where: Transform3D, linger: float) 
 		return false
 	if FogOfWar.hides(where.origin):
 		return true
+	if cull_offscreen and not seen(scene, where.origin):
+		return true
+	if live_effects >= MAX_LIVE_EFFECTS:
+		return true
 	if not _templates.has(key):
 		_templates[key] = _build(definition)
 	var template: GPUParticles3D = _templates[key]
@@ -178,8 +187,19 @@ static func _spawn(scene: Node, key: String, where: Transform3D, linger: float) 
 			if is_instance_valid(emitter):
 				emitter.emitting = false)
 	var total := dormancy + maxf(emitting_for, float(definition.get("emission_time", 0.0))) + life + EXTRA_LINGER
+	live_effects += 1
+	emitter.tree_exited.connect(func() -> void: live_effects -= 1)
 	scene.get_tree().create_timer(total, false).timeout.connect(emitter.queue_free)
 	return true
+
+
+static func seen(scene: Node, point: Vector3) -> bool:
+	var camera := scene.get_viewport().get_camera_3d() if scene and scene.is_inside_tree() else null
+	if camera == null:
+		return true
+	if camera.global_position.distance_to(point) > FX_DISTANCE:
+		return false
+	return camera.is_position_in_frustum(point) or camera.is_position_in_frustum(point + Vector3.UP * FX_FRUSTUM_MARGIN)
 
 
 static func _build(p: Dictionary) -> GPUParticles3D:

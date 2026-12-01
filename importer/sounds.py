@@ -15,7 +15,8 @@ IMPACT_EFFECTS = {
 }
 IMPACT_MATERIALS = ["flesh", "terraingrass"]
 GENERIC_SETS = ["GenericFootsteps", "BulletZing"]
-INTERFACE_SETS = ["UI_HCShipArrives", "UI_HCShipReady", "FindNugget", "NuggetFound"]
+INTERFACE_SETS = ["UI_HCShipArrives", "UI_HCShipReady", "FindNugget", "NuggetFound", "AgeAdvance", "Win", "Lose",
+                  "TradeMonopolyLost", "UI_StrategyWarning"]
 HOOF_SETS = ["HorseHoof1", "HorseHoof2", "HorseHoof3", "HorseHoof4"]
 ANY = "*"
 TARGET_TYPES = {"default": None, "enemy": "Attack"}

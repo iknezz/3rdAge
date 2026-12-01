@@ -5,6 +5,7 @@ signal notice(text: String)
 signal placed(building: Building)
 
 const NEARBY_BUILDERS := 3
+const CampLights := preload("res://scripts/sim/camp_lights.gd")
 const WALL_POST := "WallConnector"
 const WALL_LONG := "WallStraight5"
 const WALL_SHORT := "WallStraight2"
@@ -19,6 +20,7 @@ var valid := false
 var reason := ""
 var wagon: Unit = null
 var _ghost: ObjectVisual = null
+var _camp_ghost: Node3D = null
 var wall_mode := false
 var wall_pieces: Array[Dictionary] = []
 var _wall_start := Vector3.INF
@@ -31,6 +33,10 @@ func active() -> bool:
 
 func begin(unit_name: String, with_wagon: Unit = null) -> void:
 	cancel()
+	if CampLights.is_kind(unit_name):
+		building_name = unit_name
+		_camp_ghost = CampLights.make_visual(world, unit_name, false)
+		return
 	wagon = with_wagon
 	var manifest := AssetCache.unit(unit_name)
 	if manifest.is_empty():
@@ -63,9 +69,14 @@ func cancel() -> void:
 	if _ghost:
 		_ghost.queue_free()
 		_ghost = null
+	if _camp_ghost:
+		_camp_ghost.queue_free()
+		_camp_ghost = null
 
 
 func cost() -> Dictionary:
+	if active() and CampLights.is_kind(building_name):
+		return CampLights.cost(building_name)
 	if not active() or (is_instance_valid(wagon) and wagon.is_wagon() and wagon.special_buildings().has(building_name)):
 		return {}
 	if wall_mode and _wall_start != Vector3.INF:
@@ -84,6 +95,12 @@ func update(at: Vector3, facing_yaw: float) -> void:
 	point = Vector3(snappedf(at.x, GameConfig.BUILD_SNAP), 0.0, snappedf(at.z, GameConfig.BUILD_SNAP))
 	point.y = WorldMap.height(point.x, point.z)
 	yaw = facing_yaw
+	if CampLights.is_kind(building_name):
+		_camp_ghost.global_position = point
+		_camp_ghost.rotation.y = yaw
+		reason = CampLights.problem(get_tree(), building_name, point, session.hero.player)
+		valid = reason == ""
+		return
 	if building_name == TradeRoutes.POST and TradeRoutes.current:
 		var socket := TradeRoutes.current.nearest_socket(at, TradeRoutes.SOCKET_SNAP)
 		if not socket.is_empty():
@@ -215,6 +232,13 @@ func _confirm_wall(builders: Array, keep_placing: bool) -> Building:
 
 func confirm(builders: Array, keep_placing := false) -> Building:
 	if not active():
+		return null
+	if CampLights.is_kind(building_name):
+		var trouble: String = world.camp_lights.request(building_name, point, yaw, session.hero.player) if valid else reason
+		if trouble != "":
+			notice.emit("Can't place the %s: %s" % [CampLights.display(building_name), trouble])
+		elif not keep_placing:
+			cancel()
 		return null
 	if wall_mode:
 		return _confirm_wall(builders, keep_placing)

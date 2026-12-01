@@ -88,10 +88,18 @@ func _general_tab() -> Control:
 	msaa.selected = int(Settings.get_value("msaa"))
 	msaa.item_selected.connect(func(index: int) -> void: Settings.set_value("msaa", index))
 	_row(grid, "Anti-aliasing", msaa)
+	var rate := OptionButton.new()
+	for label: String in Settings.PHYSICS_NAMES:
+		rate.add_item(label)
+	rate.selected = int(Settings.get_value("physics_rate"))
+	rate.tooltip_text = "How often units move and collide. 30 Hz nearly doubles the frame rate in large battles; movement stays smooth, the hero reacts a little less crisply."
+	rate.item_selected.connect(func(index: int) -> void: Settings.set_value("physics_rate", index))
+	_row(grid, "Simulation rate", rate)
 	_row(grid, "Show FPS", _check("show_fps"))
 	_row(grid, "Day and night", _check("day_night"))
 	_row(grid, "Day length (minutes)", _slider("day_minutes", 4.0, 60.0))
 	_row(grid, "Weather", _check("weather"))
+	_row(grid, "Original map lighting", _check("map_lighting"))
 	_row(grid, "Grass (next match)", _check("grass"))
 	return grid
 

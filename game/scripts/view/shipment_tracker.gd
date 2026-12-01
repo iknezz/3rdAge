@@ -92,6 +92,6 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	_icon.texture = Techs.icon(card)
-	_title.text = "Shipment: %s" % Techs.display(card)
+	_title.text = "Shipment: %s%s" % [Techs.display(card), HomeCity.queued_text(player)]
 	_time.text = "Arriving in %d s" % ceili(left)
 	_bar.value = clampf(1.0 - left / HomeCity.SHIPMENT_SECONDS, 0.0, 1.0)

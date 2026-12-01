@@ -2,6 +2,13 @@ class_name UnitVisual
 extends Node3D
 
 const ROOT_GRIP_REACH := 0.5
+const BIPED_ROOTS := ["bip01", "bip01 root"]
+const LOCO_BLEND := &"parameters/loco/blend_position"
+const LOCO_STRIDE := &"parameters/loco_speed/scale"
+const AIM_BLEND := &"parameters/aim/blend_amount"
+const WORK_BLEND := &"parameters/work/blend_amount"
+const LOCO_SEND_STEP := 0.01
+const AIM_IDLE_WEIGHT := 0.001
 const UNIT_DISTANCE := 300.0
 const DROPPED_TRACK_EPSILON := 0.001
 const LOCOMOTION := {
@@ -15,6 +22,7 @@ const UPPER_BODY_BONES := ["Bip01 Spine", "SPINE", "Spine"]
 const MUZZLE_BONES := ["Bip01 Prop1", "Bip01 R Hand"]
 const MUZZLE_FORWARD := 0.9
 const HIT_REACTION := "Recoil"
+const CHEER := "Cheer"
 const DEATH_MELEE := "Death_by_melee"
 const DEATH_RANGED := "Death_by_range"
 const DEATH := "Death"
@@ -51,6 +59,7 @@ const TEAM_SHADER := preload("res://shaders/team_color.gdshader")
 const TEAM_CUTOUT_SHADER := preload("res://shaders/team_color_cutout.gdshader")
 
 static var _team_materials: Dictionary = {}
+static var _team_textures: Dictionary = {}
 
 var manifest: Dictionary = {}
 var model: Node3D = null
@@ -110,6 +119,10 @@ var _action_keys: Array = []
 var _state_keys: Array = []
 var _shown: Array = [null]
 var _life := "alive"
+var _loco_sent := -1.0
+var _stride_sent := -1.0
+var _aim_sent := -1.0
+var _work_sent := -1.0
 var _loco_state := "idle"
 var _walk_speed := 3.8
 var _run_speed := 5.5
@@ -277,7 +290,7 @@ func is_travelling() -> bool:
 func prepare_combat(combat: Combat) -> void:
 	if combat.ranged:
 		fires_gun = GUN_WEAPONS.has(Attack.weapon_name(manifest, combat.ranged))
-	var names: Array[String] = [HIT_REACTION, DEATH_MELEE, DEATH_RANGED, DEATH, KNOCKOUT, KNOCKOUT_IDLE, RECOVER, COMBAT_IDLE]
+	var names: Array[String] = [HIT_REACTION, CHEER, DEATH_MELEE, DEATH_RANGED, DEATH, KNOCKOUT, KNOCKOUT_IDLE, RECOVER, COMBAT_IDLE]
 	for attack: Attack in [combat.ranged, combat.melee, combat.siege]:
 		if attack:
 			names.append(attack.anim)
@@ -450,10 +463,13 @@ func configure_locomotion(walk_speed: float, run_speed: float) -> void:
 func set_locomotion_speed(speed: float) -> void:
 	if sounds:
 		sounds.speed = speed
-	if tree:
-		tree.set("parameters/loco/blend_position", speed)
+	if tree and absf(speed - _loco_sent) > LOCO_SEND_STEP:
+		_loco_sent = speed
+		tree.set(LOCO_BLEND, speed)
 		var stride := 1.0 if speed < STILL_SPEED or speed >= _walk_speed else clampf(speed / maxf(_walk_speed, 0.1), MIN_STRIDE_SCALE, 1.0)
-		tree.set("parameters/loco_speed/scale", stride)
+		if absf(stride - _stride_sent) > LOCO_SEND_STEP:
+			_stride_sent = stride
+			tree.set(LOCO_STRIDE, stride)
 	if speed < _walk_speed * SLOW_WALK_POINT * 0.5:
 		_loco_state = "idle"
 	elif speed < (_walk_speed + _run_speed) * 0.5 or not _loco_keys.has("run"):
@@ -551,6 +567,20 @@ func _emit_particles(set_name: String) -> void:
 func cancel_upper_action() -> void:
 	if tree:
 		tree.set("parameters/upper/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func cancel_full_action() -> void:
+	if tree:
+		tree.set("parameters/full/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func cheer() -> bool:
+	if not _variants.has(CHEER) or tree == null or _life != "alive":
+		return false
+	if tree.get("parameters/full/active") or tree.get("parameters/upper/active"):
+		return false
+	play_action(CHEER, false)
+	return true
 
 
 func play_hit() -> void:
@@ -763,8 +793,12 @@ func _process(frame_delta: float) -> void:
 		_head_anchor = skeleton.get_bone_global_pose(head_bone).origin
 	_work_amount = move_toward(_work_amount, _work_target if _life == "alive" else 0.0, AIM_BLEND_SPEED * delta)
 	if tree:
-		tree.set("parameters/aim/blend_amount", _aim_amount)
-		tree.set("parameters/work/blend_amount", _work_amount)
+		if _aim_amount != _aim_sent:
+			_aim_sent = _aim_amount
+			tree.set(AIM_BLEND, _aim_amount)
+		if _work_amount != _work_sent:
+			_work_sent = _work_amount
+			tree.set(WORK_BLEND, _work_amount)
 		tree.advance(delta)
 	if aim_offset:
 		_update_aim_offset()
@@ -878,6 +912,9 @@ func _update_aim_offset() -> void:
 	aim_offset.reference_target = target
 	aim_offset.weight = maxf(_aim_amount, _upper_weight * (1.0 - _full_weight))
 	aim_offset.aim_rotation = Quaternion.IDENTITY.slerp(_aim_rotation, _aim_amount)
+	var needed := aim_offset.weight > AIM_IDLE_WEIGHT or not aim_offset.aim_rotation.is_equal_approx(Quaternion.IDENTITY)
+	if aim_offset.active != needed:
+		aim_offset.active = needed
 
 
 func _posed_origin(bone: int) -> Vector3:
@@ -1262,6 +1299,8 @@ func _add_attachment_model(holder: Node3D, file: String, from_bone_name: String,
 			from_bone = (inner[0] as Skeleton3D).get_parentless_bones()[0] if (inner[0] as Skeleton3D).get_bone_count() > 0 else -1
 			if from_bone >= 0 and (inner[0] as Skeleton3D).get_bone_global_rest(from_bone).origin.length() > ROOT_GRIP_REACH:
 				from_bone = -1
+			if from_bone >= 0 and BIPED_ROOTS.has((inner[0] as Skeleton3D).get_bone_name(from_bone).to_lower()):
+				from_bone = -1
 		if from_bone >= 0:
 			var grip := (inner[0] as Skeleton3D).get_bone_global_rest(from_bone)
 			offset = Transform3D(grip.basis.orthonormalized(), grip.origin).affine_inverse()
@@ -1284,7 +1323,10 @@ func _add_attachment_model(holder: Node3D, file: String, from_bone_name: String,
 
 static func apply_team_color(root: Node, owner_player: int) -> void:
 	var color := GameConfig.player_color(owner_player)
-	for mesh_instance: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+	var meshes := root.find_children("*", "MeshInstance3D", true, false)
+	for mesh_instance: MeshInstance3D in meshes:
+		_note_team_textures(mesh_instance.mesh)
+	for mesh_instance: MeshInstance3D in meshes:
 		for surface in mesh_instance.mesh.get_surface_count():
 			var material := mesh_instance.mesh.surface_get_material(surface) as BaseMaterial3D
 			if material == null:
@@ -1298,9 +1340,22 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 				continue
 			if owner_player == 0 and str(extras.get("aoe3_texture", "")).to_lower().begins_with("art/terrain"):
 				mesh_instance.set_surface_override_material(surface, _cutout_material(material))
-			else:
-				var see_through := bool(extras.get("aoe3_alphatest", false)) or AssetCache.alpha_tested(str(extras.get("aoe3_texture", "")))
-				mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through))
+				continue
+			var see_through := bool(extras.get("aoe3_alphatest", false)) or AssetCache.alpha_tested(str(extras.get("aoe3_texture", "")))
+			var plain := bool(extras.get("aoe3_unmasked", false)) or (not bool(extras.get("aoe3_team", false)) and _team_textures.has(str(extras.get("aoe3_texture", "")).to_lower()))
+			if plain:
+				if see_through:
+					mesh_instance.set_surface_override_material(surface, _cutout_material(material))
+				continue
+			mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through))
+
+
+static func _note_team_textures(mesh: Mesh) -> void:
+	for surface in mesh.get_surface_count():
+		var material := mesh.surface_get_material(surface)
+		var extras: Variant = material.get_meta("extras", {}) if material else {}
+		if extras is Dictionary and bool(extras.get("aoe3_team", false)):
+			_team_textures[str(extras.get("aoe3_texture", "")).to_lower()] = true
 
 
 static func _glow_material(material: BaseMaterial3D, color: Color) -> BaseMaterial3D:
