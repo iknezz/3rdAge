@@ -224,6 +224,7 @@ func report() -> Dictionary:
 		entry["player"] = player
 		entry["name"] = str(slot.get("name", "Player %d" % player))
 		entry["civ"] = MatchSetup.civ_label(str(slot.get("civ", "")))
+		entry["nation"] = str(slot.get("civ", ""))
 		entry["color"] = GameConfig.player_color(player)
 		entry["team"] = GameConfig.team_of(player)
 		entry["score"] = score(player)

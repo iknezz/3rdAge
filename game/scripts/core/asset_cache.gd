@@ -192,6 +192,8 @@ func impact_set(effect: String, material: String) -> String:
 
 
 func culture_of(civ: String) -> String:
+	if Factions.is_faction(civ):
+		return Factions.culture(civ)
 	return str(manifest.get("cultures", {}).get(civ.to_lower(), ""))
 
 

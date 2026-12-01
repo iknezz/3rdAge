@@ -82,6 +82,13 @@ func set_hour(value: float) -> void:
 	_apply(0.0)
 
 
+func jump(value_hour: float, value_weather: Weather) -> void:
+	set_weather(value_weather)
+	hour = fposmod(value_hour, 24.0)
+	_was_night = is_night()
+	_apply(0.0)
+
+
 func set_weather(value: Weather) -> void:
 	weather = value
 	_weather_timer = _random.randf_range(WEATHER_MIN_SECONDS, WEATHER_MAX_SECONDS)

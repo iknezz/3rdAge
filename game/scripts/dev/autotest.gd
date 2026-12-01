@@ -2,6 +2,43 @@ class_name AutoTest
 extends Node
 
 const SCENARIOS := {
+	"hybrid": [
+		[1.5, "faction", "check"],
+		[0.0, "faction", "grid"],
+		[3.0, "faction", "grid_report"],
+		[0.0, "faction", "grid_shot"],
+		[0.0, "faction", "units_shot"],
+		[0.0, "tab", null],
+		[1.5, "faction", "hud_shot"],
+		[0.0, "faction", "deck_shot"],
+		[0.0, "faction", "age_up"],
+		[1.0, "faction", "age_report"],
+		[0.0, "faction", "summary"],
+		[0.0, "quit", null],
+	],
+	"sky_sudden_death": [
+		[1.5, "faction", "cheats"],
+		[0.0, "faction", "summary"],
+		[0.0, "quit", null],
+	],
+	"hybrid_fort": [
+		[1.5, "faction", "fort"],
+		[0.0, "faction", "summary"],
+		[0.0, "quit", null],
+	],
+	"hybrid_bot": [
+		[1.0, "speed", 8.0],
+		[480.0, "faction", "bot_report"],
+		[0.0, "speed", 1.0],
+		[0.0, "quit", null],
+	],
+	"colors": [
+		[1.0, "faction", "colors"],
+		[2.5, "faction", "colors_shot"],
+		[0.0, "faction", "colors_minimap"],
+		[0.0, "faction", "result"],
+		[0.0, "quit", null],
+	],
 	"inspect_ransom": [
 		[1.0, "tab", null],
 		[1.2, "inspect_ransom", null],
@@ -980,6 +1017,32 @@ const SCENARIOS := {
 		[1.0, "shot", "scale_overview"],
 		[0.0, "quit", null],
 	],
+	"fort_limit": [
+		[1.0, "fort_limit", null],
+		[0.0, "tab", null],
+		[1.5, "shot", "fort_limit_two"],
+		[0.0, "quit", null],
+	],
+	"bot_raid": [
+		[1.0, "bot_raid", "setup"],
+		[0.0, "speed", 3.0],
+		[12.0, "bot_raid", "report idle near a house"],
+		[0.0, "bot_raid", "march"],
+		[30.0, "bot_raid", "report after the attack-move"],
+		[0.0, "bot_raid", "retreat"],
+		[20.0, "bot_raid", "report after the plain move"],
+		[0.0, "speed", 1.0],
+		[0.0, "quit", null],
+	],
+	"tree_scale": [
+		[1.5, "tree_scale", "measure"],
+		[1.0, "shot", "tree_close"],
+		[0.0, "tree_scale", "edge"],
+		[1.0, "shot", "tree_edge"],
+		[0.0, "tab", null],
+		[1.0, "shot", "tree_rts"],
+		[0.0, "quit", null],
+	],
 	"scale_ai": [
 		[0.5, "conquest", "hold_fire"],
 		[0.0, "speed", 8.0],
@@ -1580,6 +1643,7 @@ const SCENARIOS := {
 }
 
 const KNOCKOUT_SPOT := Vector3(20.0, 0.0, -40.0)
+const FACTION_TEST := preload("res://scripts/dev/faction_test.gd")
 const FACTORY_MODES := {"Food": "Food", "Wood": "Wood", "Gold": "Normal"}
 
 var main: Node = null
@@ -1589,7 +1653,7 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign", "ai_dance", "conquest", "conquest_straggler", "scale_ai"]:
+	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign", "ai_dance", "conquest", "conquest_straggler", "scale_ai", "hybrid_bot"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -1609,6 +1673,8 @@ func _run() -> void:
 		match step[1]:
 			"shot":
 				await _shot(step[2])
+			"faction":
+				await FACTION_TEST.run(self, str(step[2]))
 			"move":
 				main.session.direct.scripted_move = step[2]
 			"run":
@@ -2677,6 +2743,38 @@ func _run() -> void:
 				await _conquest(str(step[2]))
 			"building_scale":
 				_building_scale(str(step[2]))
+			"tree_scale":
+				_tree_scale(str(step[2]))
+			"bot_raid":
+				_bot_raid(str(step[2]))
+			"fort_limit":
+				var me := GameConfig.local_player
+				var fort := Techs.FORT
+				var line := func(label: String) -> void:
+					print("AUTOTEST fort limit %s: limit %d, built %d, problem '%s'" % [label, Techs.build_limit(me, fort), Economy.count_of(me, fort), Economy.limit_problem(me, fort)])
+				line.call("in the Discovery Age")
+				Economy.jump_to_age(me, 2)
+				for kind: String in ["Food", "Wood", "Gold"]:
+					Economy.add(me, kind, 5000.0)
+				line.call("in the Fortress Age")
+				var rng := RandomNumberGenerator.new()
+				var placed: Array[Vector3] = []
+				for index in 2:
+					var near: Vector3 = main.town_center.global_position + Vector3(30.0 + index * 40.0, 0.0, 30.0)
+					var spot: Variant = Placement.find_spot(main, fort, near, 0.0, me, 0.0, 40.0, rng)
+					if spot == null:
+						print("AUTOTEST fort limit: no spot near %s" % str(near))
+						continue
+					main.place_building(fort, spot, me, true, 0.0)
+					placed.append(spot)
+					Economy.invalidate_counts()
+					line.call("after fort %d" % (index + 1))
+				main.session.placer.begin(fort)
+				main.session.placer.update(main.town_center.global_position + Vector3(-40.0, 0.0, -30.0), 0.0)
+				print("AUTOTEST fort limit third ghost: valid %s, reason '%s'" % [str(main.session.placer.valid), main.session.placer.reason])
+				main.session.placer.cancel()
+				if not placed.is_empty():
+					main.rig.rts_focus = (placed[0] + placed[-1]) * 0.5
 			"cheat_boost":
 				var me := GameConfig.local_player
 				if str(step[2]) == "type":
@@ -5486,6 +5584,106 @@ func _building_scale(kind: String) -> void:
 			main.session.direct.aim_pitch = deg_to_rad(6.0)
 
 
+var _raiders: Array[Unit] = []
+var _raid_marks: Dictionary = {}
+
+
+func _raid_house(at: Vector3) -> Building:
+	var spot := Vector3(at.x, WorldMap.height(at.x, at.z), at.z)
+	var house: Building = main.place_building("House", spot, GameConfig.local_player, true, 0.0)
+	house.hp = 120.0
+	return house
+
+
+func _bot_raid(kind: String) -> void:
+	var foe := GameConfig.ENEMY_PLAYER
+	var base := Vector3(60.0, 0.0, 50.0)
+	match kind:
+		"setup":
+			_raid_marks["first"] = _raid_house(base)
+			_raid_marks["second"] = _raid_house(base + Vector3(-30.0, 0.0, -24.0))
+			_raid_marks["third"] = _raid_house(base + Vector3(-66.0, 0.0, -2.0))
+			var settler: Unit = main.spawn_settler(base + Vector3(-36.0, 0.0, -20.0), GameConfig.local_player)
+			_raid_marks["settler"] = settler
+			for index in 5:
+				var musketeer: Unit = main.spawn("Musketeer", base + Vector3(12.0, 0.0, -3.0 + index * 1.5), {}, foe)
+				musketeer.set_controller(AIController.new())
+				_raiders.append(musketeer)
+			print("AUTOTEST bot raid: 5 bot Musketeers 12 m from a House, bot player %s, raids %s" % [str(MatchSetup.is_bot(foe)), str((_raiders[0].controller as AIController).raids())])
+		"march":
+			_raid_marks["goal"] = base + Vector3(-44.0, 0.0, -40.0)
+			for unit: Unit in _raiders:
+				if unit.is_alive():
+					(unit.controller as AIController).command(Command.move_to(_raid_marks["goal"], false, true))
+			print("AUTOTEST bot raid: attack-move past a Settler and a House to %s" % str((_raid_marks["goal"] as Vector3).snapped(Vector3.ONE)))
+		"retreat":
+			_raid_marks["goal"] = base + Vector3(-100.0, 0.0, 20.0)
+			for unit: Unit in _raiders:
+				if unit.is_alive():
+					(unit.controller as AIController).command(Command.move_to(_raid_marks["goal"], true))
+			print("AUTOTEST bot raid: plain move past the third House to %s" % str((_raid_marks["goal"] as Vector3).snapped(Vector3.ONE)))
+		_:
+			var parts: Array[String] = []
+			for key: String in ["first", "second", "third"]:
+				var held: Variant = _raid_marks[key]
+				var standing: bool = is_instance_valid(held) and (held as Building).is_targetable()
+				parts.append("%s house %s" % [key, ("%.0f HP" % (held as Building).hp) if standing else "destroyed"])
+			var person: Variant = _raid_marks["settler"]
+			parts.append("settler %s" % ("alive" if is_instance_valid(person) and (person as Unit).is_alive() else "dead"))
+			var orders: Array[String] = []
+			var distances: Array[String] = []
+			for unit: Unit in _raiders:
+				if not unit.is_alive():
+					continue
+				var order: Command = (unit.controller as AIController).current()
+				orders.append(Command.Kind.keys()[order.kind] if order else "idle")
+				if _raid_marks.has("goal"):
+					distances.append("%.0f" % unit.global_position.distance_to(_raid_marks["goal"]))
+			print("AUTOTEST bot raid %s: %s; raider orders %s, metres from the goal %s" % [kind.substr(7), ", ".join(parts), str(orders), str(distances)])
+
+
+var _tree_pick: ResourceSite = null
+
+
+func _tree_scale(kind: String) -> void:
+	var hero: Unit = main.hero
+	var trees: Array[ResourceSite] = []
+	for node in get_tree().get_nodes_in_group("resources"):
+		var site := node as ResourceSite
+		if site and site.types.has("Tree") and site.amount > 0.0:
+			trees.append(site)
+	trees.sort_custom(func(a: ResourceSite, b: ResourceSite) -> bool: return a.global_position.distance_squared_to(hero.global_position) < b.global_position.distance_squared_to(hero.global_position))
+	match kind:
+		"measure":
+			var heights: Array[float] = []
+			for site: ResourceSite in trees.slice(0, 40):
+				heights.append(site.visual.bounds().size.y)
+			heights.sort()
+			var kinds: Dictionary = {}
+			for site: ResourceSite in trees:
+				kinds[site.unit_name] = int(kinds.get(site.unit_name, 0)) + 1
+			print("AUTOTEST tree scale %.2f: %d trees %s, nearest 40 heights min %.1f median %.1f max %.1f m, obstruction radius %.2f m; hero height %.2f m" % [GameConfig.TREE_SCALE, trees.size(), str(kinds),
+				heights[0], heights[heights.size() / 2], heights[-1], trees[0].radius, _scale_height(hero)])
+			_tree_pick = trees[0]
+			var away := hero.global_position - _tree_pick.global_position
+			away.y = 0.0
+			var spot := _tree_pick.global_position + away.normalized() * 1.6
+			_place(hero, Vector3(spot.x, WorldMap.height(spot.x, spot.z), spot.z))
+			var look := _tree_pick.global_position + Vector3.UP * 3.0 - hero.global_position
+			main.session.direct.aim_yaw = atan2(-look.x, -look.z) + 0.5
+			main.session.direct.aim_pitch = deg_to_rad(12.0)
+		"edge":
+			var site := _tree_pick
+			var away := hero.global_position - site.global_position
+			away.y = 0.0
+			var spot := site.global_position + away.normalized() * 14.0
+			_place(hero, Vector3(spot.x, WorldMap.height(spot.x, spot.z), spot.z))
+			var look := site.global_position + Vector3.UP * 4.0 - hero.global_position
+			main.session.direct.aim_yaw = atan2(-look.x, -look.z) + 0.3
+			main.session.direct.aim_pitch = deg_to_rad(10.0)
+			main.rig.rts_focus = site.global_position
+
+
 func _conquest_left(player: int) -> Array[String]:
 	var left: Array[String] = []
 	for node in get_tree().get_nodes_in_group("buildings"):
@@ -7708,6 +7906,18 @@ func _camp_lights_test() -> void:
 	await _wait(1.5)
 	print("AUTOTEST camp lights night: darkness %.2f, light energy %.2f" % [main.camp_lights.darkness(), (main.camp_lights.get_child(0).get_node("Light") as OmniLight3D).light_energy])
 	await _camera_shot("camp_lights_night", focus + Vector3(0.0, 2.0, 8.0), focus, 55.0)
+	for placed: Node in main.camp_lights.get_children():
+		if placed is Node3D and str(placed.get_meta("kind", "")) == "CampFire":
+			var lines: Array[String] = []
+			for node in placed.find_children("*", "GPUParticles3D", true, false):
+				var emitter := node as GPUParticles3D
+				lines.append("%d x %.1f s at height %.2f" % [emitter.amount, emitter.lifetime, emitter.global_position.y - (placed as Node3D).global_position.y])
+			print("AUTOTEST camp lights campfire effects: %d emitters (%s)" % [lines.size(), ", ".join(lines)])
+			var spot := (placed as Node3D).global_position
+			await _camera_shot("camp_lights_fire_close", spot + Vector3(0.0, 1.4, 3.0), spot + Vector3(0.0, 0.5, 0.0), 50.0)
+			main.sky.set_hour(13.0)
+			await _wait(1.5)
+			await _camera_shot("camp_lights_fire_close_day", spot + Vector3(0.0, 1.4, 3.0), spot + Vector3(0.0, 0.5, 0.0), 50.0)
 
 
 func _strelet_report(unit: Unit) -> String:

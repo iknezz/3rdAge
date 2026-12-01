@@ -28,6 +28,7 @@ var _best_distance := INF
 var _stalled := 0.0
 var _think := 0.0
 var _spotted: Unit = null
+var _spotted_building: Building = null
 var _gather_site: ResourceSite = null
 var _gather_slot := -1
 var _gather_direct := false
@@ -77,9 +78,14 @@ func intent(delta: float) -> UnitIntent:
 	if _think <= 0.0:
 		_think += GameConfig.AI_THINK_INTERVAL
 		_spotted = _nearest_enemy() if unit.aggressive else null
+		var plan := current()
+		var looking := plan == null or (plan.kind == Command.Kind.MOVE_TO and plan.engage)
+		_spotted_building = _nearest_enemy_building() if _spotted == null and looking and raids() else null
 		thought = true
 	if not is_instance_valid(_spotted) or not _spotted.is_targetable():
 		_spotted = null
+	if not is_instance_valid(_spotted_building) or not _spotted_building.is_targetable():
+		_spotted_building = null
 	var order := current()
 	if thought:
 		_seek_patient(order)
@@ -88,12 +94,18 @@ func intent(delta: float) -> UnitIntent:
 		if _spotted:
 			command(Command.attack(_spotted, true))
 			order = current()
+		elif _spotted_building:
+			command(Command.attack(_spotted_building, true))
+			order = current()
 		else:
 			return result
 	var live: Node3D = order.target if is_instance_valid(order.target) else null
 	match order.kind:
 		Command.Kind.MOVE_TO:
-			_move_intent(order, delta, result)
+			if order.engage and raids() and (_spotted or _spotted_building):
+				queue.push_front(Command.attack(_spotted if _spotted else _spotted_building, true))
+			else:
+				_move_intent(order, delta, result)
 		Command.Kind.FOLLOW:
 			var leader := live as Unit
 			if live == null or (leader and leader.life == Unit.Life.DEAD):
@@ -587,6 +599,24 @@ func _facing(offset: Vector3) -> bool:
 	if offset.length() < 0.01:
 		return true
 	return (-unit.global_basis.z).dot(offset.normalized()) > 0.9
+
+
+func raids() -> bool:
+	return unit.aggressive and not unit.naval and not unit.puppet and not unit.can_gather() and MatchSetup.is_bot(unit.player) and Victory.fights(unit)
+
+
+func _nearest_enemy_building() -> Building:
+	var best: Building = null
+	var best_distance := unit.line_of_sight
+	for node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building == null or not GameConfig.is_enemy(unit.player, building.player) or not building.is_targetable():
+			continue
+		var distance := building.global_position.distance_to(unit.global_position) - building.radius
+		if distance <= best_distance:
+			best = building
+			best_distance = distance
+	return best
 
 
 func _nearest_enemy() -> Unit:

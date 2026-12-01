@@ -15,11 +15,17 @@ const SPEED_FACTOR := 100.0
 const BOOST := "nowaybro"
 const BOOST_SHIPMENTS := 25
 const BOOST_AGE := 4
+const SKIES := {"make it day": [12.0, "sunny day"], "make it sunset": [18.6, "sunset"], "make it night": [23.5, "clear night"]}
+const SUDDEN_DEATH := "sudden death"
+const SUDDEN_DEATH_CHANCE := 0.5
+
+static var sudden_death := false
+static var _random: RandomNumberGenerator = null
 
 
 static func is_cheat(text: String) -> bool:
 	var line := text.strip_edges().to_lower()
-	return RESOURCES.has(line) or XP.has(line) or line == SPEED or REVEALS.has(line) or WINS.has(line) or line == BOOST
+	return RESOURCES.has(line) or XP.has(line) or line == SPEED or REVEALS.has(line) or WINS.has(line) or line == BOOST or SKIES.has(line) or line == SUDDEN_DEATH
 
 
 static func reveals(text: String) -> bool:
@@ -54,4 +60,25 @@ static func apply(text: String, player: int, world: Node) -> String:
 		HomeCity.grant_shipments(player, BOOST_SHIPMENTS)
 		Economy.jump_to_age(player, BOOST_AGE)
 		return "+%d shipments, %s" % [BOOST_SHIPMENTS, Economy.AGE_NAMES[BOOST_AGE]]
+	if SKIES.has(line):
+		var sky: SkyCycle = world.get("sky") if world else null
+		if sky == null:
+			return "no sky on this map"
+		sky.jump(float(SKIES[line][0]), SkyCycle.Weather.CLEAR)
+		return str(SKIES[line][1])
+	if line == SUDDEN_DEATH:
+		sudden_death = not sudden_death
+		return "sudden death %s" % ("on: every hit by a hero or a bot has a 50%% chance to kill or destroy at once" if sudden_death else "off")
 	return ""
+
+
+static func strikes(source: Node) -> bool:
+	if not sudden_death or source == null or not is_instance_valid(source):
+		return false
+	var owner: Variant = source.get("player")
+	if not (bool(source.get("is_hero")) or (owner != null and MatchSetup.is_bot(int(owner)))):
+		return false
+	if _random == null:
+		_random = RandomNumberGenerator.new()
+		_random.randomize()
+	return _random.randf() < SUDDEN_DEATH_CHANCE

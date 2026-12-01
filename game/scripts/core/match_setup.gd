@@ -13,9 +13,10 @@ const KIND_CLOSED := "closed"
 const CIVS := ["British", "French", "Spanish", "Dutch", "Portuguese", "Germans", "Russians", "Ottomans",
 	"XPIroquois", "XPSioux", "XPAztec", "Japanese", "Chinese", "Indians"]
 const CIV_LABELS := {"XPIroquois": "Iroquois", "XPSioux": "Sioux", "XPAztec": "Aztecs"}
-const COLOR_NAMES := ["Blue", "Red", "Yellow", "Purple", "Green", "Orange", "Teal", "Pink"]
+const COLOR_NAMES := ["Blue", "Red", "Yellow", "Purple", "Green", "Orange", "Teal", "Pink", "Black", "White", "Royal Blue", "Olive", "Sandy", "Icy"]
 const COLORS := [Color(0.16, 0.36, 0.95), Color(0.86, 0.12, 0.09), Color(0.95, 0.85, 0.15), Color(0.55, 0.2, 0.75),
-	Color(0.2, 0.7, 0.25), Color(0.95, 0.5, 0.1), Color(0.15, 0.75, 0.75), Color(0.95, 0.45, 0.7)]
+	Color(0.2, 0.7, 0.25), Color(0.95, 0.5, 0.1), Color(0.15, 0.75, 0.75), Color(0.95, 0.45, 0.7),
+	Color(0.17, 0.17, 0.19), Color(0.96, 0.96, 0.94), Color(0.09, 0.1, 0.47), Color(0.47, 0.5, 0.14), Color(0.86, 0.71, 0.47), Color(0.66, 0.88, 0.98)]
 const TEAM_NAMES := ["-", "1", "2", "3", "4"]
 const DIFFICULTIES := ["Easy", "Moderate", "Hard", "Expert"]
 const DEFAULT_DIFFICULTY := 1
@@ -63,8 +64,12 @@ func set_slot(index: int, values: Dictionary) -> void:
 	if index < 0 or index >= slots.size():
 		return
 	var slot := slots[index]
+	if values.get("faction") is Dictionary:
+		Factions.adopt(values["faction"])
 	for key: String in values:
-		slot[key] = values[key]
+		if key != "faction":
+			slot[key] = values[key]
+	attach_faction(slot)
 	if slot["kind"] in [KIND_OPEN, KIND_CLOSED]:
 		slot["name"] = ""
 		slot["peer"] = 0
@@ -73,8 +78,34 @@ func set_slot(index: int, values: Dictionary) -> void:
 	changed.emit()
 
 
+func attach_faction(slot: Dictionary) -> void:
+	if Factions.is_faction(str(slot.get("civ", ""))):
+		slot["faction"] = Factions.export(str(slot["civ"]))
+	else:
+		slot.erase("faction")
+
+
+func nations() -> Array[String]:
+	var result: Array[String] = []
+	for civ: String in CIVS:
+		result.append(civ)
+	for id in Factions.ids():
+		result.append(id)
+	return result
+
+
+func is_nation(civ: String) -> bool:
+	return CIVS.has(civ) or Factions.is_faction(civ)
+
+
 func leaders_of(civ: String) -> Array[String]:
 	var result: Array[String] = []
+	if Factions.is_faction(civ):
+		for member: Variant in Factions.entry(civ).get("civs", []):
+			for leader in leaders_of(str(member)):
+				if not result.has(leader):
+					result.append(leader)
+		return result
 	var imported: Dictionary = AssetCache.manifest.get("personalities", {})
 	for entry: Variant in imported.get(civ.to_lower(), []):
 		var leader := str((entry as Dictionary).get("name", "")) if entry is Dictionary else str(entry)
@@ -138,6 +169,8 @@ func is_bot(player: int) -> bool:
 
 
 static func civ_label(civ: String) -> String:
+	if Factions.is_faction(civ):
+		return Factions.label(civ)
 	if CIV_LABELS.has(civ) or CIVS.has(civ):
 		return str(CIV_LABELS.get(civ, civ))
 	return str(Techs.native_entry(civ).get("display_name", civ))
@@ -147,6 +180,9 @@ static func civ_from_label(text: String) -> String:
 	for civ: String in CIVS:
 		if civ.to_lower() == text.to_lower() or civ_label(civ).to_lower() == text.to_lower():
 			return civ
+	for id in Factions.ids():
+		if id == text.to_lower() or Factions.label(id).to_lower() == text.to_lower():
+			return id
 	return ""
 
 
@@ -178,6 +214,7 @@ func problem() -> String:
 
 
 func apply() -> void:
+	Cheats.sudden_death = false
 	GameConfig.player_teams.clear()
 	GameConfig.player_colors.clear()
 	GameConfig.local_player = player_of(Lan.local_slot()) if Net.online() else GameConfig.LOCAL_PLAYER
@@ -203,6 +240,8 @@ func from_dict(data: Dictionary) -> void:
 	var incoming: Array = data.get("slots", [])
 	for index in mini(incoming.size(), slots.size()):
 		slots[index] = (incoming[index] as Dictionary).duplicate(true)
+		if slots[index].get("faction") is Dictionary:
+			Factions.adopt(slots[index]["faction"])
 	changed.emit()
 
 

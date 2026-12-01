@@ -7,6 +7,7 @@ var kind: Kind = Kind.HOLD
 var position := Vector3.ZERO
 var target: Node3D = null
 var run := false
+var engage := false
 var automatic := false
 var offset := Vector3.ZERO
 var use_offset := false
@@ -18,11 +19,12 @@ var retries := 0
 var retry_at := 0
 
 
-static func move_to(point: Vector3, running := false) -> Command:
+static func move_to(point: Vector3, running := false, engaging := false) -> Command:
 	var command := Command.new()
 	command.kind = Kind.MOVE_TO
 	command.position = point
 	command.run = running
+	command.engage = engaging
 	return command
 
 

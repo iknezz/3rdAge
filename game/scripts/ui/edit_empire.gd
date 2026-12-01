@@ -36,6 +36,8 @@ const ROW_STEP := 56.0
 const AGE_GAP := 4.0
 const AGE_ROW_GAP := 8.0
 const MIN_TILE := 20.0
+const TREE_FIT_MARGIN := 6.0
+const TREE_FIT_GAP := 3.0
 const TAB_ROWS := [2, 1, 0, 3, 4]
 const AGE_TAB_ROWS := [2, 1, 4, 3]
 const TAB_RIGHT := 336.0
@@ -107,10 +109,7 @@ func _ready() -> void:
 	_build_bottom()
 	get_viewport().size_changed.connect(_fit)
 	_fit()
-	var nation := str(HomeCity.career.get("nation", "British"))
-	for index in MatchSetup.CIVS.size():
-		if str(MatchSetup.CIVS[index]) == nation:
-			_nation.select(index)
+	_nation.select(SkirmishLobby.nation_index(_nation, str(HomeCity.career.get("nation", "British"))))
 	_color.select(clampi(int(HomeCity.career.get("color", 0)), 0, MatchSetup.COLOR_NAMES.size() - 1))
 	_load_nation()
 
@@ -211,12 +210,8 @@ func _build_strip() -> void:
 	var strip := _section(0.0)
 	_image(strip, _region(DECK_ART, STRIP_REGION), Rect2(Vector2.ZERO, STRIP_REGION.size))
 	_nation = OptionButton.new()
-	for civ: String in MatchSetup.CIVS:
-		var flag := SkirmishLobby.flag_icon(civ)
-		if flag:
-			_nation.add_icon_item(flag, MatchSetup.civ_label(civ))
-		else:
-			_nation.add_item(MatchSetup.civ_label(civ))
+	for civ: String in MatchSetup.nations():
+		SkirmishLobby.add_nation(_nation, civ)
 	_nation.position = Vector2(131, 4)
 	_nation.size = Vector2(218, 27)
 	_nation.focus_mode = Control.FOCUS_NONE
@@ -372,8 +367,9 @@ func _store_names() -> void:
 
 
 func _load_nation() -> void:
-	_civ = str(MatchSetup.CIVS[_nation.selected]).to_lower()
-	HomeCity.career["nation"] = MatchSetup.CIVS[_nation.selected]
+	var nation := str(_nation.get_item_metadata(_nation.selected))
+	_civ = nation.to_lower()
+	HomeCity.career["nation"] = nation
 	var entry := HomeCity.city(_civ)
 	_flag.texture = _flag_texture()
 	_explorer.text = str(entry.get("explorer_name", ""))
@@ -646,6 +642,9 @@ func _fill_by_building() -> void:
 		_pane_label(pane, "Start" if needed == 0 else "Lv %d" % needed, level >= needed)
 	var rects := {}
 	var placed: Array = buildings[_building].get("cards", [])
+	var fit := _tree_fit(placed)
+	var step: float = fit.x
+	var side: float = fit.y
 	for spot: Dictionary in placed:
 		var card := HomeCity.card_entry(_civ, str(spot.get("tech", "")))
 		if card.is_empty():
@@ -653,14 +652,37 @@ func _fill_by_building() -> void:
 		var row := clampi(roundi(float(spot.get("y", 1.0))), 1, ROW_TIERS.size())
 		var pane := int(ROW_TIERS[row - 1])
 		var slot := 0 if row == ROW_TIERS.size() else (row - 1) % 2
-		var spot_at := Vector2(TREE_LEFT + float(spot.get("x", 0.0)) * TREE_STEP, float(PANE_TOPS[pane]) + ROW_TOP + slot * ROW_STEP)
-		_add_tile(card, spot_at, TILE)
-		rects[str(card["tech"]).to_lower()] = Rect2(spot_at, Vector2(TILE, TILE))
+		var spot_at := Vector2(TREE_LEFT + float(spot.get("x", 0.0)) * step, float(PANE_TOPS[pane]) + ROW_TOP + slot * ROW_STEP + (TILE - side) * 0.5)
+		_add_tile(card, spot_at, side)
+		rects[str(card["tech"]).to_lower()] = Rect2(spot_at, Vector2(side, side))
 	for spot: Dictionary in placed:
 		var tech := str(HomeCity.card_entry(_civ, str(spot.get("tech", ""))).get("tech", ""))
 		var parent := HomeCity.tree_parent(_civ, tech) if tech != "" else ""
 		if parent != "" and rects.has(parent.to_lower()) and rects.has(tech.to_lower()):
 			_line_pairs.append([rects[parent.to_lower()], rects[tech.to_lower()], HomeCity.owns(_civ, parent) and HomeCity.owns(_civ, tech)])
+
+
+func _tree_fit(placed: Array) -> Vector2:
+	var span := 0.0
+	var rows := {}
+	for spot: Dictionary in placed:
+		span = maxf(span, float(spot.get("x", 0.0)))
+		var row := roundi(float(spot.get("y", 1.0)))
+		if not rows.has(row):
+			rows[row] = []
+		(rows[row] as Array).append(float(spot.get("x", 0.0)))
+	var room := INVENTORY_SIZE.x - TREE_LEFT - TILE - TREE_FIT_MARGIN
+	if span <= 0.0 or span * TREE_STEP <= room:
+		return Vector2(TREE_STEP, TILE)
+	var step := room / span
+	var gap := INF
+	for row: int in rows:
+		var line: Array = rows[row]
+		line.sort()
+		for index in range(1, line.size()):
+			gap = minf(gap, float(line[index]) - float(line[index - 1]))
+	var side := TILE if gap == INF else clampf(floorf(step * gap - TREE_FIT_GAP), MIN_TILE, TILE)
+	return Vector2(step, side)
 
 
 func _card_order(civ_cards: Array, buildings: Array) -> Dictionary:

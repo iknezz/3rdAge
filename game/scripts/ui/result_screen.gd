@@ -137,7 +137,17 @@ func _name_cell(row: Dictionary) -> Control:
 	swatch.color = row.get("color", Color.GRAY)
 	swatch.custom_minimum_size = SWATCH
 	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	SkirmishLobby.swatch_edge(swatch)
 	box.add_child(swatch)
+	var flag := SkirmishLobby.flag_icon(str(row.get("nation", "")))
+	if flag:
+		var badge := TextureRect.new()
+		badge.texture = flag
+		badge.custom_minimum_size = Vector2(SkirmishLobby.FLAG_ICON)
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		box.add_child(badge)
 	var out := str(row.get("out", ""))
 	var text := "%s  (%s%s)" % [str(row.get("name", "")), str(row.get("civ", "")), (", " + str(OUT_LABELS.get(out, out))) if out != "" else ""]
 	var label := _cell(text, 0.0, CELL_SIZE, OUT_COLOR if out != "" else UiArt.PARCHMENT, HORIZONTAL_ALIGNMENT_LEFT)

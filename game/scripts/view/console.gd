@@ -312,13 +312,19 @@ func _build_plates() -> void:
 	_build_shipment_plate()
 
 
+static func _flag_art(civ: String, state: String) -> Texture2D:
+	if Factions.is_faction(civ):
+		return Factions.badge(civ, state)
+	return UiArt.texture(FLAG_ART % [civ, state])
+
+
 func _build_shipment_plate() -> void:
 	var civ := MatchSetup.civ_selector(session.hero.player)
 	var top: float = ROWS[1]
 	_flag = TextureButton.new()
-	_flag.texture_normal = UiArt.texture(FLAG_ART % [civ, "normal"])
-	_flag.texture_hover = UiArt.texture(FLAG_ART % [civ, "high"])
-	_flag.texture_pressed = UiArt.texture(FLAG_ART % [civ, "click"])
+	_flag.texture_normal = _flag_art(civ, "normal")
+	_flag.texture_hover = _flag_art(civ, "high")
+	_flag.texture_pressed = _flag_art(civ, "click")
 	_flag.ignore_texture_size = true
 	_flag.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	_flag.position = Vector2(PLATE_X + 2, top + 4)

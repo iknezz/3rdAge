@@ -110,6 +110,8 @@ func _process(_delta: float) -> void:
 
 
 static func flag_icon(civ: String) -> Texture2D:
+	if Factions.is_faction(civ):
+		return Factions.icon(civ, FLAG_ICON)
 	if _flags.has(civ):
 		return _flags[civ]
 	var key := civ.to_lower().trim_prefix("xp")
@@ -138,6 +140,17 @@ static func _dropdown_style(state: String) -> StyleBox:
 		style.content_margin_left = TEXT_INSET
 		_styles[state] = style
 	return _styles[state]
+
+
+static func swatch_edge(swatch: ColorRect) -> ReferenceRect:
+	var edge := ReferenceRect.new()
+	edge.editor_only = false
+	edge.border_color = UiArt.GOLD_DIM
+	edge.border_width = 1.0
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	edge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	swatch.add_child(edge)
+	return edge
 
 
 static func _swatch_icon(color: Color) -> Texture2D:
@@ -202,6 +215,7 @@ func _players_panel() -> Control:
 	for index in MatchSetup.MAX_PLAYERS:
 		var row := _table_row()
 		var swatch := ColorRect.new()
+		var edge := swatch_edge(swatch)
 		var swatch_cell := _cell("swatch", swatch)
 		for side: String in ["top", "bottom"]:
 			swatch_cell.add_theme_constant_override("margin_" + side, CELL_PAD + 3)
@@ -221,13 +235,9 @@ func _players_panel() -> Control:
 		player_cell.add_child(name_label)
 		row.add_child(player_cell)
 		var civ := _dropdown()
-		for nation: String in MatchSetup.CIVS:
-			var flag := flag_icon(nation)
-			if flag:
-				civ.add_icon_item(flag, MatchSetup.civ_label(nation))
-			else:
-				civ.add_item(MatchSetup.civ_label(nation))
-		civ.item_selected.connect(func(choice: int) -> void: _edit(index, {"civ": MatchSetup.CIVS[choice]}))
+		for nation: String in MatchSetup.nations():
+			add_nation(civ, nation)
+		civ.item_selected.connect(func(choice: int) -> void: _edit(index, {"civ": str(civ.get_item_metadata(choice))}))
 		row.add_child(_cell("civ", civ))
 		var color := _dropdown()
 		for color_index in MatchSetup.COLORS.size():
@@ -245,7 +255,7 @@ func _players_panel() -> Control:
 		level.item_selected.connect(func(choice: int) -> void: _edit(index, {"difficulty": choice}))
 		row.add_child(_cell("level", level))
 		box.add_child(row)
-		_rows.append({"row": row, "swatch": swatch, "who": who, "name": name_label, "civ": civ, "color": color, "team": team, "level": level})
+		_rows.append({"row": row, "swatch": swatch, "edge": edge, "who": who, "name": name_label, "civ": civ, "color": color, "team": team, "level": level})
 	var tip := Label.new()
 	tip.text = "Team \"-\" plays alone against everyone."
 	tip.add_theme_font_size_override("font_size", 13)
@@ -533,9 +543,30 @@ func _set_kind(index: int, choice: int) -> void:
 	_edit(index, {"kind": KIND_VALUES[choice]})
 
 
+static func add_nation(button: OptionButton, nation: String) -> void:
+	var flag := flag_icon(nation)
+	if flag:
+		button.add_icon_item(flag, MatchSetup.civ_label(nation))
+	else:
+		button.add_item(MatchSetup.civ_label(nation))
+	button.set_item_metadata(button.item_count - 1, nation)
+
+
+static func nation_index(button: OptionButton, nation: String) -> int:
+	for item in button.item_count:
+		if str(button.get_item_metadata(item)).to_lower() == nation.to_lower():
+			return item
+	if Factions.is_faction(nation):
+		add_nation(button, nation)
+		return button.item_count - 1
+	return 0
+
+
 func _edit(index: int, values: Dictionary) -> void:
 	if _refreshing:
 		return
+	if values.has("civ") and Factions.is_faction(str(values["civ"])):
+		values["faction"] = Factions.export(str(values["civ"]))
 	if Lan.joined:
 		Lan.request_slot(index, values)
 	else:
@@ -554,6 +585,7 @@ func _refresh() -> void:
 		var playing := kind in [MatchSetup.KIND_HUMAN, MatchSetup.KIND_BOT]
 		var editable_row := (not Lan.joined) or index == mine
 		(row["swatch"] as ColorRect).color = MatchSetup.COLORS[int(slot["color"]) % MatchSetup.COLORS.size()] if playing else Color(0, 0, 0, 0)
+		(row["edge"] as ReferenceRect).visible = playing
 		var who := row["who"] as OptionButton
 		var name_label := row["name"] as Label
 		who.visible = kind != MatchSetup.KIND_HUMAN
@@ -571,7 +603,8 @@ func _refresh() -> void:
 			var control := row[key] as OptionButton
 			control.visible = playing
 			control.disabled = not editable_row
-		(row["civ"] as OptionButton).selected = maxi(MatchSetup.CIVS.find(str(slot["civ"])), 0)
+		(row["civ"] as OptionButton).selected = nation_index(row["civ"] as OptionButton, str(slot["civ"]))
+		(row["civ"] as OptionButton).tooltip_text = MatchSetup.civ_label(str(slot["civ"]))
 		(row["color"] as OptionButton).selected = int(slot["color"])
 		(row["team"] as OptionButton).selected = int(slot["team"])
 		var level := row["level"] as OptionButton

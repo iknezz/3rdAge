@@ -560,7 +560,7 @@ func take_damage(amount: float, damage_type: String, source: Node) -> void:
 	if source != null and _dodges():
 		flash(DODGE_FLASH)
 		return
-	var resisted := amount * outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
+	var resisted := hp if Cheats.strikes(source) else amount * outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
 	_since_hurt = 0.0
 	damaged.emit(resisted, source)

@@ -25,32 +25,33 @@ func _fill(world: Node) -> void:
 	var seen := {}
 	var index := 0
 	for player in MatchSetup.players():
-		var civ := {"Civ": Techs.civ_of(player)}
 		var names: Array[String] = []
 		names.append_array(Economy.trainable_for(player))
 		names.append(Economy.villager_for(player))
-		for name: String in names:
-			var key := "%s|%s" % [name, civ["Civ"]]
-			if seen.has(key) or AssetCache.unit(name).is_empty() or AssetCache.unit(name).has("stub"):
-				continue
-			seen[key] = true
-			var visual := UnitVisual.new()
-			add_child(visual)
-			visual.position = _slot(index)
-			index += 1
-			if not visual.build(name, civ, player):
-				visual.queue_free()
-		for name: String in Economy.buildings_for(player):
-			var key := "%s|%s" % [name, civ["Civ"]]
-			if seen.has(key) or AssetCache.unit(name).is_empty():
-				continue
-			seen[key] = true
-			var building := ObjectVisual.new()
-			add_child(building)
-			building.position = _slot(index)
-			index += 1
-			if not building.build(name, player):
-				building.queue_free()
+		for member in Factions.members(Techs.civ_of(player)):
+			var civ := {"Civ": member}
+			for name: String in names:
+				var key := "%s|%s" % [name, civ["Civ"]]
+				if seen.has(key) or AssetCache.unit(name).is_empty() or AssetCache.unit(name).has("stub"):
+					continue
+				seen[key] = true
+				var visual := UnitVisual.new()
+				add_child(visual)
+				visual.position = _slot(index)
+				index += 1
+				if not visual.build(name, civ, player):
+					visual.queue_free()
+			for name: String in Economy.buildings_for(player):
+				var key := "%s|%s" % [name, civ["Civ"]]
+				if seen.has(key) or AssetCache.unit(name).is_empty():
+					continue
+				seen[key] = true
+				var building := ObjectVisual.new()
+				add_child(building)
+				building.position = _slot(index)
+				index += 1
+				if not building.build(name, player, 100.0, civ):
+					building.queue_free()
 	for set_name: String in AoeParticles.data().get("sets", {}):
 		var holder := Node3D.new()
 		add_child(holder)

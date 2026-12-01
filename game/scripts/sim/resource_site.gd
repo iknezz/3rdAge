@@ -6,6 +6,7 @@ signal depleted(site: ResourceSite)
 const MIN_HEIGHT := 1.0
 const SETTLE_RADIUS := 1.2
 const HERD_TYPE := "Herdable"
+const TREE_TYPE := "Tree"
 const HERD_FATTEN_ACTION := "AutoGather"
 const CONVERTER_TYPE := "ConvertsHerds"
 const CONVERT_RANGE := 6.0
@@ -84,6 +85,8 @@ func setup(name_in_cache: String) -> bool:
 	var listed: Variant = AssetCache.unit(unit_name).get("proto", {}).get("unittype", [])
 	var early_types: Array = listed if listed is Array else [listed]
 	visual.animate = GameConfig.ANIMATED_RESOURCES.any(func(kind: String) -> bool: return early_types.has(kind))
+	if early_types.has(TREE_TYPE):
+		visual.size_scale = GameConfig.TREE_SCALE
 	add_child(visual)
 	if not visual.build(unit_name, 0):
 		return false

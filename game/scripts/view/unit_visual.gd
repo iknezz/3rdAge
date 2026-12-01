@@ -160,7 +160,7 @@ func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.
 	if manifest.is_empty():
 		push_error("unit %s is not in the asset cache" % unit_name)
 		return false
-	_selectors = Variants.selectors_for(selectors)
+	_selectors = Variants.selectors_for(Factions.resolve(selectors, unit_name, hash(unit_name) & 0x7fffffff))
 	Variants.seed_random(_random)
 	Variants.choose_variation(manifest.get("body", []), _selectors, _random)
 	var variant := pick_variant(manifest.get("body", []))

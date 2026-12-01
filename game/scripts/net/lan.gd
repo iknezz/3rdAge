@@ -416,7 +416,7 @@ func _request_slot(index: int, values: Dictionary) -> void:
 	if int(MatchSetup.slots[index].get("peer", 0)) != id:
 		return
 	var allowed := {}
-	for key: String in ["civ", "color", "team"]:
+	for key: String in ["civ", "color", "team", "faction"]:
 		if values.has(key):
 			allowed[key] = values[key]
 	MatchSetup.set_slot(index, allowed)

@@ -3897,3 +3897,259 @@ core/economy.gd jump_to_age())
 autotest cheat_boost
     Types the cheat, prints the age, ready shipments, next shipment cost and age techs, sends three shipments
     (they queue), and types it again.
+
+Tree size (2026-12-01; core/game_config.gd TREE_SCALE; sim/resource_site.gd TREE_TYPE, setup)
+    The user asked for trees of realistic size. Measured (autotest tree_scale): at the original size New England
+    trees were 5.7-10 m tall (median 8.7 m) next to the 1.88 m hero, where real forest trees are 15-25 m.
+    TREE_SCALE (1.7) scales the model of every resource with the unit type Tree (TreeNewEngland, TreeGreatPlains,
+    TreeYukon, ...): now about 10-17 m (median 15 m on New England, 16 m on Great Plains, 14 m on Yukon). The
+    obstruction radius, collider radius, gather spots and wood amount stay as they were, so forests, paths and
+    gathering play the same; the collider height follows the model, and the trunks stay inside the collider.
+    Props such as TreeGreatPlainsGrass are not trees and keep their size. Costs about 10% frame rate in forest
+    views (bigger shadows), and the taller canopy hides more of the units at a forest edge in the RTS view.
+    TREE_SCALE 1.0 restores the original size.
+autotest tree_scale (--map=<id>)
+    Prints the tree count, the heights of the 40 nearest trees and the hero's height, and photographs the hero
+    beside a tree, at a forest edge, and the RTS view.
+
+Bots attack whatever is near (2026-12-01; sim/controllers/ai_controller.gd raids(), _spotted_building,
+_nearest_enemy_building(); sim/command.gd engage, move_to(engaging); sim/enemy_ai.gd _command_army)
+    The user asked for bots to attack any nearby unit or building before or after moving. Before, a unit only
+    looked for enemy units (never buildings) and a move order walked past everything, so the AI's soldiers
+    scouting for targets or walking back to their rally point ignored the player's units and town beside them,
+    and stood idle next to enemy buildings.
+    raids() is true for an aggressive land unit of a bot player (MatchSetup.is_bot) that fights and is not a
+    villager. For those, every think (AI_THINK_INTERVAL) without an enemy unit in sight, while idle or on an
+    attack-move, the nearest enemy building within line of sight (measured to its edge) is noted. An idle
+    raider attacks the spotted unit, else the spotted building (chosen automatically, so a unit that comes
+    into sight takes over as before). A move with engage set is an attack-move: when an enemy unit or building
+    is in sight the raider attacks it first and then carries on with the move; after arriving it is idle and
+    keeps attacking what is in sight. The AI's scouting moves and its moves back to the rally point are
+    attack-moves; the retreat of a broken wave stays a plain move, so a beaten army still falls back. The
+    player's units and bot villagers are unchanged.
+autotest bot_raid
+    Five bot Musketeers beside one of the player's Houses (no player units in sight) must destroy it; an
+    attack-move past a Settler and a second House must kill and raze both and still reach its goal; a plain
+    move past a third House must leave it standing.
+
+Two Forts (2026-12-01; core/techs.gd FORT, FORT_EXTRA, build_limit())
+    The user asked to be able to build up to two Forts. The game data gives FortFrontier a build limit of 1
+    (Home City cards such as Vauban, Unlock Fort 2 and National Redoubt add one each). build_limit adds
+    FORT_EXTRA (1) to the Fort's limit for every player, so the base is 2 and the cards still add on top.
+    Everything that limits buildings goes through build_limit (the build menu, the placer's confirm, network
+    placement, Fort Wagons and the AI), so all of them allow the second Fort.
+autotest fort_limit
+    Advances to the Fortress Age, builds two Forts and prints the limit and the limit problem after each
+    ("limit of 2 reached" after the second).
+
+Custom hybrid factions (2026-12-01; core/factions.gd, ui/faction_editor.gd and hooks listed below)
+    The user asked for a faction of their own: a made-up name, a flag image and two existing nations whose
+    looks, tech trees, units, buildings and Home City cards it combines. Everything is built at runtime from
+    the two nations' data in the asset cache (manifest civs, techs.json, homecity.json), so the importer does
+    not change and nobody has to rerun it. The user's own faction, The Golden Compass (Russians + Ottomans,
+    flag art/factions/golden_compass.png), is created on the first start and can be edited or deleted like
+    any other.
+
+scripts/core/factions.gd (autoload Factions, loaded right after AssetCache)
+==========================================================================
+Stores the custom factions in user://factions.json ({"seeded": true, "factions": [{id, name, civs, flag}]})
+and their flags as PNGs in user://factions/<id>.png. A faction id is "faction_" plus the creation time and a
+random number, always lower case, and is used wherever a nation key is used (slot "civ", Techs.civ_of, the
+career's Home City key), so MatchSetup.civ_selector and everything keyed by it work unchanged.
+"seeded" records that the starter faction (STARTER) was created once, so a deleted starter stays deleted.
+The first nation of a faction is its lead: it gives the starting units and resources, the Home City scene,
+the explorer and his name, and the stats of units both nations have (see civ_rules and the Techs guard).
+_load(), _seed()
+    Read the file once; without the "seeded" mark the starter faction is added with the flag loaded from
+    STARTER_FLAG (an imported res:// texture, so it is inside the exported package).
+valid(item), builtin(text), _clean(item)
+    A faction needs an id with PREFIX, a name and two different built-in nations (MatchSetup.CIVS by key or
+    label). builtin() only looks at built-in nations so loading never recurses into the faction list.
+list(), ids(), entry(civ), is_faction(civ), label(civ), members(civ), lead(civ), member_labels(civ)
+    Lookups by id. entry() also finds factions adopted from a LAN host or guest (_adopted, kept in memory
+    only). members() returns the two nation keys in lower case, or [civ] for a normal nation, so callers can
+    loop over it either way.
+create(), update(), remove()
+    Edit the saved list and write the file. remove() deletes the flag file, moves the career nation and any
+    lobby slot that used the faction back to its lead nation, and emits MatchSetup.changed.
+fit_flag(image), load_flag_file(path), _store_flag()
+    Flags are trimmed to their used area and scaled to fit FLAG_SIZE (256 x 192, the 4:3 shape of the game's
+    own flags) keeping their proportions.
+flag_image(civ), blended_flag(civs)
+    The flag of a faction: PNG bytes from a LAN slot, else the saved file, else a diagonal blend of the two
+    nations' own flags from the install (also the default for a new faction). Cached in _badges.
+badge(civ, state), icon(civ, size)
+    badge() is a 128 x 128 texture with the flag in the top 128 x 96 on a dark edge, the layout of the
+    game's flag_<nation>_large_<state> art, for the HUD's shipment flag; "high" and "click" are brightened
+    and darkened copies (BADGE_STATES). icon() is the flag scaled to a dropdown icon.
+export(civ), adopt(data)
+    The definition sent with a lobby slot: id, name, nations and the flag as PNG bytes. adopt() keeps a
+    definition that is not one of the local factions, so a LAN host and guests can use each other's factions.
+member_entry(member)
+    A nation's manifest entry with its starting villagers (town_starting_units in Economy.VILLAGERS) added to
+    the unit list when missing: the Ottoman entry has no Settler (they get theirs for free in the original
+    game), which would make every hybrid Settler look Russian.
+owners(civ, unit_name), visual_civ(civ, unit_name, salt), resolve(selectors, unit_name, salt)
+    Which member nations have a unit or building. visual_civ() returns that nation when only one has it and
+    picks one of the two with the salt when both (or neither) have it. resolve() replaces a faction id in the
+    Civ selector with the chosen nation, so model variants (Civ and Culture) and unit voices are a real
+    nation's. Without a salt it uses its own RandomNumberGenerator, never the global one.
+culture(civ)
+    The lead nation's culture (AssetCache.culture_of uses it), which decides the Home City tab art.
+civ_entry(civ)
+    The merged manifest entry: the lead nation's buildings and units, then the second nation's that the lead
+    lacks; an item both have keeps the lower age. Walls are merged the same way.
+civ_rules(civ)
+    The merged techs.json rules: the lead's rules plus "partner_age_techs" (the second nation's age techs),
+    "guarded" (lower-case names of the lead's units and buildings) and "name". The second nation's
+    blocktrain entries are added unless they batch a unit the lead has (so a Russian-led hybrid keeps the
+    TC's batches of three Settlers and an Ottoman-led one does not get them); starting units, unit_regen
+    rules and armies are merged without duplicates.
+home_city(civ)
+    The merged homecity.json entry: the cards of both nations with every tech once (the lead's version wins,
+    e.g. its prerequisite), the lead's scene and explorer name, the faction name as city name, and one card
+    tree per Home City building name: buildings both nations have (all five for two European nations) are
+    merged into one tree with the second nation's cards that are not in any of the lead's trees; buildings
+    only one nation has keep their own tab. The default deck alternates the two nations' default decks
+    (blend_decks, at most DECK_SIZE cards).
+spread(spots)
+    Card positions in a merged tree: per row, sorted by x, each card at least ROW_GAP (0.7, the closest
+    spacing in the game's own trees) right of the previous one. Edit Empire shrinks a tree that ends up wider
+    than its panel (EditEmpire._tree_fit).
+shipment_factor(civ, factors)
+    The average of the member nations' shipment cost factors (HomeCity.SHIPMENT_FACTORS).
+
+Custom factions in the existing scripts
+    project.godot: autoload Factions after AssetCache.
+    core/match_setup.gd: nations() is CIVS plus the faction ids (the lobby and Edit Empire lists);
+        is_nation(); civ_label() and civ_from_label() know factions (so --civ="The Golden Compass" works);
+        leaders_of() gives a faction bot the leaders of both nations; set_slot() and attach_faction() keep
+        the faction definition in slot["faction"] and adopt one sent by a guest; from_dict() adopts the
+        definitions in the host's slots.
+    core/techs.gd: civ_rules() and civ_rules_of() use Factions.civ_rules for a faction. setup_player() and
+        _on_age_reached() also activate the second nation's age techs (_activate_partners). While those run,
+        state["guard"] holds the lead's units and buildings and _apply_effect skips stat effects
+        (PROTO_SUBTYPES) and SetName on them (_guarded): a Russian-led hybrid keeps Russian Settlers (limit
+        99, not the Ottoman 25) and its Church is not renamed Mosque, while Ottoman-only units still get the
+        Ottoman bonuses (e.g. the Spahi's age upgrades). Enables and tech statuses always apply, so the
+        hybrid gets both nations' units, buildings and techs.
+    core/economy.gd: civ_entry() uses Factions.civ_entry; uses_wonders() is true for a faction only when
+        both nations age up with Wonders, so a European/Asian hybrid can age at the Town Center and also
+        build the Asian Wonders.
+    core/home_city.gd: civ_data() uses Factions.home_city; apply_to_lobby() accepts a faction as career
+        nation; next_cost() uses Factions.shipment_factor.
+    core/asset_cache.gd: culture_of() gives the lead's culture for a faction.
+    view/object_visual.gd: a building of a faction player picks its nation with Factions.visual_civ, salted
+        with a hash of where it stands (_place_salt): a building type both nations have uses either look at
+        random, the same on every LAN peer and when it is rebuilt or upgraded.
+    main.gd spawn(): resolves the Civ selector once per unit (random); unit.selectors travel with the net
+        records, so guests see the same look. view/unit_visual.gd build() resolves again with a hash of the
+        unit name for visuals built outside spawn (the Home City explorer).
+    view/shader_warmup.gd: warms the models of each member nation.
+    ui/skirmish_lobby.gd: nation dropdowns list nations() and keep the nation key as item metadata
+        (add_nation, nation_index); a faction only known from a LAN slot is added to the dropdown when shown;
+        flag_icon() uses Factions.icon; _edit() sends the faction definition with a guest's request; the
+        nation dropdown's tooltip shows the full name, which the column can cut short.
+    net/lan.gd: a guest's slot request may carry "faction".
+    ui/edit_empire.gd: the nation picker lists nations(); _tree_fit() narrows the step between cards (and the
+        cards, down to MIN_TILE) when a tree is wider than the inventory panel, which only merged trees are.
+    view/console.gd: _flag_art() uses Factions.badge for the shipment flag of a faction.
+    sim/match_stats.gd + ui/result_screen.gd: rows carry the nation key, and the result screen shows its flag
+        next to the colour swatch for every player.
+    ui/main_menu.gd: a "Custom Faction" entry between Edit Empire and Options. The menu frame art has four
+        buttons and a separate fifth, so _menu_frame() copies one 40 px button band (FRAME_BAND_TOP) of the
+        frame below the fourth button to make room for a sixth; --faction-shots=<dir> runs dev/faction_shots.gd.
+
+scripts/ui/faction_editor.gd
+============================
+The Custom Faction screen (main menu): the list of factions with their flags, New Faction and Delete
+(confirmed), the name, the lead and second nation, the flag preview with "Choose flag image..." (the system's
+file dialog; PNG, JPG or WebP) and "Blend the two flags", a summary of what the hybrid gets, and Save.
+Saving checks for a name, two different nations and a name no other faction or nation has. The flag picked
+for a faction is only written when it is saved. Escape or Done closes the screen.
+Public functions used by dev/faction_shots.gd: select_faction, new_faction, set_nations, apply_flag_file,
+save_faction, delete_faction, close.
+
+art/factions/golden_compass.png
+===============================
+The flag of The Golden Compass, drawn for 3rdAge (not taken from the game): Russian imperial gold and
+Ottoman crimson split diagonally by an ivory band, with a gold compass rose on a navy disc.
+
+Six more player colours (2026-12-01; core/match_setup.gd COLOR_NAMES / COLORS)
+    The user asked for Black, White, Royal Blue, Olive, Sandy and Icy. The team colour shader multiplies
+    the texture by the colour where the texture's alpha marks team colour, so pure black would erase the
+    shading and pure white would show the bare texture: Black is a dark grey (0.17) that still shows folds,
+    White is 0.96. Royal Blue is a deep navy-royal (0.09, 0.1, 0.47), darker than Blue so the two stay
+    apart. Icy is a pale blue, well away from Teal.
+    ui/skirmish_lobby.gd swatch_edge(): a thin gold edge around the colour swatch of a lobby row and of the
+    result screen, so Black stays visible on the dark panels. view/minimap.gd draws unit dots on a faint
+    dark backing (UNIT_BACKING) so Olive and Sandy stand out from grass.
+
+scripts/dev/faction_test.gd, scripts/dev/faction_shots.gd
+=========================================================
+faction_test.gd runs inside autotest scenarios through the "faction" step (AutoTest FACTION_TEST.run creates
+one helper node per run):
+    hybrid (--civ="The Golden Compass"): checks the merged buildings, units, age techs, the lead's Settler
+        limit and batches, the merged Home City (no duplicate card, every card in one tree, the match deck
+        has cards of both nations), that shared buildings come in both looks and single-nation buildings in
+        their own, that Settlers come in both looks; shots of the buildings, the units, the HUD flag and the
+        in-match deck, then the age techs of both nations after an age-up.
+    hybrid_bot (--enemy-civ="The Golden Compass"): a bot plays the faction for 8 game minutes and its
+        buildings, units (with their looks) and cards are printed.
+    colors: a group of units and a Barracks in Blue and each new colour (close-ups and a lineup), the minimap
+        with Black/White and Olive/Icy players, and the result screen.
+faction_shots.gd runs from the main menu with --faction-shots=<dir>: the menu, the Custom Faction screen,
+creating, saving, sharing (as a LAN slot would) and deleting a test faction, the lobby with factions and the
+new colours, Edit Empire's merged trees and the faction's Home City.
+
+Campfire fire and smoke (2026-12-01; sim/camp_lights.gd campfire_effects(), _light_campfire(), _sunk())
+    The user asked for fire and smoke on the campfire the explorer places. The Campfire model's own data
+    lists four particle attachments on its "attachpoint" bone (fire, ground fire, embers, white smoke), but
+    it names them as .prt files while the cache keys the converted effects as .particle (same path and
+    name), so nothing played. campfire_effects() reads the attachments of the variant camp_lights uses
+    (CAMPFIRE_VARIATION) and swaps .prt for .particle; _light_campfire() attaches them on that bone of a
+    placed (lit) campfire, never on the placement ghost. Only the placed campfire changes: 16 other models
+    (native-style Docks, Corrals, Artillery Depots, ...) name the same .prt effects and still play none.
+    Effects scale with the model they hang on and the campfire is drawn at CAMPFIRE_SCALE (half size), so
+    the fire, ground fire and embers sit in a holder scaled back up by 1 / CAMPFIRE_SCALE; the smoke keeps the
+    campfire's scale. The flame effect (fire_a) emits from half a metre below its attach point
+    (center_height -0.5), which on this model is at ground level, so its flames died underground; _sunk()
+    lifts an effect whose emitter centre is below the attach point up to it.
+autotest camp_lights
+    Also prints the campfire's emitters (count, lifetime, height) and takes night and day close-ups
+    (camp_lights_fire_close, camp_lights_fire_close_day).
+
+Finished buildings drop their last construction stage (2026-12-01; view/object_visual.gd model_stage, _stage())
+    The user saw a hybrid faction's Fort keep its construction look after it was built. The Ottoman
+    (mediterranean) Fort's 75 % stage (submodel med_fort_con) and its finished stage (med_fort) use the same
+    model file, med_fort.gr2; the 75 % stage adds the scaffolding attachment, the finished one the flags and
+    chimney smoke. set_progress only swapped models when the model file changed, so the scaffolding stayed
+    and the flags never came. It now also swaps when the body variant's submodel (model_stage) changes. This
+    fixes every building whose stages share a model file, for normal nations too (a plain Ottoman Fort had
+    the same fault); a hybrid shows it whenever its Fort gets the Ottoman look.
+autotest hybrid_fort (dev/faction_test.gd "fort" step)
+    Places unfinished Forts for the hybrid player at spots chosen so one gets the Russian and one the
+    Ottoman look, plus one for an Ottoman player 2, builds them in quarters, prints stage, model and mesh
+    count at each step, takes shots at 75 % and when finished, and checks that no finished Fort is still in a
+    construction stage.
+
+Sky and sudden death cheats (2026-12-01; sim/cheats.gd SKIES, SUDDEN_DEATH, strikes(); world/sky_cycle.gd jump())
+    The user asked for four cheats, typed in the chat like the others (only when the lobby allows cheats; a
+    LAN guest's cheat runs on the host, whose sky time and weather already reach every guest):
+    "make it day", "make it sunset", "make it night" jump the clock to 12:00, 18:36 and 23:30 with clear
+    weather. SkyCycle.jump() sets the weather (which also restarts the timer until the next random weather
+    change), sets the hour, marks the night state as seen so the night-fog roll does not fire straight away,
+    and applies the sky with no blending. After that the day keeps running and the weather changes as usual.
+    18:36 keeps the sun just above the horizon, where the dusk colours are strongest.
+    "sudden death" switches a match-wide mode on or off (Cheats.sudden_death, reset by MatchSetup.apply at the
+    start of every match). While it is on, every hit whose source is a hero (any player's) or belongs to a
+    bot player (its units and its shooting buildings) has a 50 % chance (SUDDEN_DEATH_CHANCE) to take all the
+    target's hit points: Unit.take_damage and Building.take_damage ask strikes(source). A hero hit this way is
+    knocked out like any hero at 0 hit points. The player's other units, and hits with no source (cheat
+    victory, demolition), are unchanged. The roll uses its own RandomNumberGenerator; damage only runs on the
+    host, so guests see the same result.
+autotest sky_sudden_death (dev/faction_test.gd "cheats" step)
+    Types the three sky cheats through main.chat and checks clock and weather (a shot each), that time keeps
+    running, then sudden death: 40 hits by a bot Musketeer on the player's Settlers and 40 hero hits on bot
+    Settlers must each kill 10 to 30, 20 hits by the player's own Musketeer none, hero hits on 10 bot Houses
+    must destroy 2 to 8, and after switching it off 20 hero hits kill none.

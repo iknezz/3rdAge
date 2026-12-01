@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 
 GameConfig="*res://scripts/core/game_config.gd"
 AssetCache="*res://scripts/core/asset_cache.gd"
+Factions="*res://scripts/core/factions.gd"
 Music="*res://scripts/core/music.gd"
 Sfx="*res://scripts/core/sfx.gd"
 Economy="*res://scripts/core/economy.gd"

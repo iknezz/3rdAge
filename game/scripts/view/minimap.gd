@@ -7,6 +7,8 @@ const RESOLUTION := 160
 const REFRESH := 0.2
 const YAW_STEP := 0.003
 const UNIT_DOT := 2.0
+const UNIT_BACKING := 0.5
+const UNIT_BACKING_COLOR := Color(0, 0, 0, 0.45)
 const BUILDING_DOT := 4.5
 const RESOURCE_COLORS := {"AbstractMine": Color(0.95, 0.82, 0.25), "BerryBush": Color(0.85, 0.25, 0.35)}
 
@@ -97,7 +99,9 @@ func _draw() -> void:
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit and unit.is_alive() and not (shrouded and not unit.visible):
-			draw_rect(Rect2(to_local_point(unit.global_position) - Vector2.ONE * UNIT_DOT * 0.5, Vector2.ONE * UNIT_DOT), GameConfig.player_color(unit.player).lightened(0.15))
+			var spot := to_local_point(unit.global_position)
+			draw_rect(Rect2(spot - Vector2.ONE * (UNIT_DOT * 0.5 + UNIT_BACKING), Vector2.ONE * (UNIT_DOT + UNIT_BACKING * 2.0)), UNIT_BACKING_COLOR)
+			draw_rect(Rect2(spot - Vector2.ONE * UNIT_DOT * 0.5, Vector2.ONE * UNIT_DOT), GameConfig.player_color(unit.player).lightened(0.15))
 	if shrouded:
 		draw_texture_rect(fog.overlay, Rect2(Vector2.ZERO, size), false)
 	var now := Time.get_ticks_msec() / 1000.0

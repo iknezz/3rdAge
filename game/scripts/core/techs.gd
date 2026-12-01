@@ -35,6 +35,8 @@ const WATER_SALOON_TECH := "SaloonTechPirate"
 const BLOCKING_EFFECTS := ["setage", "blockade"]
 const REVOLT_FLAG := "RevoltTech"
 const REVOLUTION := "XPRevolution"
+const FORT := "FortFrontier"
+const FORT_EXTRA := 1
 const SHIP_SUBTYPES := ["freehomecityunit", "freehomecityunitshipped", "freehomecityunitresource"]
 const INFINITE_FLAG := "YPInfiniteTech"
 const ALLY_FLAG := "YPConsulateTech"
@@ -140,6 +142,23 @@ func setup_player(player: int, civ: String) -> void:
 	var ages := age_techs(player)
 	if not ages.is_empty():
 		activate(player, ages[0], false)
+	_activate_partners(player, 0, 0)
+
+
+func _activate_partners(player: int, first: int, last: int) -> void:
+	var state: Dictionary = _state.get(player, {})
+	var rules := civ_rules(player)
+	if state.is_empty() or not rules.has("partner_age_techs"):
+		return
+	state["guard"] = rules.get("guarded", {})
+	for ages: Variant in rules["partner_age_techs"]:
+		for index in range(first, mini(last, (ages as Array).size() - 1) + 1):
+			activate(player, str(ages[index]), false)
+	state.erase("guard")
+
+
+func _guarded(state: Dictionary, proto: String) -> bool:
+	return state.has("guard") and (state["guard"] as Dictionary).has(proto.to_lower())
 
 
 func has_player(player: int) -> bool:
@@ -152,12 +171,16 @@ func civ_of(player: int) -> String:
 
 func civ_rules_of(civ: String) -> Dictionary:
 	_load()
+	if Factions.is_faction(civ):
+		return Factions.civ_rules(civ)
 	return civs.get(civ, {})
 
 
 func civ_rules(player: int) -> Dictionary:
 	_load()
 	var civ := civ_of(player)
+	if Factions.is_faction(civ):
+		return Factions.civ_rules(civ)
 	if civs.has(civ):
 		return civs[civ]
 	var native := native_entry(civ)
@@ -284,6 +307,7 @@ func _on_age_reached(player: int, age: int) -> void:
 	var ages := age_techs(player)
 	for index in range(1, mini(age, ages.size() - 1) + 1):
 		activate(player, ages[index], false)
+	_activate_partners(player, 1, age)
 
 
 func activate(player: int, name: String, announce := true) -> void:
@@ -336,7 +360,7 @@ func _apply_effect(player: int, state: Dictionary, effect: Dictionary) -> void:
 			elif not state["active"].has(target.to_lower()):
 				state["status"][target.to_lower()] = wanted
 		"setname":
-			if str(effect.get("name", "")) != "":
+			if str(effect.get("name", "")) != "" and not _guarded(state, str(effect.get("proto", ""))):
 				state["names"][str(effect.get("proto", "")).to_lower()] = str(effect["name"])
 		"transformunit":
 			transform_requested.emit(player, str(effect.get("fromprotoid", "")), str(effect.get("toprotoid", "")))
@@ -364,7 +388,7 @@ func _apply_effect(player: int, state: Dictionary, effect: Dictionary) -> void:
 					state["enabled"][target.to_lower()] = amount > 0.0
 				elif subtype == "actionenable":
 					state["actions"][(target + "|" + str(effect.get("action", ""))).to_lower()] = amount > 0.0
-				elif PROTO_SUBTYPES.has(subtype):
+				elif PROTO_SUBTYPES.has(subtype) and not _guarded(state, target):
 					state["effects"].append(effect)
 
 
@@ -841,7 +865,12 @@ static func _text(value: Variant) -> String:
 
 func build_limit(player: int, unit_name: String) -> int:
 	var limit: Variant = proto(player, unit_name).get("buildlimit")
-	return int(_number(limit)) if limit != null else -1
+	if limit == null:
+		return -1
+	var value := int(_number(limit))
+	if unit_name == FORT and value > 0:
+		value += FORT_EXTRA
+	return value
 
 
 func visual_tech(player: int, unit_name: String) -> String:

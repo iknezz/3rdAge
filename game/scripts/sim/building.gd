@@ -327,7 +327,7 @@ func chest_position() -> Vector3:
 func take_damage(amount: float, damage_type: String, source: Node) -> void:
 	if not is_targetable() or (Powers.current and Powers.current.ceasefire()):
 		return
-	var resisted := amount * Unit.outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
+	var resisted := hp if Cheats.strikes(source) else amount * Unit.outgoing(source, damage_type) * (1.0 - clampf(float(armor.get(damage_type.to_lower(), 0.0)), 0.0, 0.95))
 	hp = maxf(0.0, hp - resisted)
 	if hp > 0.0 and is_complete():
 		visual.set_health(hp / maxf(max_hp, 1.0))

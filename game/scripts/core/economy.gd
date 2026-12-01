@@ -179,7 +179,10 @@ func limit_problem(player: int, unit_name: String, adding := 1) -> String:
 
 
 func civ_entry(player: int) -> Dictionary:
-	return AssetCache.manifest.get("civs", {}).get(Techs.civ_of(player), {})
+	var civ := Techs.civ_of(player)
+	if Factions.is_faction(civ):
+		return Factions.civ_entry(civ)
+	return AssetCache.manifest.get("civs", {}).get(civ, {})
 
 
 static func wonder_age(unit_name: String) -> int:
@@ -189,8 +192,18 @@ static func wonder_age(unit_name: String) -> int:
 
 
 func uses_wonders(player: int) -> bool:
-	for entry: Dictionary in civ_entry(player).get("buildings", []):
-		if wonder_age(str(entry.get("name", ""))) >= 0:
+	var civ := Techs.civ_of(player)
+	if not Factions.is_faction(civ):
+		return _lists_wonders(civ_entry(player))
+	for member in Factions.members(civ):
+		if not _lists_wonders(AssetCache.manifest.get("civs", {}).get(member, {})):
+			return false
+	return true
+
+
+static func _lists_wonders(entry: Dictionary) -> bool:
+	for building: Dictionary in entry.get("buildings", []):
+		if wonder_age(str(building.get("name", ""))) >= 0:
 			return true
 	return false
 

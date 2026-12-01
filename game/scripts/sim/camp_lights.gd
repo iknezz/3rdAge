@@ -17,6 +17,9 @@ const POLE_COLOR := Color(0.27, 0.18, 0.1)
 const TORCH_SCALE := 1.4
 const CAMPFIRE_SCALE := 0.5
 const CAMPFIRE_VARIATION := "data1"
+const EFFECT_SOURCE := ".prt"
+const EFFECT_FILE := ".particle"
+const SMOKE_WORD := "smoke"
 const DAY_SHARE := 0.2
 const FLICKER := 0.18
 const FLICKER_SPEED := 9.0
@@ -71,6 +74,8 @@ static func make_visual(parent: Node, kind: String, lit: bool) -> Node3D:
 		root.add_child(fire)
 		fire.build(CAMPFIRE_UNIT, 0, 100.0, {"Variation": CAMPFIRE_VARIATION})
 		fire.scale = Vector3.ONE * CAMPFIRE_SCALE
+		if lit:
+			_light_campfire(fire)
 	if lit:
 		var info: Dictionary = KINDS[kind]
 		var light := OmniLight3D.new()
@@ -81,6 +86,60 @@ static func make_visual(parent: Node, kind: String, lit: bool) -> Node3D:
 		light.position.y = float(info["height"])
 		root.add_child(light)
 	return root
+
+
+static func campfire_effects() -> Array:
+	var result: Array = []
+	var manifest := AssetCache.unit(CAMPFIRE_UNIT)
+	var definitions: Dictionary = manifest.get("attachments", {})
+	for variant: Variant in manifest.get("body", []):
+		if not variant is Dictionary or str((variant as Dictionary).get("when", {}).get("Variation", "")) != CAMPFIRE_VARIATION:
+			continue
+		for spec: Variant in variant.get("attach", []):
+			if not spec is Dictionary:
+				continue
+			var definition: Variant = definitions.get(str(spec.get("attachment", "")))
+			if not definition is Dictionary:
+				continue
+			for file in UnitVisual._particle_files(definition):
+				var effect := file.get_basename() + EFFECT_FILE if file.to_lower().ends_with(EFFECT_SOURCE) else file
+				result.append([str(spec.get("to_bone", "")), effect, str(spec.get("attachment", "")).to_lower().contains(SMOKE_WORD)])
+	return result
+
+
+static func _light_campfire(fire: ObjectVisual) -> void:
+	if fire.model == null:
+		return
+	var skeletons := fire.model.find_children("*", "Skeleton3D", true, false)
+	var bones: Skeleton3D = skeletons[0] as Skeleton3D if not skeletons.is_empty() else null
+	var holders := {}
+	for entry: Array in campfire_effects():
+		var bone_name := str(entry[0])
+		if not holders.has(bone_name):
+			var parent: Node3D = fire.model
+			var bone := UnitVisual.find_bone(bones, bone_name) if bones else -1
+			if bone >= 0:
+				var holder := BoneAttachment3D.new()
+				bones.add_child(holder)
+				holder.bone_name = bones.get_bone_name(bone)
+				parent = holder
+			holders[bone_name] = parent
+		var size := 1.0 if bool(entry[2]) else 1.0 / CAMPFIRE_SCALE
+		var sized := Node3D.new()
+		sized.scale = Vector3.ONE * size
+		sized.position.y = _sunk(str(entry[1])) * size
+		(holders[bone_name] as Node3D).add_child(sized)
+		AoeParticles.attach_file_loop(sized, str(entry[1]))
+
+
+static func _sunk(file: String) -> float:
+	var effects := AoeParticles.data()
+	var found: Dictionary = effects.get("sets", {}).get(str(effects.get("attachments", {}).get(file.to_lower(), "")), {})
+	var lowest := 0.0
+	for item: Variant in found.get("particles", []):
+		var definition: Dictionary = effects.get("particles", {}).get(str((item as Dictionary).get("particle", "")), {})
+		lowest = minf(lowest, float(definition.get("center_height", 0.0)))
+	return -lowest * AoeParticles.WORLD_SCALE
 
 
 static func _make_torch(root: Node3D) -> void:

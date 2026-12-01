@@ -636,7 +636,7 @@ func _command_army(soldiers: Array, home: Building) -> void:
 					var ai := unit.controller as AIController
 					var order := ai.current()
 					if order == null or order.kind != Command.Kind.MOVE_TO or order.position.distance_to(search) > 6.0:
-						ai.command(Command.move_to(search + Vector3(_random.randf_range(-4.0, 4.0), 0.0, _random.randf_range(-4.0, 4.0)), true))
+						ai.command(Command.move_to(search + Vector3(_random.randf_range(-4.0, 4.0), 0.0, _random.randf_range(-4.0, 4.0)), true, true))
 				return
 		if target:
 			for unit: Unit in soldiers:
@@ -662,7 +662,7 @@ func _command_army(soldiers: Array, home: Building) -> void:
 				ai.command(Command.attack(next))
 				continue
 		if unit.global_position.distance_to(rally) > RALLY_SLACK:
-			ai.command(Command.move_to(rally + Vector3(_random.randf_range(-3.0, 3.0), 0.0, _random.randf_range(-3.0, 3.0))))
+			ai.command(Command.move_to(rally + Vector3(_random.randf_range(-3.0, 3.0), 0.0, _random.randf_range(-3.0, 3.0)), false, true))
 	if attacking and soldiers.all(func(unit: Unit) -> bool: return unit.global_position.distance_to(home.global_position) < CHASE_LIMIT):
 		attacking = false
 

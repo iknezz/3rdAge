@@ -34,8 +34,9 @@ func apply_to_lobby() -> void:
 	if MatchSetup.slots.is_empty() or str(MatchSetup.slots[0].get("kind", "")) != MatchSetup.KIND_HUMAN:
 		return
 	var nation := str(career.get("nation", "British"))
-	if MatchSetup.CIVS.has(nation):
+	if MatchSetup.is_nation(nation):
 		MatchSetup.slots[0]["civ"] = nation
+		MatchSetup.attach_faction(MatchSetup.slots[0])
 	MatchSetup.slots[0]["color"] = clampi(int(career.get("color", 0)), 0, MatchSetup.COLORS.size() - 1)
 	MatchSetup.changed.emit()
 
@@ -68,6 +69,8 @@ func is_ready() -> bool:
 
 func civ_data(civ: String) -> Dictionary:
 	_load()
+	if Factions.is_faction(civ):
+		return Factions.home_city(civ)
 	return data.get("civs", {}).get(civ.to_lower(), {})
 
 
@@ -496,7 +499,7 @@ func next_cost(player: int) -> float:
 	var entry := state(player)
 	var index := int(entry.get("earned", 0))
 	var cost := FIRST_SHIPMENT + SHIPMENT_STEP * index + SHIPMENT_STEP_GROWTH * index * (index - 1) * 0.5
-	return roundf(cost * float(SHIPMENT_FACTORS.get(str(entry.get("civ", "")), 1.0)))
+	return roundf(cost * Factions.shipment_factor(str(entry.get("civ", "")), SHIPMENT_FACTORS))
 
 
 func add_xp(player: int, amount: float) -> void:

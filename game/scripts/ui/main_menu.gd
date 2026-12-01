@@ -9,7 +9,11 @@ const FRAME_SCALE := 1.15
 const MENU_LEFT := 70.0
 const BUTTON_SIZE := Vector2(232, 34)
 const DRIFT_SECONDS := 40.0
-const SLOT_CENTERS := [25.5, 65.5, 105.5, 145.5, 199.0]
+const SLOT_CENTERS := [25.5, 65.5, 105.5, 145.5, 185.5, 239.0]
+const FRAME_BAND_TOP := 126
+const FRAME_BAND := 40
+const FactionEditor := preload("res://scripts/ui/faction_editor.gd")
+const FACTION_SHOTS := preload("res://scripts/dev/faction_shots.gd")
 const SLOT_LEFT := 30.0
 const SLOT_RIGHT := 231.0
 const SLOT_HEIGHT := 34.0
@@ -48,6 +52,11 @@ func _ready() -> void:
 			var relay := RelayServer.new()
 			add_child(relay)
 			relay.start(int(argument.get_slice("=", 1)) if argument.contains("=") else RelayPeer.DEFAULT_PORT)
+		if argument.begins_with("--faction-shots="):
+			var faction_shots: Node = FACTION_SHOTS.new()
+			faction_shots.set("out_dir", argument.substr("--faction-shots=".length()))
+			faction_shots.set("menu", self)
+			add_child(faction_shots)
 		if argument.begins_with("--deck-shots="):
 			var decks := DeckShots.new()
 			decks.out_dir = argument.substr("--deck-shots=".length())
@@ -117,13 +126,11 @@ func _build_menu() -> void:
 	slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var scale_factor := 1.0
 	if frame_texture:
-		var atlas := AtlasTexture.new()
-		atlas.atlas = frame_texture
-		atlas.region = Rect2(0, FRAME_CROP_TOP, frame_texture.get_width(), frame_texture.get_height() - FRAME_CROP_TOP)
+		var stitched := _menu_frame(frame_texture)
 		var frame := TextureRect.new()
-		frame.texture = atlas
+		frame.texture = stitched
 		frame.position = Vector2(MENU_LEFT, frame_top)
-		frame.size = atlas.region.size * FRAME_SCALE
+		frame.size = Vector2(stitched.get_size()) * FRAME_SCALE
 		frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		frame.stretch_mode = TextureRect.STRETCH_SCALE
 		_panel.add_child(frame)
@@ -131,7 +138,7 @@ func _build_menu() -> void:
 	slots.position = Vector2(MENU_LEFT, frame_top)
 	_panel.add_child(slots)
 	var entries := [["Single Player", _open_single_player], ["LAN Game", func() -> void: _open_lobby(true)], ["Edit Empire", _open_empire],
-		["Options", _open_options], ["Help & Credits", _show_credits]]
+		["Custom Faction", open_factions], ["Options", _open_options], ["Help & Credits", _show_credits]]
 	for index in entries.size():
 		var rect := Rect2(SLOT_LEFT, SLOT_CENTERS[index] - SLOT_HEIGHT * 0.5, SLOT_RIGHT - SLOT_LEFT, SLOT_HEIGHT)
 		_menu_button(slots, entries[index][0], entries[index][1], Rect2(rect.position * scale_factor, rect.size * scale_factor))
@@ -176,6 +183,21 @@ func _build_menu() -> void:
 	version.offset_bottom = -8
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_panel.add_child(version)
+
+
+static func _menu_frame(source: Texture2D) -> Texture2D:
+	var image := source.get_image()
+	if image.is_compressed():
+		image.decompress()
+	image.convert(Image.FORMAT_RGBA8)
+	var width := image.get_width()
+	var height := image.get_height() - FRAME_CROP_TOP
+	var split := FRAME_BAND_TOP + FRAME_BAND
+	var result := Image.create(width, height + FRAME_BAND, false, Image.FORMAT_RGBA8)
+	result.blit_rect(image, Rect2i(0, FRAME_CROP_TOP, width, split), Vector2i.ZERO)
+	result.blit_rect(image, Rect2i(0, FRAME_CROP_TOP + FRAME_BAND_TOP, width, FRAME_BAND), Vector2i(0, split))
+	result.blit_rect(image, Rect2i(0, FRAME_CROP_TOP + split, width, height - split), Vector2i(0, split + FRAME_BAND))
+	return ImageTexture.create_from_image(result)
 
 
 func _menu_button(parent: Control, text: String, action: Callable, rect: Rect2) -> Button:
@@ -265,6 +287,12 @@ func _open_options() -> void:
 func _open_empire() -> void:
 	var nation := str(HomeCity.career.get("nation", "British")).to_lower()
 	add_child(HomeCityView.new() if not HomeCity.scene_of(nation).is_empty() else EditEmpire.new())
+
+
+func open_factions() -> Control:
+	var editor: Control = FactionEditor.new()
+	add_child(editor)
+	return editor
 
 
 func _show_credits() -> void:

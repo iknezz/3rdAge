@@ -605,7 +605,7 @@ func spawn(unit_name: String, at: Vector3, selectors: Dictionary, owner_player :
 	var unit := Unit.new()
 	unit.name = unit_name
 	unit.unit_name = unit_name
-	unit.selectors = selectors
+	unit.selectors = Factions.resolve(selectors, unit_name)
 	unit.player = owner_player
 	unit.position = Vector3(at.x, WorldMap.height(at.x, at.z) + SPAWN_LIFT, at.z)
 	add_child(unit, true)

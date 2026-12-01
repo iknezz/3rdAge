@@ -40,6 +40,7 @@ var model: Node3D = null
 var player := 0
 var selectors: Dictionary = {}
 var model_file := ""
+var model_stage := ""
 var draw_distance := 0.0
 var size_scale := 1.0
 var _random := RandomNumberGenerator.new()
@@ -80,7 +81,7 @@ func build(unit_name: String, owner_player: int, progress := 100.0, overrides :=
 	var wanted := overrides
 	if owner_player > 0 and not overrides.has("Civ"):
 		wanted = overrides.duplicate()
-		wanted["Civ"] = Techs.civ_of(owner_player)
+		wanted["Civ"] = Factions.visual_civ(Techs.civ_of(owner_player), unit_name, _place_salt())
 	selectors = Variants.selectors_for(wanted)
 	if owner_player > 0:
 		selectors["Tech"] = Techs.visual_tech(owner_player, unit_name)
@@ -89,6 +90,12 @@ func build(unit_name: String, owner_player: int, progress := 100.0, overrides :=
 		Variants.first_variation(manifest.get("body", []), selectors)
 	Variants.choose_variation(manifest.get("body", []), selectors, _random)
 	return set_progress(progress)
+
+
+func _place_salt() -> int:
+	if not is_inside_tree():
+		return 0
+	return hash(Vector2i(roundi(global_position.x * 4.0), roundi(global_position.z * 4.0)))
 
 
 func refresh_tech(unit_name: String) -> bool:
@@ -108,7 +115,8 @@ func set_progress(progress: float) -> bool:
 	var files := _model_files()
 	if files.is_empty():
 		return model != null
-	if files[0] == model_file:
+	var stage := _stage()
+	if files[0] == model_file and stage == model_stage:
 		return true
 	var info: Dictionary = manifest.get("models", {}).get(files[0], {})
 	var next := AssetCache.instantiate(info.get("gltf", "")) if not info.is_empty() else null
@@ -120,6 +128,7 @@ func set_progress(progress: float) -> bool:
 	_fire_slots.clear()
 	model = next
 	model_file = files[0]
+	model_stage = stage
 	model.name = "Model"
 	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE * size_scale
 	model.rotation.y = PI
@@ -446,6 +455,10 @@ func portrait() -> Texture2D:
 func _model_files() -> Array:
 	var variant := Variants.pick(_scope().get("body", []), selectors, _random)
 	return variant.get("models", [])
+
+
+func _stage() -> String:
+	return str(Variants.pick(manifest.get("body", []), selectors, _random).get("submodel", ""))
 
 
 func active_scope() -> Dictionary:
