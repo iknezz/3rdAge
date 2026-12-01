@@ -24,16 +24,18 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.11**
-> - 🃏 **Every Home City card works:** Indian cards bring their extra Villager, TEAM cards reach your allies, and cards that were greyed out or did only half their job now do it all (Royal Decree, Native Treaties, transforms, resource exchanges, musters, Estates, Ranching and many more)
-> - ⚔️ **Units that train units:** train soldiers from a Japanese Daimyo or Shogun, pets from Monks and War Chiefs, and troops from Galleons, Fluyts and Asian warships
-> - 📯 **Call to arms:** Colonial Militia, Enlist Irregulars and Village Defenses call Minutemen, Sentries and Irregulars from your Town Centers and Villages
+> **🆕 New in v0.2.12**
+> - 🌅 **Original map lighting:** every map takes its daytime colours from its own AoE3 lighting set: warm Great Lakes and Sonora, cool Yukon snow, hazy Bayou
+> - 🏆 **Victory and defeat screen**, and banners with music for **revolutions** and **Trade Monopolies** (with a 5:00 countdown on screen)
+> - 🪶 **Native villages are back** on 24 random maps, and **cavalry riders** face forward on all 78 horse units that sat sideways
+> - 🔥 **Torches and campfires** for the Explorer, the **age-up fanfare**, **cheering** after a won fight, **queued shipments** and a **minimap that turns** with the camera
+> - 🎨 **Team colours fixed** on Strelets, Veteran Pikemen and several Asian units; **trading posts** sit beside the tracks and nothing is built on fields any more
+> - ⚡ **Faster big battles**, plus an optional 30 Hz simulation rate
 >
-> **Since v0.2.8**
-> - 🛑 **No more sliding:** your Explorer and your units are no longer pushed backwards while they walk and run, and soldiers and villagers move smoothly
-> - 🏞️ **Great Lakes fixed** and 🧗 **F to climb** your wall posts and watchtowers
+> **Since v0.2.10**
+> - 🃏 **Every Home City card works**, units such as the Daimyo train units, and **call to arms** brings Minutemen and Irregulars
 >
-> Full notes: **[v0.2.11 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.11)** · Updating? Run the importer once, so the Spy and the Hot Air Balloon are in your cache.
+> Full notes: **[v0.2.12 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.12)** · Updating? Run the importer once (about five minutes): it brings in the lighting, the native villages and the new sounds.
 
 ## ✨ Highlights
 
@@ -105,10 +107,10 @@ The game starts in the main menu.
   - 🌍 **Over the internet:** hosting asks your router to open the game port (UPnP) and shows the address internet players can join. If the router refuses, use a relay: someone with a reachable PC runs `Godot --headless --path game -- --relay` (UDP port 27462); the host types the relay's address and presses **Host via relay**, and the others join with the room code it shows, as CODE@relay-address.
   - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
 - **Edit Empire** opens your Home City in 3D: cards and decks, customizations, explorer upgrades, and **Walk** to explore the city as your explorer.
-- **Options** has volumes, display, anti-aliasing, mouse sensitivity and every key binding.
+- **Options** has volumes, display, anti-aliasing, mouse sensitivity, day and night, weather, **Original map lighting**, the **Simulation rate** (60 Hz, or 30 Hz for faster big battles) and every key binding.
 - In a match, **F10** or the **Menu** button opens the game menu, with **Resign** in skirmishes.
 
-**Winning:** in a skirmish a player is out once their army, villagers, wagons, Town Centers and every building that trains units are gone (houses, walls and unfinished foundations don't count); whatever they have left then falls. The last team standing wins. Beaten bots resign on their own. In the Industrial Age, a team that holds more than half of all Trading Post sites (trade routes and native villages) can research **Trade Monopoly** at a Trading Post (500 food, wood and coin): if they still hold more than half when its 5-minute countdown ends, they win. Campaign scenarios are won and lost by their own objectives.
+**Winning:** in a skirmish a player is out once their army, villagers, wagons, Town Centers and every building that trains units are gone (houses, walls and unfinished foundations don't count); whatever they have left then falls. The last team standing wins. Beaten bots resign on their own. In the Industrial Age, a team that holds more than half of all Trading Post sites (trade routes and native villages) can research **Trade Monopoly** at a Trading Post (500 food, wood and coin): if they still hold more than half when its 5-minute countdown ends, they win. The countdown shows under the resource bar in every view. When the game is decided, a victory or defeat screen shows the reason, the game length and your Home City experience, with Keep Playing and Main Menu. Campaign scenarios are won and lost by their own objectives.
 
 The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (clear, cloudy, rain, snow on winter maps), and days pass with sunrise, dusk and night. Mist only rolls in with rain or snow and on some nights; sunny days and sunsets stay clear.
 
@@ -174,7 +176,7 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 <br>
 
-**B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever; the settlers who built it start farming it right away.
+**B** opens the build menu in any view: your nation's buildings with their cost; buildings of a later age show the age they need. Under them, your Explorer's row puts down a torch or a campfire within 14 m of him, to light the ground at night. Buildings can't be placed on a Mill's or Farm's field. Advance to the next age from the Town Center (select it in RTS view and press the Advance button): Colonial Age 800 food, Fortress Age 1200 food and 1000 coin, and so on. Barracks and Musketeers need the Colonial Age. A finished Mill (food) or Plantation (coin) can be worked by settlers forever; the settlers who built it start farming it right away.
 
 **Training:** click a unit button to queue one unit, **Shift**-click to queue a batch of 5 that trains together (in 80 % of five single training times) and comes out at once, side by side. Some units train too: select a Japanese Daimyo or Shogun, a Monk, a War Chief or a Galleon, Fluyt or Asian warship, and its units appear in the panel. A building queues up to 25 units, as far as your resources and houses allow.
 
@@ -186,11 +188,11 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **Building spots:** buildings sit flush on slopes (the downhill side no longer floats) and can't be placed on or right beside trade routes. Deep water can't be waded; units cross rivers at the shallow fords, and a unit that ends up in deep water or below the ground is put back on dry land. On random maps, native villages, forests, mines and treasures keep their distance from cliffs and from each other as the map scripts ask, and treasures stay clear of every player's starting town.
 
-In RTS view the bottom console shows the minimap (click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
+In RTS view the bottom console shows the minimap (it turns with the camera; click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
 
 **Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
 
-**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later, and a TEAM card reaches every ally too. Every card does what its text says. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
+**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later, and a TEAM card reaches every ally too. You can send another while one is on its way: they arrive one after another. Every card does what its text says. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
 
 **Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour, citizens strolling the streets and, in the native cities, the chief, elders and craftsmen at their work. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match). **Walk** puts your explorer (or War Chief, or monk) in the city: walk its streets and harbour with W A S D, Shift runs, and Walk again or Esc brings the city view back.
 
@@ -198,7 +200,7 @@ In RTS view the bottom console shows the minimap (click to move the camera), pop
 
 **Revolution, Consulate and Wonders:** a European nation can revolt from its Town Center in the Industrial Age with one of its two leaders (the British with Washington or Louverture, and so on): your Settlers become Colonial Militia, your deck turns into the revolution cards, and the Imperial Age is off the table. Asian nations gather Export while their villagers work and spend it at the Consulate on allied units, armies and improvements; they advance by building a Wonder, which also gives its own power. Native nations dance at their Fire Pit, and many buildings have modes (Shrines, Rice Paddies, Factories, Dojos...).
 
-**Treasures, trade routes and natives:** treasures guarded by bears, wolves, outlaws and pirates lie around the map; defeat the guardians and walk up with your Explorer or a soldier to collect food, wood, coin, XP or new units. On random maps, trade routes cross the land with a Travois that turns into a Stagecoach and later a train; build a Trading Post on a route socket to earn XP or coin each time it passes. Native villages stand on the maps too: a Trading Post on their socket lets you train their warriors and research their techs. The Saloon hires outlaws.
+**Treasures, trade routes and natives:** treasures guarded by bears, wolves, outlaws and pirates lie around the map; defeat the guardians and walk up with your Explorer or a soldier to collect food, wood, coin, XP or new units. On random maps, trade routes cross the land with a Travois that turns into a Stagecoach and later a train; build a Trading Post on a route socket to earn XP or coin each time it passes. Native villages stand on the maps too, with their settlers at work: a Trading Post on their socket lets you train their warriors and research their techs. Sockets and the Silk Road waystations lie beside the road or rails. The Saloon hires outlaws.
 
 </details>
 
