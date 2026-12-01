@@ -7,7 +7,6 @@
 *A free, non-commercial game in Godot: play the hero of a colony and switch at any moment between first person, third person and a classic top-down RTS view of the same live match.*
 
 [![Latest release](https://img.shields.io/github/v/release/iknezz/3rdAge?label=release&color=d4a017&logo=github)](https://github.com/iknezz/3rdAge/releases/latest)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/bZfjkdCPX)
 [![Godot 4.7](https://img.shields.io/badge/Godot-4.7-478CBF?logo=godotengine&logoColor=white)](https://godotengine.org)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org)
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](#-requirements)
