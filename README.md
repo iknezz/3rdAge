@@ -24,18 +24,17 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.12**
-> - 🌅 **Original map lighting:** every map takes its daytime colours from its own AoE3 lighting set: warm Great Lakes and Sonora, cool Yukon snow, hazy Bayou
-> - 🏆 **Victory and defeat screen**, and banners with music for **revolutions** and **Trade Monopolies** (with a 5:00 countdown on screen)
-> - 🪶 **Native villages are back** on 24 random maps, and **cavalry riders** face forward on all 78 horse units that sat sideways
-> - 🔥 **Torches and campfires** for the Explorer, the **age-up fanfare**, **cheering** after a won fight, **queued shipments** and a **minimap that turns** with the camera
-> - 🎨 **Team colours fixed** on Strelets, Veteran Pikemen and several Asian units; **trading posts** sit beside the tracks and nothing is built on fields any more
-> - ⚡ **Faster big battles**, plus an optional 30 Hz simulation rate
+> **🆕 New in v0.2.13**
+> - 🏆 **Games end when you win:** a beaten AI resigns once it can't rebuild a Town Center, and the last enemy stragglers show on your minimap
+> - 📊 **Post-game statistics:** score, military, economy, technology and a score timeline for every player, also from the game menu afterwards
+> - 🎺 **The original victory and defeat music** at the end of a game
+> - 🏠 **Buildings at life size:** 1.4 times bigger, so doors and walls match the hero's height
+> - 🃏 New cheat *nowaybro*: 25 shipments and the Imperial Age at once
 >
-> **Since v0.2.10**
-> - 🃏 **Every Home City card works**, units such as the Daimyo train units, and **call to arms** brings Minutemen and Irregulars
+> **Since v0.2.12**
+> - 🌅 **Original map lighting** for every map, **native villages** back on 24 random maps, **cavalry riders** facing forward, a **victory screen**, **revolution** and **Trade Monopoly** banners
 >
-> Full notes: **[v0.2.12 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.12)** · Updating? Run the importer once (about five minutes): it brings in the lighting, the native villages and the new sounds.
+> Full notes: **[v0.2.13 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.13)** · Updating from v0.2.12? No importer run needed.
 
 ## ✨ Highlights
 
@@ -108,9 +107,9 @@ The game starts in the main menu.
   - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
 - **Edit Empire** opens your Home City in 3D: cards and decks, customizations, explorer upgrades, and **Walk** to explore the city as your explorer.
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity, day and night, weather, **Original map lighting**, the **Simulation rate** (60 Hz, or 30 Hz for faster big battles) and every key binding.
-- In a match, **F10** or the **Menu** button opens the game menu, with **Resign** in skirmishes.
+- In a match, **F10** or the **Menu** button opens the game menu, with **Resign** in skirmishes and **Game Summary** once the game is decided.
 
-**Winning:** in a skirmish a player is out once their army, villagers, wagons, Town Centers and every building that trains units are gone (houses, walls and unfinished foundations don't count); whatever they have left then falls. The last team standing wins. Beaten bots resign on their own. In the Industrial Age, a team that holds more than half of all Trading Post sites (trade routes and native villages) can research **Trade Monopoly** at a Trading Post (500 food, wood and coin): if they still hold more than half when its 5-minute countdown ends, they win. The countdown shows under the resource bar in every view. When the game is decided, a victory or defeat screen shows the reason, the game length and your Home City experience, with Keep Playing and Main Menu. Campaign scenarios are won and lost by their own objectives.
+**Winning:** in a skirmish a player is out once their army, villagers, wagons, Town Centers and every building that trains units are gone (houses, walls and unfinished foundations don't count); whatever they have left then falls. The last team standing wins. A bot resigns once it has no Town Center, no wagon to build one and only a handful of soldiers. When a player has no Town Center and 12 or fewer units and buildings left, their enemies see those stragglers as pulsing rings on the minimap. In the Industrial Age, a team that holds more than half of all Trading Post sites (trade routes and native villages) can research **Trade Monopoly** at a Trading Post (500 food, wood and coin): if they still hold more than half when its 5-minute countdown ends, they win. The countdown shows under the resource bar in every view. When the game is decided, the victory or defeat screen shows the reason, the game length and your Home City experience, with tabs of statistics for every player: **Score**, **Military** (units killed and lost, buildings razed and lost, largest army), **Economy** (resources collected, settlers and units trained, buildings built), **Technology** (ages and when they were reached, techs, shipments) and a **Timeline** of everyone's score. The original end-of-game music plays (Niceterium for a win, Gelu Austrinum for a win by revolution or Trade Monopoly, Ludus Perditus for a defeat). Campaign scenarios are won and lost by their own objectives and show the same screen.
 
 The lobby also has **Fog of war** and **Allow cheats** boxes. Every match starts with random weather that keeps changing (clear, cloudy, rain, snow on winter maps), and days pass with sunrise, dusk and night. Mist only rolls in with rain or snow and on some nights; sunny days and sunsets stay clear.
 
@@ -224,7 +223,7 @@ The red Musketeers 18 m ahead are training dummies that never fight back and res
 
 **Economy:** your town (Town Center, a Manor, five Settlers) is to the left behind you, with berry bushes, a gold mine and a forest. In RTS view select Settlers and right-click a tree, bush or mine to gather (food, wood and coin show at the top), or use the build buttons under the selection to place a Manor (135 wood, +10 population) or a Town Center; right-click an unfinished building to help build it. Click the Town Center to train Settlers (100 food). In 1st/3rd person press **B** to put a building ghost at your crosshair (B again for the next one), left-click to place it: nearby Settlers come to build it.
 
-**Enemy:** a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no army, Settlers, Town Center or other building that trains units left, or when it resigns, and lose the same way.
+**Enemy:** a red AI town lies across the field ahead of you. It gathers, builds, trains Musketeers and attacks your buildings after about four minutes. Build a Barracks (200 wood) to train your own Musketeers (75 food, 25 coin), defend, and right-click its buildings to burn them down. You win when it has no army, Settlers, Town Center or other building that trains units left, or when it resigns (it gives up once its Town Center is gone and it can't build another), and lose the same way.
 
 </details>
 
@@ -243,6 +242,7 @@ Press **Enter** to chat; with "Allow cheats" ticked in the lobby these cheats wo
 | *nova & orion* | 10,000 XP |
 | *a whole lot of love* | 10,000 food, wood, coin and export |
 | *speed always wins* | building, training and ages 100x faster (type again to turn off) |
+| *nowaybro* | 25 Home City shipments ready to send and the Imperial Age at once |
 | *x marks the spot* or *no fog* | reveals the map and all enemy units |
 | *this is too hard* or *blah blah blah* | immediate victory |
 
