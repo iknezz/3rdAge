@@ -23,17 +23,16 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.13**
-> - 🏆 **Games end when you win:** a beaten AI resigns once it can't rebuild a Town Center, and the last enemy stragglers show on your minimap
-> - 📊 **Post-game statistics:** score, military, economy, technology and a score timeline for every player, also from the game menu afterwards
-> - 🎺 **The original victory and defeat music** at the end of a game
-> - 🏠 **Buildings at life size:** 1.4 times bigger, so doors and walls match the hero's height
-> - 🃏 New cheat *nowaybro*: 25 shipments and the Imperial Age at once
+> **🆕 New in v0.2.14**
+> - 🧭 **Your own nation:** **Custom Faction** in the main menu combines two nations under your own name and flag, with both armies, buildings, tech trees and one merged Home City. Bots can play them too; *The Golden Compass* (Russians + Ottomans) is ready to go
+> - 🎨 **Six more colours:** Black, White, Royal Blue, Olive, Sandy and Icy
+> - 🔥 **Burning campfires**, 🌲 **trees 1.7 times taller**, ⚔️ **bots attack what is near**, 🏰 **two Forts**
+> - 🃏 New cheats *make it day*, *make it sunset*, *make it night* and *sudden death*
 >
-> **Since v0.2.12**
-> - 🌅 **Original map lighting** for every map, **native villages** back on 24 random maps, **cavalry riders** facing forward, a **victory screen**, **revolution** and **Trade Monopoly** banners
+> **Since v0.2.13**
+> - 🏆 **Games end when you win**, **post-game statistics**, the **original victory and defeat music** and **buildings at life size**
 >
-> Full notes: **[v0.2.13 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.13)** · Updating from v0.2.12? No importer run needed.
+> Full notes: **[v0.2.14 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.14)** · Updating from v0.2.13? No importer run needed.
 
 ## ✨ Highlights
 
@@ -41,6 +40,7 @@
 |---|---|
 | 🎥 **Three views, one battle** | Fight as the Explorer in first or third person, then press **Tab** for the RTS view of the same live match. |
 | 🏰 **Every nation** | The eight European nations, the Iroquois, Sioux and Aztecs with their Fire Pit dances, and the Japanese, Chinese and Indians with their Wonders, powers and banner armies: units, buildings, techs and ages straight from the game data, with real damage, bonuses and armor. |
+| 🧭 **Your own nation** | Name it, give it a flag and pick two nations: it plays with both armies, buildings and tech trees and one Home City with both card trees, and builds with either nation's look. |
 | 👑 **Revolution & Consulate** | Revolt in the Industrial Age with one of your nation's two leaders and turn your villagers into militia, or trade Export at the Consulate for allied armies and improvements. |
 | 📜 **The campaigns** | Blood, Ice and Steel, Fire and Shadow and The Asian Dynasties from your install, act by act: all 145 scenarios with their triggers, objectives, dialogue and camera cinematics. |
 | 🏛️ **Your Home City** | The original deck builder with every nation's card trees, your city in 3D with its customizations, and a **Walk** mode to stroll through it as your explorer. |
@@ -100,11 +100,12 @@ Or open `game/project.godot` in the Godot editor and press **Play**.
 
 The game starts in the main menu.
 
-- **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation, a colour and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), AoE3's random maps, or maps made with the World Generator (the campaign maps stay in Campaign).
+- **Single Player** offers **Campaign** and **Skirmish**. Campaign plays the original campaigns from your install (the tutorials, Blood, Ice and Steel, Fire and Shadow, The Asian Dynasties) in order, with each act's story and painting; winning a scenario unlocks the next. Skirmish opens the lobby: up to 8 players (you, bots, open or closed slots), each with a nation (or one of your custom factions), one of 14 colours and a team ("-" plays alone), and the map: Twin Fords (the 3rdAge map), AoE3's random maps, or maps made with the World Generator (the campaign maps stay in Campaign).
 - **LAN Game** (or the LAN box in the lobby) hosts the lobby on your network and lists other lobbies; players on Radmin VPN or Hamachi find each other the same way, or join by IP. When everyone is in, the host presses Start Game and all players load the same match: the host's PC runs the game, the others see it live and control their own hero, units and town.
   - 🌍 **Over the internet:** hosting asks your router to open the game port (UPnP) and shows the address internet players can join. If the router refuses, use a relay: someone with a reachable PC runs `Godot --headless --path game -- --relay` (UDP port 27462); the host types the relay's address and presses **Host via relay**, and the others join with the room code it shows, as CODE@relay-address.
   - 🔁 **Dropped out?** Join the same game again with the same name to rejoin. If the host drops out mid-match, the player with the lowest id takes over (units keep their orders, bots their attack waves) and the others reconnect to them.
 - **Edit Empire** opens your Home City in 3D: cards and decks, customizations, explorer upgrades, and **Walk** to explore the city as your explorer.
+- **Custom Faction** makes nations of your own: a name, a flag (any PNG, JPG or WebP, or a blend of the two nations' flags) and two nations. The faction gets both nations' units, buildings and tech trees and one Home City with both card trees merged, every card once; buildings both nations have are built with one nation's look or the other's at random. The first nation leads: its starting units, Home City scene and explorer, and its version of units both nations share. Custom factions appear in the lobby (for bots too) and in Edit Empire, and LAN players see each other's. *The Golden Compass* (Russians + Ottomans) is there from the start.
 - **Options** has volumes, display, anti-aliasing, mouse sensitivity, day and night, weather, **Original map lighting**, the **Simulation rate** (60 Hz, or 30 Hz for faster big battles) and every key binding.
 - In a match, **F10** or the **Menu** button opens the game menu, with **Resign** in skirmishes and **Game Summary** once the game is decided.
 
@@ -242,6 +243,8 @@ Press **Enter** to chat; with "Allow cheats" ticked in the lobby these cheats wo
 | *a whole lot of love* | 10,000 food, wood, coin and export |
 | *speed always wins* | building, training and ages 100x faster (type again to turn off) |
 | *nowaybro* | 25 Home City shipments ready to send and the Imperial Age at once |
+| *make it day* / *make it sunset* / *make it night* | clear weather at noon, at sunset or at night; the day and the weather then carry on as usual |
+| *sudden death* | every hit by a hero or by a bot has a 50% chance to kill or destroy at once (type again to turn off) |
 | *x marks the spot* or *no fog* | reveals the map and all enemy units |
 | *this is too hard* or *blah blah blah* | immediate victory |
 
