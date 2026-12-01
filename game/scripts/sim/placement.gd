@@ -50,12 +50,12 @@ static func is_water_building(unit_name: String) -> bool:
 
 
 static func footprint(unit_name: String) -> float:
-	return float(AssetCache.unit(unit_name).get("proto", {}).get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
+	return float(AssetCache.unit(unit_name).get("proto", {}).get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE * GameConfig.BUILDING_SCALE
 
 
 static func footprint_depth(unit_name: String) -> float:
 	var proto: Dictionary = AssetCache.unit(unit_name).get("proto", {})
-	return float(proto.get("obstructionradiusz", proto.get("obstructionradiusx", 2.0))) * GameConfig.AOE3_UNIT_SCALE
+	return float(proto.get("obstructionradiusz", proto.get("obstructionradiusx", 2.0))) * GameConfig.AOE3_UNIT_SCALE * GameConfig.BUILDING_SCALE
 
 
 static func is_wall(unit_name: String) -> bool:
@@ -118,7 +118,7 @@ static func field_half(unit_name: String) -> Vector2:
 	var info: Variant = AssetCache.unit(unit_name).get("decal", {})
 	if not info is Dictionary:
 		return Vector2.ZERO
-	return Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE * 0.5
+	return Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE * GameConfig.BUILDING_SCALE * 0.5
 
 
 static func field_problem(world: Node3D, unit_name: String, point: Vector3, yaw: float) -> String:

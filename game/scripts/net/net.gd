@@ -1,6 +1,7 @@
 extends Node
 
 const CampLights := preload("res://scripts/sim/camp_lights.gd")
+const MatchStats := preload("res://scripts/sim/match_stats.gd")
 signal hero_ready(hero: Unit)
 signal everyone_ready
 signal notice_received(text: String)
@@ -426,7 +427,8 @@ func _slow_state() -> Dictionary:
 		var cycle: SkyCycle = world.get("sky")
 		sky_state = [cycle.hour, int(cycle.weather)]
 	return {"buildings": buildings, "stock": stock, "ages": age_state, "sky": sky_state, "homecity": HomeCity.snapshot(),
-		"routes": TradeRoutes.current.levels() if TradeRoutes.current else [], "market": Economy.market.duplicate(true)}
+		"routes": TradeRoutes.current.levels() if TradeRoutes.current else [], "market": Economy.market.duplicate(true),
+		"stats": MatchStats.current.snapshot() if MatchStats.current else {}}
 
 
 func _record(node: Node3D) -> Array:
@@ -646,6 +648,8 @@ func _snapshot(units: PackedFloat32Array, slow: Dictionary) -> void:
 	for player: int in stock:
 		Economy.set_stock(player, stock[player])
 	HomeCity.apply_snapshot(slow.get("homecity", {}))
+	if MatchStats.current and slow.get("stats") is Dictionary:
+		MatchStats.current.apply_snapshot(slow["stats"])
 	var prices: Dictionary = slow.get("market", {})
 	for player: Variant in prices:
 		Economy.set_market(int(player), prices[player])

@@ -1,6 +1,7 @@
 extends Node
 
 const AOE3_UNIT_SCALE := 0.85
+const BUILDING_SCALE := 1.4
 const FIELD_SIZE := 256.0
 const DEFAULT_SELECTORS := {"Civ": "british", "Tech": "none", "LowPoly": "normal"}
 

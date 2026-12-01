@@ -95,11 +95,12 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 	visual = ObjectVisual.new()
 	visual.name = "Visual"
 	visual.animate = true
+	visual.size_scale = GameConfig.BUILDING_SCALE
 	add_child(visual)
 	if not visual.build(unit_name, player, 100.0):
 		return false
 	var proto := Techs.proto(player, unit_name)
-	radius = float(proto.get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE
+	radius = float(proto.get("obstructionradiusx", 2.0)) * GameConfig.AOE3_UNIT_SCALE * GameConfig.BUILDING_SCALE
 	_read_stats(proto)
 	height = maxf(visual.bounds().size.y, MIN_HEIGHT)
 	top = maxf(visual.bounds().end.y, 0.0)

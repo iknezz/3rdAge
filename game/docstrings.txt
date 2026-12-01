@@ -3258,8 +3258,9 @@ sim/victory.gd (class Victory): how a skirmish is won or lost
       units (Unit.perish) and collapses their buildings (Building.collapse_now), stops their bot and tells
       everyone ("You have been Defeated!" / "<name> has been defeated.", the game's own wording).
       Clearing the remains is my reading of the original, where a beaten player's town falls.
-    - Bots resign (_check_bots, _hopeless_now): with no Town Center (finished or not), no villager or
-      wagon and fewer than RESIGN_ARMY (5) fighting units for RESIGN_DELAY (20 s), the bot resigns.
+    - Bots resign (_check_bots, _hopeless_now): with no Town Center (finished or not), no wagon that can
+      build one and fewer than RESIGN_ARMY (5) fighting units for RESIGN_DELAY (20 s), the bot resigns
+      (villagers stopped counting on 2026-12-01, see "Victory that a straggler held up").
     - The match is decided when no two remaining players are enemies; the local player's result goes to
       main.finish_local (Victory/Defeat notice and Home City XP), as before.
     resign(player) is the same as being defeated, with "has resigned". GameMenu shows "Resign" while
@@ -3798,3 +3799,101 @@ main.gd _build_environment; core/settings.gd map_lighting; ui/options_menu.gd "O
 autotest lighting_shots (--map=<id>)
     Prints the map's set and the derived look, and takes the same view at noon with the original lighting, at
     noon without it, and at 17:30 with it.
+
+Victory that a straggler held up, and post-game statistics (2026-12-01)
+    Report: a Great Plains game against the AI did not end after the whole visible enemy town and army were
+    destroyed. Test matches that destroy every enemy unit and building (autotest conquest, on the default map
+    and on Great Plains) win within 2 s, so the rule itself works; what keeps an enemy in the game is an
+    object the player cannot find: a villager gathering far away, the explorer out scouting, a Trading Post on
+    a far socket. The bot also never resigned while it had a single villager left.
+sim/victory.gd _hopeless_now, has_town_center(), can_found_town()
+    A bot now resigns (after RESIGN_DELAY, 20 s) when it has no Town Center (finished or a foundation), no
+    wagon that can build one (a unit with AbstractWagon whose special_buildings include a Town Center type),
+    and fewer than RESIGN_ARMY (5) fighting units that are not villagers. Villagers no longer keep it going:
+    without a Town Center or a Town Center wagon the AI does nothing (EnemyAI needs a home building), and
+    settlers cannot build Town Centers in the game data (only Covered Wagons and the Explorer list it).
+sim/victory.gd keepers(), remnants, REVEAL_LIMIT, _update_remnants(), _remnant_text(), remnant_point(); view/minimap.gd _draw_remnants, REMNANT_RADIUS, REMNANT_DOT
+    Every TICK, on every peer, a player still in the game who has no Town Center and at most REVEAL_LIMIT (12)
+    units and buildings that keep them in (the same counts_unit / counts_building rule as standing) gets them
+    listed in remnants. The minimap of each enemy draws them above the fog as pulsing rings in the player's
+    colour; a garrisoned unit is drawn at its building. The first time, enemies get the notice "<name> has no
+    Town Center left. Their last 2 units are marked on the minimap." This is an addition of this game, not
+    from the original.
+sim/match_stats.gd (no class_name; main.gd and net.gd preload it as MatchStats; static current)
+    One node per match (main.gd _finish_ready, campaigns too) counts, per player of the match:
+    kills (enemy units brought to 0 HP by the player's units or buildings; heroes are knocked out and do not
+    count), losses (own units that died), razed (enemy buildings destroyed), buildings_lost, built (buildings
+    completed after the start), trained (units from buildings), settlers (trained villagers, type
+    abstractvillager), techs (researched techs with a cost; Home City cards are activated without the
+    researched signal and do not count), shipments (cards sent), peak_army (largest number of fighting
+    non-villager units, checked every ARMY_SECONDS), kill_value and tech_value (resource cost of what was
+    killed or researched), and the time each age was reached. It hooks every Unit and Building through
+    SceneTree.node_added. The killing blow is found from the damaged signal when HP has reached 0, so units
+    that perish when a player is eliminated count as losses but not as kills. Resources collected come from
+    Economy.gathered. Score: military = kill_value / 10, economy = food + wood + coin collected / 10,
+    technology = tech_value / 10 (SCORE_DIVISOR), total = their sum; my approximation, the original formula
+    is in the engine. A score sample is kept every SAMPLE_SECONDS (15 s) for the timeline. elapsed is game
+    time (scaled, stops while paused) and is now the game length on the result screen; the old value was
+    wall-clock time since loading and was wrong at other game speeds. Only the simulating side counts; the
+    host sends players and Economy.gathered in the slow snapshot (net.gd "stats") and clients apply them.
+core/economy.gd add()
+    gathered only adds positive amounts now, so spending at the market does not lower resources collected.
+ui/result_screen.gd report, show_tab(), _table(), COLUMNS, TABS, class Timeline
+    The result screen is wider when there are statistics and shows them in tabs (the theme's TabContainer):
+    Score (military, economy, technology, total, Home City XP), Military (units killed and lost, buildings
+    razed and lost, largest army), Economy (food, wood, coin collected, settlers and units trained, buildings
+    built), Technology (age reached, the time each later age was reached, techs, shipments) and Timeline (the
+    score of every player over the game, with a dot where they reached an age). Rows are sorted by team, the
+    local player's row is lightly highlighted, and a beaten player is marked defeated, resigned or lost to a
+    monopoly. main.gd _show_result passes stats.report(); campaign scenarios now open the same screen when
+    they end.
+autotest conquest, conquest_straggler
+    conquest lets the AI build up for 8 game minutes with its attacks held (EnemyAI.attacks_allowed), then
+    destroys every enemy unit and building with the hero as the attacker, once a second, printing what still
+    keeps the enemy in the game, until the result screen appears; then it photographs every tab.
+    conquest_straggler destroys everything but two villagers moved to a far corner and checks they are marked
+    on the minimap and that the bot resigns.
+main.gd _result, has_result(), show_summary(); ui/game_menu.gd "Game Summary"; view/hud.gd show_result(with_sound); ui/result_screen.gd sound
+    After Keep Playing, the Game Menu offers "Game Summary", which opens the same result screen again (the
+    statistics as they were when the game was decided) without replaying the fanfare.
+main.gd _play_result_music, WON_TRACK, WON_REVOLT_OR_TRADE_TRACK, LOST_TRACK
+    When the result screen opens, the end-of-game music of the original plays, as listed in the install's
+    sound/playlist.xml (SoundXML.bar and the expansion's SoundXML2.bar): playlist WonGame is Niceterium,
+    WonGameRevOrTrade (a win after a revolution or by Trade Monopoly, expansion) is Gelu Austrinum, LostGame
+    is Ludus Perditus. They play through Music.play_special after the Win or Lose sound, so the playlist that
+    was running resumes when the track ends. Game Summary does not play them again. If Gelu Austrinum is
+    missing (no expansion), Niceterium plays.
+core/music.gd switch_category
+    While a special track plays (revolution, Trade Monopoly, end of game), a category switch (the battle music
+    going to battle or back to peace) no longer cuts it off: it only changes the category resumed afterwards.
+
+Building size (2026-12-01, a trial the user may take back)
+core/game_config.gd BUILDING_SCALE; view/object_visual.gd size_scale; sim/building.gd setup; sim/placement.gd
+footprint(), footprint_depth(), field_half(); view/build_placer.gd ghosts; main.gd _place_prop, SOCKET_TYPE
+    The user asked for buildings at a realistic height next to the hero. Measured at the original size (autotest
+    building_scale): hero 1.88 m, House 4.1 m, Barracks 6.7 m, Town Center 8.9 m; log walls only reached the
+    hero's hat and a barrel his waist, so the buildings were about 70% of life size next to the units.
+    BUILDING_SCALE (1.4) multiplies every building on top of AOE3_UNIT_SCALE: the model (ObjectVisual.size_scale),
+    the obstruction footprint used for the collider, placement checks, the AI's spacing, walls and the Trading
+    Post clearance from the rails, the field decal of mills and farms (and so the field slots), and the build
+    ghost. Trade and native sockets on the map get the same scale so a Trading Post still fits its socket.
+    Native village huts, props, resources and units keep their size. Ranges are measured from the building's
+    edge (radius), so towers and Town Centers keep their reach. Setting BUILDING_SCALE to 1.0 restores the
+    original sizes everywhere.
+autotest building_scale, scale_ai
+    building_scale places a House, Barracks and Town Center, prints their heights and footprints and the hero's
+    height, and photographs the hero beside each and an overview. scale_ai lets the AI build for 5 game minutes
+    and photographs its town.
+
+Cheat "nowaybro" (sim/cheats.gd BOOST, BOOST_SHIPMENTS, BOOST_AGE; core/home_city.gd grant_shipments(), "bonus";
+core/economy.gd jump_to_age())
+    The user's own cheat: 25 Home City shipments ready to send and the Imperial Age (age index 4) at once. The
+    shipments go to a separate "bonus" count, so ready_count() rises by 25 while next_cost() (which grows with
+    the shipments earned from XP) stays where it was; the count is in the Home City snapshot (row index 8) for
+    clients. jump_to_age stops a running age-up, sets the age and emits age_reached once with the final age:
+    Techs activates every age tech up to it (Colonialize to Imperialize), the age-up fanfare and notice play
+    once. It also works for civs that normally advance through wonders or a revolution. Typing it again adds
+    25 more shipments. Like the other cheats it needs "Allow cheats"; a client sends it to the host.
+autotest cheat_boost
+    Types the cheat, prints the age, ready shipments, next shipment cost and age techs, sends three shipments
+    (they queue), and types it again.

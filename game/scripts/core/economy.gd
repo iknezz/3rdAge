@@ -109,6 +109,15 @@ func start_age_up(player: int) -> String:
 	return ""
 
 
+func jump_to_age(player: int, target: int) -> void:
+	aging.erase(player)
+	var wanted := clampi(target, 0, AGE_NAMES.size() - 1)
+	if age(player) >= wanted:
+		return
+	ages[player] = wanted
+	age_reached.emit(player, wanted)
+
+
 func set_age_state(player: int, current: int, progress: float, target: int) -> void:
 	ages[player] = current
 	if progress < 0.0:
@@ -376,7 +385,8 @@ func add(player: int, kind: String, value: float) -> void:
 			return
 		reset(player, {})
 	stock[player][kind] = amount(player, kind) + value
-	gathered[player][kind] = float(gathered[player].get(kind, 0.0)) + value
+	if value > 0.0:
+		gathered[player][kind] = float(gathered[player].get(kind, 0.0)) + value
 
 
 func can_afford(player: int, cost: Dictionary) -> bool:

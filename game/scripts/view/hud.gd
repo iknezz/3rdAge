@@ -234,14 +234,16 @@ func show_banner(title: String, text: String, seconds := BANNER_SECONDS) -> void
 	_banner_tween.tween_property(panel, "modulate:a", 0.0, 1.2)
 
 
-func show_result(result: String, text: String, xp: int, minutes: float) -> void:
+func show_result(result: String, text: String, xp: int, minutes: float, report: Dictionary = {}, with_sound := true) -> void:
 	if is_instance_valid(result_screen):
 		result_screen.queue_free()
 	result_screen = RESULT_SCREEN.new()
+	result_screen.set("sound", with_sound)
 	result_screen.set("result", result)
 	result_screen.set("reason", text)
 	result_screen.set("xp", xp)
 	result_screen.set("minutes", minutes)
+	result_screen.set("report", report)
 	add_child(result_screen)
 
 

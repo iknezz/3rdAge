@@ -5,7 +5,12 @@ const INACTIVE_AI := "ailoaderinactive"
 const AGE_SOUND := "AgeAdvance"
 const REVOLUTION_TRACK := "revolootin"
 const REVOLUTION_SOUND := "UI_StrategyWarning"
+const WON_TRACK := "niceterium"
+const WON_REVOLT_OR_TRADE_TRACK := "geluaustrinum"
+const LOST_TRACK := "ludusperditus"
+const SOCKET_TYPE := "tradepostsocket"
 const CampLights := preload("res://scripts/sim/camp_lights.gd")
+const MatchStats := preload("res://scripts/sim/match_stats.gd")
 const MUSKETEER_COUNT := 10
 const MUSKETEER_SPACING := 1.5
 const MUSKETEER_DISTANCE := 2.0
@@ -87,6 +92,8 @@ var camp_lights: CampLights = null
 var campaign: Campaign = null
 var trade_routes: TradeRoutes = null
 var victory: Victory = null
+var stats: MatchStats = null
+var _result: Array = []
 var _spawn_slots: Dictionary = {}
 var modes: Modes = null
 var powers: Powers = null
@@ -336,10 +343,13 @@ func _on_campaign_ended(victory: bool) -> void:
 	outcome = "victory" if victory else "defeat"
 	var xp := roundi(HomeCity.finish_match(GameConfig.local_player))
 	session.notice.emit(("Victory! The scenario is won.  +%d Home City XP" if victory else "Defeat. The scenario is lost.  +%d Home City XP") % xp)
+	var reason := "The scenario is won." if victory else "The scenario is lost."
 	if victory:
 		var next := CampaignBook.complete(MatchSetup.map_id)
 		if not next.is_empty():
 			session.notice.emit("Next scenario unlocked: %s" % str(next.get("title", "")))
+			reason += " Next scenario unlocked: %s" % str(next.get("title", ""))
+	_show_result(outcome, reason, xp)
 	for bot in bots:
 		bot.set_physics_process(false)
 
@@ -370,6 +380,9 @@ func _place_treasures() -> void:
 
 func _finish_ready() -> void:
 	Economy.start_economy()
+	stats = MatchStats.new()
+	add_child(stats)
+	stats.setup(self)
 	if campaign == null:
 		victory = Victory.new()
 		victory.setup(self)
@@ -780,12 +793,41 @@ func finish_local(result: String, text: String) -> void:
 	outcome = result
 	var xp := roundi(HomeCity.finish_match(GameConfig.local_player))
 	session.notice.emit("%s  +%d Home City XP" % [text, xp])
-	if hud:
-		hud.show_result(result, text, xp, (Time.get_ticks_msec() - match_started_msec) / 60000.0)
+	_show_result(result, text, xp)
 	if result == "victory":
 		for bot in bots:
 			if GameConfig.is_enemy(GameConfig.local_player, bot.player):
 				bot.set_physics_process(false)
+
+
+func _show_result(result: String, text: String, xp: int) -> void:
+	if hud == null:
+		return
+	var report: Dictionary = stats.report() if stats else {}
+	var seconds := float(report.get("elapsed", (Time.get_ticks_msec() - match_started_msec) / 1000.0))
+	_result = [result, text, xp, seconds / 60.0, report]
+	hud.show_result(result, text, xp, seconds / 60.0, report)
+	_play_result_music(result)
+
+
+func _play_result_music(result: String) -> void:
+	if result != "victory":
+		Music.play_special(LOST_TRACK)
+		return
+	var local := GameConfig.local_player
+	var by_trade := victory != null and victory.out.values().has(Victory.MONOPOLY) and str(victory.out.get(local, "")) != Victory.MONOPOLY
+	if (by_trade or Techs.revolted_player(local)) and Music.play_special(WON_REVOLT_OR_TRADE_TRACK):
+		return
+	Music.play_special(WON_TRACK)
+
+
+func has_result() -> bool:
+	return not _result.is_empty()
+
+
+func show_summary() -> void:
+	if hud and has_result():
+		hud.show_result(_result[0], _result[1], _result[2], _result[3], _result[4], false)
 
 
 func can_resign() -> bool:
@@ -1365,6 +1407,8 @@ func _place_prop(unit_name: String, manifest: Dictionary, at: Vector3, yaw: floa
 	add_child(holder, true)
 	var visual := ObjectVisual.new()
 	visual.draw_distance = ObjectVisual.SCENERY_DISTANCE
+	if Techs.types_of(unit_name).has(SOCKET_TYPE):
+		visual.size_scale = GameConfig.BUILDING_SCALE
 	visual.name = "Visual"
 	var anims: Dictionary = manifest.get("anims", {})
 	visual.animate = anims.has("Idle") or anims.has(ObjectVisual.MODE_IDLE % 1)

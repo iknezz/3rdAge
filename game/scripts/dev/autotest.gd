@@ -883,6 +883,15 @@ const SCENARIOS := {
 		[2.0, "cheat_check", null],
 		[0.0, "quit", null],
 	],
+	"cheat_boost": [
+		[2.0, "cheat_boost", "type"],
+		[0.0, "tab", null],
+		[1.0, "shot", "cheat_boost_hud"],
+		[0.0, "cheat_boost", "ship"],
+		[1.0, "cheat_boost", "type"],
+		[0.0, "played", null],
+		[0.0, "quit", null],
+	],
 	"animal_facing": [
 		[2.0, "animal_facing", null],
 		[0.0, "quit", null],
@@ -929,6 +938,7 @@ const SCENARIOS := {
 		[0.0, "win_rules", "menu_resign"],
 		[3.0, "win_rules", "report"],
 		[1.0, "shot", "lose_rules_result"],
+		[0.0, "played", null],
 		[0.0, "quit", null],
 	],
 	"bot_resign": [
@@ -936,6 +946,63 @@ const SCENARIOS := {
 		[8.0, "win_rules", "trim_bot"],
 		[10.0, "win_rules", "report"],
 		[14.0, "win_rules", "report"],
+		[0.0, "quit", null],
+	],
+	"conquest": [
+		[0.5, "conquest", "hold_fire"],
+		[0.0, "speed", 8.0],
+		[240.0, "conquest", "census"],
+		[240.0, "conquest", "census"],
+		[0.0, "speed", 1.0],
+		[0.0, "conquest", "raze"],
+		[0.0, "conquest", "census"],
+		[1.5, "shot", "conquest_result"],
+		[0.0, "conquest", "tab Military"],
+		[0.3, "shot", "conquest_military"],
+		[0.0, "conquest", "tab Economy"],
+		[0.3, "shot", "conquest_economy"],
+		[0.0, "conquest", "tab Technology"],
+		[0.3, "shot", "conquest_technology"],
+		[0.0, "conquest", "tab Timeline"],
+		[0.3, "shot", "conquest_timeline"],
+		[0.0, "played", null],
+		[0.0, "quit", null],
+	],
+	"building_scale": [
+		[1.0, "building_scale", "setup"],
+		[1.0, "building_scale", "House"],
+		[0.8, "shot", "scale_house"],
+		[0.0, "building_scale", "Barracks"],
+		[0.8, "shot", "scale_barracks"],
+		[0.0, "building_scale", "TownCenter"],
+		[0.8, "shot", "scale_town"],
+		[0.0, "building_scale", "overview"],
+		[1.0, "shot", "scale_overview"],
+		[0.0, "quit", null],
+	],
+	"scale_ai": [
+		[0.5, "conquest", "hold_fire"],
+		[0.0, "speed", 8.0],
+		[300.0, "conquest", "census"],
+		[0.0, "speed", 1.0],
+		[0.0, "ai_report", "5 min"],
+		[0.0, "enemy_town_shot", "scale_ai_town"],
+		[0.0, "quit", null],
+	],
+	"conquest_straggler": [
+		[0.5, "conquest", "hold_fire"],
+		[0.0, "speed", 8.0],
+		[180.0, "conquest", "census"],
+		[0.0, "speed", 1.0],
+		[0.0, "conquest", "strand"],
+		[3.0, "conquest", "census"],
+		[0.0, "tab", null],
+		[1.5, "shot", "straggler_minimap"],
+		[12.0, "conquest", "census"],
+		[12.0, "conquest", "census"],
+		[1.0, "shot", "straggler_result"],
+		[0.0, "conquest", "summary"],
+		[0.3, "shot", "straggler_summary"],
 		[0.0, "quit", null],
 	],
 	"trade_monopoly": [
@@ -1522,7 +1589,7 @@ var scenario := ""
 
 func _ready() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign", "ai_dance"]:
+	if not scenario in ["m6", "ai_navy", "music_watch", "ai_techs", "ai_levels", "campaign", "ai_dance", "conquest", "conquest_straggler", "scale_ai"]:
 		for bot: EnemyAI in main.bots:
 			bot.set_physics_process(false)
 	DirAccess.make_dir_recursive_absolute(out_dir)
@@ -2606,6 +2673,25 @@ func _run() -> void:
 							if unit and GameConfig.is_enemy(me, unit.player) and Victory.counts_unit(unit):
 								enemy_units.append("%s(life %d, gathers %s)" % [unit.unit_name, unit.life, str(unit.can_gather())])
 						print("AUTOTEST win rules enemy units: %s" % str(enemy_units))
+			"conquest":
+				await _conquest(str(step[2]))
+			"building_scale":
+				_building_scale(str(step[2]))
+			"cheat_boost":
+				var me := GameConfig.local_player
+				if str(step[2]) == "type":
+					var before := "age %s, ready %d, next shipment at %d XP" % [Economy.age_name(me), HomeCity.ready_count(me), roundi(HomeCity.next_cost(me))]
+					main.chat("nowaybro")
+					var ages: Array = Techs.age_techs(me)
+					print("AUTOTEST cheat nowaybro: before %s; after age %s, ready %d, next shipment at %d XP, age techs active %s, aging %s" % [before, Economy.age_name(me), HomeCity.ready_count(me),
+						roundi(HomeCity.next_cost(me)), str(ages.map(func(tech: String) -> String: return "%s %s" % [tech, str(Techs.is_active(me, tech))])), str(Economy.aging.has(me))])
+				else:
+					var sent: Array[String] = []
+					for index in 3:
+						var card := HomeCity.best_card(me)
+						var problem := HomeCity.send(me, card) if card != "" else "no card"
+						sent.append("%s '%s'" % [card, problem])
+					print("AUTOTEST cheat nowaybro shipping: %s; ready now %d, %s" % [", ".join(sent), HomeCity.ready_count(me), HomeCity.queued_text(me) if HomeCity.has_method("queued_text") else ""])
 			"monopoly":
 				var me := GameConfig.local_player
 				var routes: TradeRoutes = main.trade_routes
@@ -5348,6 +5434,170 @@ func _aim_at(target: Unit) -> void:
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds).timeout
+
+
+var _scale_row: Dictionary = {}
+
+
+func _scale_height(root: Node3D) -> float:
+	var box := AABB()
+	var found := false
+	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree():
+			continue
+		var part := root.global_transform.affine_inverse() * mesh.global_transform * mesh.get_aabb()
+		box = box.merge(part) if found else part
+		found = true
+	return box.size.y
+
+
+func _building_scale(kind: String) -> void:
+	var hero: Unit = main.hero
+	var me := GameConfig.local_player
+	match kind:
+		"setup":
+			var origin := hero.global_position + Vector3(0.0, 0.0, -30.0)
+			var x := -16.0
+			for name: String in ["House", "Barracks", "TownCenter"]:
+				var radius := Placement.footprint(name)
+				x += radius
+				var at := Vector3(origin.x + x, 0.0, origin.z)
+				at.y = WorldMap.height(at.x, at.z)
+				var building: Building = main.place_building(name, at, me, true, 0.0)
+				_scale_row[name] = building
+				x += radius + 6.0
+				print("AUTOTEST building scale %.2f: %s height %.2f m, footprint %.2f x %.2f m" % [GameConfig.BUILDING_SCALE, name, building.height, building.radius * 2.0, Placement.footprint_depth(name) * 2.0])
+			print("AUTOTEST building scale: hero %s height %.2f m" % [hero.unit_name, _scale_height(hero)])
+		"overview":
+			var house: Building = _scale_row["House"]
+			var town: Building = _scale_row["TownCenter"]
+			var middle := (house.global_position + town.global_position) * 0.5
+			_place(hero, middle + Vector3(0.0, 0.0, 26.0))
+			var offset := middle - hero.global_position
+			main.session.direct.aim_yaw = atan2(-offset.x, -offset.z)
+			main.session.direct.aim_pitch = deg_to_rad(-8.0)
+		_:
+			var building: Building = _scale_row[kind]
+			var front := building.global_position + Vector3(1.6, 0.0, Placement.footprint_depth(kind) + 1.2)
+			_place(hero, front)
+			hero.rotation.y = 0.0
+			var offset := building.global_position + Vector3.UP * 2.0 - front
+			main.session.direct.aim_yaw = atan2(-offset.x, -offset.z) + 0.35
+			main.session.direct.aim_pitch = deg_to_rad(6.0)
+
+
+func _conquest_left(player: int) -> Array[String]:
+	var left: Array[String] = []
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and Victory.counts_building(building):
+			left.append(building.unit_name)
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and Victory.counts_unit(unit):
+			left.append("%s%s" % [unit.unit_name, "" if unit.is_targetable() else "(untargetable, %s%s)" % [Unit.Life.keys()[unit.life], ", garrisoned" if unit.garrisoned_in else ""]])
+	return left
+
+
+func _conquest(kind: String) -> void:
+	var me := GameConfig.local_player
+	var foes := MatchSetup.players().filter(func(player: int) -> bool: return GameConfig.is_enemy(me, player))
+	if kind.begins_with("tab "):
+		var screen: Variant = main.hud.result_screen
+		if is_instance_valid(screen):
+			screen.call("show_tab", kind.substr(4))
+		print("AUTOTEST conquest result tab %s: screen %s" % [kind.substr(4), str(is_instance_valid(screen))])
+		return
+	match kind:
+		"summary":
+			var screen: Variant = main.hud.result_screen
+			if is_instance_valid(screen):
+				screen.call("close")
+			await _wait(0.3)
+			main.hud.open_menu()
+			await _wait(0.2)
+			var menu: GameMenu = main.hud.find_children("*", "GameMenu", true, false)[0]
+			var found: Button = null
+			for child in menu.find_children("*", "Button", true, false):
+				if (child as Button).text == "Game Summary":
+					found = child
+			print("AUTOTEST conquest summary button in the game menu: %s" % str(found != null))
+			if found:
+				found.pressed.emit()
+			await _wait(0.3)
+			print("AUTOTEST conquest summary reopened: %s, paused %s" % [str(is_instance_valid(main.hud.result_screen)), str(get_tree().paused)])
+		"hold_fire":
+			for bot: EnemyAI in main.bots:
+				bot.attacks_allowed = false
+			main.session.notice.connect(func(text: String) -> void: print("AUTOTEST notice: %s" % text))
+			print("AUTOTEST conquest: %d bots building up with attacks held, foes %s" % [main.bots.size(), str(foes)])
+		"strand":
+			var killer: Unit = main.hero
+			var kept: Array[Unit] = []
+			var corner := Vector3(WorldMap.size().x * 0.4, 0.0, WorldMap.size().y * 0.4)
+			for node in get_tree().get_nodes_in_group("units"):
+				var unit := node as Unit
+				if unit and foes.has(unit.player) and unit.is_alive() and unit.can_gather() and not unit.naval and kept.size() < 2:
+					kept.append(unit)
+					_place(unit, Vector3(corner.x + kept.size() * 3.0, WorldMap.height(corner.x, corner.z), corner.z))
+			for node in get_tree().get_nodes_in_group("buildings"):
+				var building := node as Building
+				if building and foes.has(building.player) and building.is_targetable():
+					building.take_damage(building.max_hp * 100.0, "Siege", killer)
+			for node in get_tree().get_nodes_in_group("units"):
+				var unit := node as Unit
+				if unit and foes.has(unit.player) and unit.is_targetable() and not kept.has(unit) and not unit.is_dummy:
+					unit.take_damage(unit.max_hp * 100.0, "Siege", killer)
+			main.rig.rts_focus = corner
+			print("AUTOTEST conquest strand: kept %s at %s, everything else destroyed" % [str(kept.map(func(unit: Unit) -> String: return unit.unit_name)), str(corner.snapped(Vector3.ONE))])
+		"census":
+			for player: int in foes:
+				var buildings := 0
+				var units := 0
+				var kinds: Dictionary = {}
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and building.player == player:
+						buildings += 1
+						kinds[building.unit_name] = int(kinds.get(building.unit_name, 0)) + 1
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and unit.player == player and unit.life != Unit.Life.DEAD:
+						units += 1
+						kinds[unit.unit_name] = int(kinds.get(unit.unit_name, 0)) + 1
+				var left := _conquest_left(player)
+				print("AUTOTEST conquest census p%d: %d buildings, %d units %s; %d keep it in the game: %s; out %s, outcome '%s', marked on the minimap %d" % [player, buildings, units, str(kinds), left.size(), str(left.slice(0, 30)), str(main.victory.out.get(player, "-")), main.outcome, (main.victory.remnants.get(player, []) as Array).size()])
+			if main.stats:
+				for row: Dictionary in main.stats.report()["rows"]:
+					print("AUTOTEST conquest stats p%d: score %s, kills %d lost %d razed %d buildings lost %d built %d trained %d settlers %d techs %d shipments %d peak army %d, food %d wood %d coin %d, ages %s" % [row["player"], str(row["score"]), row["kills"], row["losses"], row["razed"], row["buildings_lost"], row["built"], row["trained"], row["settlers"], row["techs"], row["shipments"], row["peak_army"], row["Food"], row["Wood"], row["Gold"], str(row["ages"])])
+		"raze":
+			var killer: Unit = main.hero
+			var started := Time.get_ticks_msec()
+			var last := ""
+			for round_index in 90:
+				var hits := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and foes.has(building.player) and building.is_targetable():
+						building.take_damage(building.max_hp * 100.0, "Siege", killer)
+						hits += 1
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and foes.has(unit.player) and unit.is_targetable() and not unit.is_dummy:
+						unit.take_damage(unit.max_hp * 100.0, "Siege", killer)
+						hits += 1
+				await _wait(1.0)
+				var left: Array[String] = []
+				for player: int in foes:
+					left.append_array(_conquest_left(player))
+				var line := "%d hit, %d left %s" % [hits, left.size(), str(left.slice(0, 20))]
+				if line != last:
+					last = line
+					print("AUTOTEST conquest raze %.1f s: %s, outcome '%s'" % [(Time.get_ticks_msec() - started) / 1000.0, line, main.outcome])
+				if main.outcome != "":
+					print("AUTOTEST conquest: outcome '%s' after %.1f s of razing" % [main.outcome, (Time.get_ticks_msec() - started) / 1000.0])
+					return
+			print("AUTOTEST conquest: no outcome after 90 s of razing, out %s, decided %s" % [str(main.victory.out), str(main.victory.decided)])
 
 
 func _place(unit: Unit, at: Vector3) -> void:

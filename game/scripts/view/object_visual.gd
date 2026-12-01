@@ -41,6 +41,7 @@ var player := 0
 var selectors: Dictionary = {}
 var model_file := ""
 var draw_distance := 0.0
+var size_scale := 1.0
 var _random := RandomNumberGenerator.new()
 var _ghost: StandardMaterial3D = null
 var _ring: MeshInstance3D = null
@@ -120,7 +121,7 @@ func set_progress(progress: float) -> bool:
 	model = next
 	model_file = files[0]
 	model.name = "Model"
-	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE
+	model.scale = Vector3.ONE * GameConfig.AOE3_UNIT_SCALE * size_scale
 	model.rotation.y = PI
 	add_child(model)
 	if not _ghost:
@@ -363,7 +364,7 @@ func show_ground() -> bool:
 	var path := str(manifest.get("ui", {}).get("shadow", ""))
 	if not info is Dictionary or not (info as Dictionary).get("texture") is String or path == "":
 		return false
-	var extent := Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE
+	var extent := Vector2(float(info.get("width", 0.0)), float(info.get("height", 0.0))) * GameConfig.AOE3_UNIT_SCALE * size_scale
 	var texture := AssetCache.texture(path)
 	if texture == null or extent.x <= 0.0 or extent.y <= 0.0:
 		return false

@@ -451,7 +451,7 @@ func setup_match() -> void:
 			deck = active_deck(civ)
 		if deck.is_empty():
 			deck = default_deck(civ)
-		_match[player] = {"civ": civ, "xp": 0.0, "total": 0.0, "earned": 0, "sent": [], "used": {}, "deck": deck.duplicate(), "transit": [],
+		_match[player] = {"civ": civ, "xp": 0.0, "total": 0.0, "earned": 0, "bonus": 0, "sent": [], "used": {}, "deck": deck.duplicate(), "transit": [],
 			"city": city_name(civ) if player == GameConfig.local_player else str(civ_data(civ).get("city_name", civ))}
 		if player == GameConfig.local_player and Net.simulates():
 			for tech: Variant in explorer_owned(civ):
@@ -480,7 +480,16 @@ func total_xp(player: int) -> float:
 
 func ready_count(player: int) -> int:
 	var entry := state(player)
-	return int(entry.get("earned", 0)) - (entry.get("sent", []) as Array).size()
+	return int(entry.get("earned", 0)) + int(entry.get("bonus", 0)) - (entry.get("sent", []) as Array).size()
+
+
+func grant_shipments(player: int, count: int) -> void:
+	if count <= 0 or not _match.has(player) or not Net.simulates():
+		return
+	var entry: Dictionary = _match[player]
+	entry["bonus"] = int(entry.get("bonus", 0)) + count
+	shipment_ready.emit(player)
+	xp_changed.emit(player)
 
 
 func next_cost(player: int) -> float:
@@ -661,7 +670,7 @@ func snapshot() -> Dictionary:
 		var entry: Dictionary = _match[player]
 		var transit := in_transit(player)
 		var waiting: Array = (entry["transit"] as Array).slice(1).map(func(item: Dictionary) -> String: return str(item["card"]))
-		result[player] = [entry["xp"], entry["total"], entry["earned"], entry["sent"], entry["used"], str(transit.get("card", "")), float(transit.get("left", 0.0)), waiting]
+		result[player] = [entry["xp"], entry["total"], entry["earned"], entry["sent"], entry["used"], str(transit.get("card", "")), float(transit.get("left", 0.0)), waiting, int(entry.get("bonus", 0))]
 	return result
 
 
@@ -680,3 +689,5 @@ func apply_snapshot(values: Dictionary) -> void:
 		if row.size() > 7 and not (entry["transit"] as Array).is_empty():
 			for card: Variant in row[7]:
 				entry["transit"].append({"card": str(card), "left": SHIPMENT_SECONDS})
+		if row.size() > 8:
+			entry["bonus"] = int(row[8])

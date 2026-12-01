@@ -15,16 +15,20 @@ const MONOPOLY := "monopoly"
 const MONOPOLY_TRACK := "someofakind"
 const MONOPOLY_START_SOUND := "UI_StrategyWarning"
 const MONOPOLY_LOST_SOUND := "TradeMonopolyLost"
+const REVEAL_LIMIT := 12
 
 var world: Node3D = null
 var out: Dictionary = {}
 var monopoly_player := -1
 var monopoly_left := 0.0
 var decided := false
+var remnants: Dictionary = {}
 var _offers: Dictionary = {}
 var _hopeless: Dictionary = {}
 var _marks: Dictionary = {}
+var _revealed: Dictionary = {}
 var _tick := TICK
+var _reveal_tick := 0.0
 
 
 func setup(main: Node3D) -> void:
@@ -40,6 +44,10 @@ func _process(delta: float) -> void:
 			if monopoly_left <= mark and not _marks.has(mark):
 				_marks[mark] = true
 				_say_local("Trade Monopoly of %s: %s left" % [_name(monopoly_player), clock_text(mark)])
+	_reveal_tick -= delta
+	if _reveal_tick <= 0.0:
+		_reveal_tick = TICK
+		_update_remnants()
 	if not Net.simulates() or decided:
 		return
 	_tick -= delta
@@ -64,6 +72,67 @@ func standing(player: int) -> bool:
 		if unit and unit.player == player and counts_unit(unit):
 			return true
 	return false
+
+
+func keepers(player: int) -> Array[Node3D]:
+	var left: Array[Node3D] = []
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and counts_building(building):
+			left.append(building)
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == player and counts_unit(unit):
+			left.append(unit)
+	return left
+
+
+func has_town_center(player: int) -> bool:
+	for node in get_tree().get_nodes_in_group("buildings"):
+		var building := node as Building
+		if building and building.player == player and not building.dying and Techs.types_of(building.unit_name).has(TOWN_CENTER_TYPE):
+			return true
+	return false
+
+
+static func can_found_town(unit: Unit) -> bool:
+	return unit.is_wagon() and unit.special_buildings().any(func(name: String) -> bool: return Techs.types_of(name).has(TOWN_CENTER_TYPE))
+
+
+static func remnant_point(node: Node3D) -> Vector3:
+	var unit := node as Unit
+	if unit and is_instance_valid(unit.garrisoned_in):
+		return unit.garrisoned_in.global_position
+	return node.global_position
+
+
+func _update_remnants() -> void:
+	remnants.clear()
+	if decided:
+		return
+	for player: int in MatchSetup.players():
+		if out.has(player) or has_town_center(player):
+			continue
+		var left := keepers(player)
+		if left.is_empty() or left.size() > REVEAL_LIMIT:
+			continue
+		remnants[player] = left
+		if _revealed.has(player):
+			continue
+		_revealed[player] = true
+		if GameConfig.is_enemy(GameConfig.local_player, player):
+			_say_local("%s has no Town Center left. Their last %s marked on the minimap." % [_name(player), _remnant_text(left)])
+
+
+static func _remnant_text(left: Array[Node3D]) -> String:
+	var units := left.filter(func(node: Node3D) -> bool: return node is Unit).size()
+	var buildings := left.size() - units
+	var parts: Array[String] = []
+	if units > 0:
+		parts.append("%d unit%s" % [units, "" if units == 1 else "s"])
+	if buildings > 0:
+		parts.append("%d building%s" % [buildings, "" if buildings == 1 else "s"])
+	return "%s %s" % [" and ".join(parts), "is" if left.size() == 1 else "are"]
 
 
 static func counts_building(building: Building) -> bool:
@@ -170,18 +239,16 @@ func _check_bots(step: float) -> void:
 
 
 func _hopeless_now(player: int) -> bool:
-	for node in get_tree().get_nodes_in_group("buildings"):
-		var building := node as Building
-		if building and building.player == player and not building.dying and Techs.types_of(building.unit_name).has(TOWN_CENTER_TYPE):
-			return false
+	if has_town_center(player):
+		return false
 	var army := 0
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit == null or unit.player != player or not counts_unit(unit):
 			continue
-		if unit.can_gather() or unit.is_wagon():
+		if can_found_town(unit):
 			return false
-		if fights(unit):
+		if fights(unit) and not unit.can_gather():
 			army += 1
 	return army < RESIGN_ARMY
 

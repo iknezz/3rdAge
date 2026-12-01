@@ -48,6 +48,7 @@ func begin(unit_name: String, with_wagon: Unit = null) -> void:
 	wall_pieces.clear()
 	unit_name = building_name
 	_ghost = ObjectVisual.new()
+	_ghost.size_scale = GameConfig.BUILDING_SCALE
 	_ghost.name = "BuildGhost"
 	world.add_child(_ghost)
 	_ghost.build(unit_name, session.hero.player, 100.0)
@@ -162,6 +163,7 @@ func _show_wall_ghosts() -> void:
 		var piece := wall_pieces[index]
 		if index >= _wall_ghosts.size() or str(_wall_ghosts[index].get_meta("piece", "")) != str(piece["name"]):
 			var ghost := ObjectVisual.new()
+			ghost.size_scale = GameConfig.BUILDING_SCALE
 			world.add_child(ghost)
 			ghost.build(str(piece["name"]), session.hero.player, 100.0)
 			ghost.make_ghost()

@@ -15,6 +15,8 @@ static var flares: Array[Dictionary] = []
 const FLARE_RADIUS := 7.0
 const FLARE_COLOR := Color(1.0, 0.9, 0.2)
 const FLARE_PULSE := 6.0
+const REMNANT_RADIUS := 10.0
+const REMNANT_DOT := 3.0
 var _base: ImageTexture = null
 var _timer := 0.0
 var _view := Transform2D.IDENTITY
@@ -99,6 +101,7 @@ func _draw() -> void:
 	if shrouded:
 		draw_texture_rect(fog.overlay, Rect2(Vector2.ZERO, size), false)
 	var now := Time.get_ticks_msec() / 1000.0
+	_draw_remnants(now)
 	flares = flares.filter(func(entry: Dictionary) -> bool: return float(entry["until"]) > now)
 	for entry: Dictionary in flares:
 		var pulse := 0.6 + 0.4 * sin(now * FLARE_PULSE)
@@ -117,6 +120,25 @@ func _draw() -> void:
 		var forward := -session.rig.camera.global_basis.z
 		var tip := hero_at + Vector2(forward.x, forward.z).normalized() * 10.0
 		draw_line(hero_at, tip, Color(1, 1, 1, 0.9), 1.5)
+
+
+func _draw_remnants(now: float) -> void:
+	var victory: Victory = get_tree().current_scene.get("victory") if get_tree().current_scene else null
+	if victory == null:
+		return
+	var pulse := 0.6 + 0.4 * sin(now * FLARE_PULSE)
+	for player: int in victory.remnants:
+		if not GameConfig.is_enemy(GameConfig.local_player, player):
+			continue
+		var color := GameConfig.player_color(player).lightened(0.25)
+		for node: Node3D in victory.remnants[player]:
+			if not is_instance_valid(node) or (node is Unit and not (node as Unit).is_targetable() and (node as Unit).garrisoned_in == null) or (node is Building and (node as Building).dying):
+				continue
+			var at := to_local_point(Victory.remnant_point(node))
+			draw_circle(at, REMNANT_DOT + 1.0, Color.BLACK)
+			draw_circle(at, REMNANT_DOT, color)
+			draw_arc(at, REMNANT_RADIUS * pulse, 0.0, TAU, 24, Color(0, 0, 0, 0.7), 4.0)
+			draw_arc(at, REMNANT_RADIUS * pulse, 0.0, TAU, 24, color, 2.0)
 
 
 static func flare(point: Vector3, seconds: float) -> void:

@@ -52,7 +52,12 @@ func stop() -> void:
 
 
 func switch_category(name: String) -> void:
-	if name == category or AssetCache.manifest.get("music", {}).get(name, []).is_empty():
+	if AssetCache.manifest.get("music", {}).get(name, []).is_empty():
+		return
+	if _resume != "":
+		_resume = name
+		return
+	if name == category:
 		return
 	category = name
 	if _fade:

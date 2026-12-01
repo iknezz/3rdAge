@@ -39,6 +39,10 @@ func _ready() -> void:
 		add_child(options))
 	_button("Help & Credits", func() -> void: add_child(CreditsScreen.new()))
 	var world := get_tree().current_scene
+	if world and world.has_method("has_result") and world.call("has_result"):
+		_button("Game Summary", func() -> void:
+			close()
+			world.call("show_summary"))
 	if world and world.has_method("can_resign") and world.call("can_resign"):
 		_button("Resign", _ask_resign)
 	_button("Quit to Main Menu", _quit_to_menu)

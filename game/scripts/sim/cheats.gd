@@ -12,11 +12,14 @@ const SPEED := "speed always wins"
 const REVEALS := ["x marks the spot", "no fog"]
 const WINS := ["this is too hard", "blah blah blah"]
 const SPEED_FACTOR := 100.0
+const BOOST := "nowaybro"
+const BOOST_SHIPMENTS := 25
+const BOOST_AGE := 4
 
 
 static func is_cheat(text: String) -> bool:
 	var line := text.strip_edges().to_lower()
-	return RESOURCES.has(line) or XP.has(line) or line == SPEED or REVEALS.has(line) or WINS.has(line)
+	return RESOURCES.has(line) or XP.has(line) or line == SPEED or REVEALS.has(line) or WINS.has(line) or line == BOOST
 
 
 static func reveals(text: String) -> bool:
@@ -47,4 +50,8 @@ static func apply(text: String, player: int, world: Node) -> String:
 		if world and world.has_method("cheat_victory"):
 			world.cheat_victory(player)
 		return "victory"
+	if line == BOOST:
+		HomeCity.grant_shipments(player, BOOST_SHIPMENTS)
+		Economy.jump_to_age(player, BOOST_AGE)
+		return "+%d shipments, %s" % [BOOST_SHIPMENTS, Economy.AGE_NAMES[BOOST_AGE]]
 	return ""
