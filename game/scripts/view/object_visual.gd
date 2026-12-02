@@ -28,6 +28,8 @@ const IDLE_ANIM := "Idle"
 const STATE_IDLE := "StateIdle1_Idle"
 const STATE_PREFIX := "State"
 const STATE_IDLE_WORD := "_Idle"
+const TEAM_TWO_SIDED_SHADER := preload("res://shaders/team_color_two_sided.gdshader")
+static var _closed_materials: Dictionary = {}
 static var _still_cache: Dictionary = {}
 const STATE_MIN := 0.5
 var _states: Array[String] = []
@@ -68,6 +70,39 @@ static func limit_distance(root: Node, distance: float) -> void:
 		geometry.visibility_range_end = distance
 		geometry.visibility_range_end_margin = distance * DISTANCE_FADE
 		geometry.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+static func close_backs(root: Node) -> void:
+	for mesh_instance: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		if mesh_instance.mesh == null:
+			continue
+		for surface in mesh_instance.mesh.get_surface_count():
+			var material := mesh_instance.get_active_material(surface)
+			var closed := _two_sided(material)
+			if closed != material:
+				mesh_instance.set_surface_override_material(surface, closed)
+		if mesh_instance.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+
+
+static func _two_sided(material: Material) -> Material:
+	if material == null:
+		return material
+	var key := material.get_instance_id()
+	if _closed_materials.has(key):
+		return _closed_materials[key]
+	var closed := material
+	if material is BaseMaterial3D:
+		var base := material as BaseMaterial3D
+		if base.cull_mode == BaseMaterial3D.CULL_BACK and base.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA and base.blend_mode == BaseMaterial3D.BLEND_MODE_MIX:
+			closed = base.duplicate()
+			(closed as BaseMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+	elif material is ShaderMaterial and (material as ShaderMaterial).shader == UnitVisual.TEAM_SHADER:
+		closed = material.duplicate()
+		(closed as ShaderMaterial).shader = TEAM_TWO_SIDED_SHADER
+	_closed_materials[key] = closed
+	_closed_materials[closed.get_instance_id()] = closed
+	return closed
 
 
 func build(unit_name: String, owner_player: int, progress := 100.0, overrides := {}) -> bool:
@@ -143,6 +178,7 @@ func set_progress(progress: float) -> bool:
 		_apply_ghost()
 	else:
 		UnitVisual.apply_team_color(model, player)
+		ObjectVisual.close_backs(model)
 		if animate:
 			_start_idle()
 			_update_fires()
@@ -207,6 +243,7 @@ func _attach_components(parent: Node3D, definition: Dictionary, chosen_names: Ar
 				if node:
 					parent.add_child(node)
 					UnitVisual.apply_team_color(node, player)
+					ObjectVisual.close_backs(node)
 		for spec: Variant in chosen.get("attach", []):
 			var nested: Variant = definition.get("attachments", {}).get(str(spec.get("attachment", "")) if spec is Dictionary else "")
 			if nested is Dictionary:

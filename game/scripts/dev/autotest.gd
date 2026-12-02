@@ -410,6 +410,31 @@ const SCENARIOS := {
 		[2.0, "shot", "sky_06_rts_fog_of_war"],
 		[0.0, "quit", null],
 	],
+	"clouds": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "shot", "clouds_00_level"],
+		[0.0, "look_up", 0.45],
+		[1.0, "shot", "clouds_01_clear"],
+		[0.0, "look_up", 1.2],
+		[1.0, "shot", "clouds_02_overhead"],
+		[0.0, "sky_weather", 1],
+		[0.0, "look_up", 0.45],
+		[12.0, "shot", "clouds_03_cloudy"],
+		[0.0, "quit", null],
+	],
+	"under_buildings": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "under_shots", 4],
+		[0.0, "quit", null],
+	],
+	"under_audit": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "under_audit", true],
+		[0.0, "quit", null],
+	],
 	"stars": [
 		[0.5, "sky_hour", 23.5],
 		[0.0, "sky_weather", 0],
@@ -3915,6 +3940,18 @@ func _run() -> void:
 					WorldMap.height(hero.global_position.x, hero.global_position.z), main.field.region.navigation_mesh.get_polygon_count(), main.field.bakes])
 			"camera_shot":
 				await _camera_shot(step[2][0], step[2][1], step[2][2], step[2][3])
+			"under_audit":
+				await _under_audit(bool(step[2]))
+			"under_shots":
+				var count := 0
+				for node in get_tree().get_nodes_in_group("buildings"):
+					if count >= int(step[2]):
+						break
+					var building := node as Node3D
+					var reach: float = float(building.get("radius")) if building.get("radius") != null else 4.0
+					var base := building.global_position
+					await _camera_shot("under_%02d_%s" % [count, str(building.name).validate_filename()], base + Vector3(reach + 1.5, 0.4, reach * 0.4), base + Vector3(0.0, reach * 0.9, 0.0), 70.0)
+					count += 1
 			"hero_to":
 				_place(main.hero, Vector3(step[2].x, WorldMap.height(step[2].x, step[2].z) + 0.2, step[2].z))
 			"hero_face":
@@ -5403,6 +5440,82 @@ func _dry_grid_center(count: int) -> Vector3:
 				best_score = score
 				best = center
 	return best
+
+
+func _under_audit(with_shots: bool) -> void:
+	var owners := {}
+	var civs: Dictionary = AssetCache.manifest.get("civs", {})
+	for civ: String in civs:
+		for part: String in ["buildings", "walls"]:
+			for entry: Variant in civs[civ].get(part, []):
+				var unit_name := str(entry.get("name", "")) if entry is Dictionary else str(entry)
+				if unit_name != "" and not AssetCache.unit(unit_name).is_empty():
+					if not owners.has(unit_name):
+						owners[unit_name] = []
+					(owners[unit_name] as Array).append(civ)
+	var models := 0
+	var surfaces := 0
+	var blended := 0
+	var open: Array[String] = []
+	var seen := {}
+	for unit_name: String in owners:
+		var entries: Dictionary = AssetCache.unit(unit_name).get("models", {})
+		for file: String in entries:
+			var gltf := str(entries[file].get("gltf", ""))
+			if gltf == "" or seen.has(gltf):
+				continue
+			seen[gltf] = true
+			var node := AssetCache.instantiate(gltf)
+			if node == null:
+				continue
+			models += 1
+			UnitVisual.apply_team_color(node, GameConfig.LOCAL_PLAYER)
+			ObjectVisual.close_backs(node)
+			for mesh_instance: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+				for surface in mesh_instance.mesh.get_surface_count():
+					surfaces += 1
+					var material := mesh_instance.get_active_material(surface)
+					var base := material as BaseMaterial3D
+					if base and base.cull_mode == BaseMaterial3D.CULL_DISABLED:
+						continue
+					if material is ShaderMaterial and [ObjectVisual.TEAM_TWO_SIDED_SHADER, UnitVisual.TEAM_CUTOUT_SHADER].has((material as ShaderMaterial).shader):
+						continue
+					if base and (base.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA or base.blend_mode != BaseMaterial3D.BLEND_MODE_MIX):
+						blended += 1
+						continue
+					open.append("%s %s/%s[%d] %s" % [unit_name, file.get_file(), mesh_instance.name, surface, material.get_class() if material else "no material"])
+			node.free()
+	print("AUTOTEST under audit: %d civs, %d buildings, %d models, %d surfaces, %d blended left one-sided, %d still open" % [civs.size(), owners.size(), models, surfaces, blended, open.size()])
+	for line in open:
+		print("AUTOTEST under audit open: %s" % line)
+	if not with_shots:
+		return
+	var names := owners.keys()
+	names.sort()
+	var at := Vector3(0.0, 300.0, 0.0)
+	for unit_name: String in names:
+		for civ: String in owners[unit_name]:
+			var visual := ObjectVisual.new()
+			get_tree().current_scene.add_child(visual)
+			visual.global_position = at
+			if not visual.build(unit_name, GameConfig.LOCAL_PLAYER, 100.0, {"Civ": civ}) or visual.model == null:
+				visual.queue_free()
+				continue
+			var key := "%s|%s" % [unit_name, visual.model_file]
+			if seen.has(key):
+				visual.free()
+				continue
+			seen[key] = true
+			var box := AABB()
+			var first := true
+			for mesh_instance: MeshInstance3D in visual.find_children("*", "MeshInstance3D", true, false):
+				var part := mesh_instance.global_transform * mesh_instance.get_aabb()
+				box = part if first else box.merge(part)
+				first = false
+			var reach := maxf(maxf(box.size.x, box.size.z) * 0.5, 1.0)
+			var middle := box.get_center()
+			await _camera_shot("audit_%s_%s" % [unit_name.validate_filename(), civ.validate_filename()], Vector3(middle.x + reach * 1.5, box.position.y - reach * 0.35, middle.z + reach * 0.9), middle, 60.0)
+			visual.free()
 
 
 func _camera_shot(label: String, from: Vector3, target: Vector3, fov: float) -> void:

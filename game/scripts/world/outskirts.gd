@@ -3,7 +3,7 @@ extends Node3D
 
 const RINGS := [0.0, 1.5, 4.0, 8.0, 14.0, 22.0, 32.0, 45.0, 62.0, 84.0, 112.0, 148.0, 192.0, 245.0, 310.0]
 const BORDER_STEP := 3.0
-const MOUNTAIN_HEIGHT := 42.0
+const MOUNTAIN_HEIGHT := 90.0
 const MOUNTAIN_START := 6.0
 const MOUNTAIN_FULL := 150.0
 const RIDGE_FREQUENCY := 0.012

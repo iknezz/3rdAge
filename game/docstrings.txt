@@ -1049,6 +1049,7 @@ world/sky_cycle.gd (SkyCycle), shaders/sky.gdshader
     A day of 24 minutes by default (Options: Day and night, Day length, Weather). The sun rises at 6:00 and
     sets at 19:00; a moon light (no shadows) takes over at night. The sky shader draws the gradient, the
     sun and moon discs, stars at night and fbm clouds whose coverage and darkness follow the weather.
+    (Cloud noise: see "Soft clouds and closed buildings".)
     Stars: the sky above the horizon is split into cells; about one cell in 77 holds a star at a random
     spot inside it, drawn as a soft dot one to one and a half pixels wide (sized with fwidth, so the same
     on any resolution), with its own brightness and a slow twinkle. hash_stable is a sine-free hash: the
@@ -2196,7 +2197,7 @@ scripts/world/outskirts.gd (Outskirts)
     Land beyond the playable map, so the world does not end at a cliff of nothing. A skirt mesh is
     extruded from the map border (a point every 3 m, the heights sampled just inside the edge) through
     rings at growing distances out to 310 m, so it meets the terrain without cracks. Where the border is
-    land it rises into mountains: MOUNTAIN_HEIGHT (42 m) of ridged noise, starting after 6 m and full
+    land it rises into mountains: MOUNTAIN_HEIGHT (90 m; 42 m until 2026-12-02) of ridged noise, starting after 6 m and full
     after 150 m. Where the border is water (smoothed over 12 border points, so coasts blend) the sea floor
     sinks SEA_DEPTH below the water within SEA_SLOPE (20 m) and an ocean ring continues at the border's
     water level with the map's water material and its average water colour. Where land and water share
@@ -4153,3 +4154,36 @@ autotest sky_sudden_death (dev/faction_test.gd "cheats" step)
     running, then sudden death: 40 hits by a bot Musketeer on the player's Settlers and 40 hero hits on bot
     Settlers must each kill 10 to 30, 20 hits by the player's own Musketeer none, hero hits on 10 bot Houses
     must destroy 2 to 8, and after switching it off 20 hero hits kill none.
+
+Soft clouds and closed buildings (2026-12-02; shaders/sky.gdshader, shaders/team_color_two_sided.gdshader, view/object_visual.gd close_backs(), _two_sided())
+    Clouds: the old cloud noise was value noise on the sin() hash, which this GPU evaluates unevenly (the same
+    fault that once drew stars in pairs); the noise cells showed as hard-edged tilted rectangles in the sky.
+    sky.gdshader now has no sin() hash at all. gradient(cell) turns hash_stable into a unit direction per cell
+    (cells wrap every NOISE_PERIOD so the hash input stays small); noise(p) is gradient noise with the quintic
+    fade, scaled into 0..1; fbm(p, detail) adds six octaves, each turned by OCTAVE_TURN (a 37 degree rotation)
+    and shifted so no octave lines up with the grid of another, and divides by the summed weight. detail fades
+    the four finest octaves out towards the horizon, where one pixel covers many cells and they would shimmer.
+    sky(): the cloud plane position is pushed by two extra fbm lookups (warp) so the clouds get drawn-out,
+    curled shapes; edge is the density where cloud starts (0.66 at no coverage, 0.34 at full), cover rises
+    over 0.2 of density for a soft rim, and body darkens the thick middle to 72 % for some depth.
+    Buildings: the original models are made for the top-down camera, so walls, roofs and eaves have faces on
+    the outside only; from the hero views you looked through them from below or from inside. close_backs(root)
+    runs after apply_team_color on every ObjectVisual model and its attachments: each surface's material is
+    swapped for a copy that draws both sides (_two_sided: a duplicate with CULL_DISABLED for standard
+    materials that are opaque or cut-out and not additive; the team colour material gets the same parameters
+    on team_color_two_sided.gdshader, which is team_color.gdshader with cull_disabled). Copies are cached per
+    source material in _closed_materials, so units, which share the originals, keep back-face culling.
+    Meshes that cast shadows cast them from both sides too, so no light leaks into a building through a
+    roof seen from behind. Blended materials (glows, emblems) and the placement ghost are left alone.
+autotest clouds, under_buildings
+    clouds: noon shots level, looking up and overhead in clear weather, then after 12 s of cloudy weather.
+    under_buildings: the "under_shots" step puts the camera at the foot of the first N buildings, looking up
+    at the roof, one shot each.
+autotest under_audit (dev/autotest.gd _under_audit(with_shots))
+    Checks the closed buildings over every nation. Collects every building and wall name of every civ in the
+    asset cache manifest, loads every model file of each (all civ, age and damage variants, each gltf once),
+    applies team colour and close_backs as ObjectVisual does, and counts surfaces that still draw one side
+    only: "blended" are see-through or additive materials left alone on purpose, "still open" is the failure
+    count (each one is listed). With shots it then builds each building once per distinct model among its
+    civs, 300 m up in the air, and photographs it from below its base (audit_<building>_<civ>.png), so any
+    hole shows as sky.
