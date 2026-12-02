@@ -46,6 +46,8 @@ func _ready() -> void:
 
 
 func follow(unit: Unit, direct: DirectController) -> void:
+	if target and target != unit and is_instance_valid(target) and target.visual:
+		target.visual.set_first_person(false)
 	target = unit
 	controller = direct
 	_apply_mode()

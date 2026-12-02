@@ -875,6 +875,14 @@ func cancel_last() -> void:
 		train_elapsed = 0.0
 
 
+func cancel_all() -> void:
+	if puppet:
+		Net.request_cancel_all(self)
+		return
+	while not queue.is_empty():
+		cancel_last()
+
+
 func queued_population() -> int:
 	var total := 0
 	for queued: String in queue:

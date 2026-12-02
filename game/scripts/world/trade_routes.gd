@@ -31,6 +31,10 @@ const SOCKET_GAP := 1.5
 const SOCKET_EXTRA_STEPS := 4
 const SOCKET_STEP := 1.0
 const SOCKET_ALIGN_REACH := 25.0
+const SOCKET_DRY_PROBES := 12
+const SOCKET_DRY_MARGIN := 1.0
+const SOCKET_SLIDE_STEPS := 16
+const SOCKET_SLIDE_STEP := 3.0
 const SOCKET_FRONT_TURN := 0.0
 
 var data: Dictionary = {}
@@ -138,6 +142,47 @@ static func socket_clearance() -> float:
 	return Placement.footprint(POST) + RAIL_HALF_WIDTH * GameConfig.AOE3_UNIT_SCALE + SOCKET_GAP
 
 
+static func _line_position(lines: Array[PackedVector2Array], flat: Vector2) -> Array:
+	var best: Array = [INF, -1, 0.0]
+	for index in lines.size():
+		var line := lines[index]
+		var walked := 0.0
+		for k in line.size() - 1:
+			var a := line[k]
+			var segment := line[k + 1] - a
+			var t := clampf((flat - a).dot(segment) / maxf(segment.length_squared(), 0.0001), 0.0, 1.0)
+			var distance := flat.distance_to(a + segment * t)
+			if distance < float(best[0]):
+				best = [distance, index, walked + segment.length() * t]
+			walked += segment.length()
+	return best
+
+
+static func _line_point(line: PackedVector2Array, along: float) -> Array:
+	var walked := 0.0
+	for k in line.size() - 1:
+		var segment := line[k + 1] - line[k]
+		var length := segment.length()
+		if along <= walked + length and length > 0.0001:
+			return [line[k] + segment * ((along - walked) / length), Vector2(-segment.y, segment.x).normalized()]
+		walked += length
+	return []
+
+
+static func socket_fits(lines: Array[PackedVector2Array], flat: Vector2, clearance: float) -> bool:
+	var half := WorldMap.half_extents()
+	var reach := Placement.footprint(POST)
+	if absf(flat.x) >= half.x - reach or absf(flat.y) >= half.y - reach:
+		return false
+	if WorldMap.is_water(flat.x, flat.y):
+		return false
+	for k in SOCKET_DRY_PROBES:
+		var probe := flat + Vector2.from_angle(TAU * k / SOCKET_DRY_PROBES) * (reach + SOCKET_DRY_MARGIN)
+		if WorldMap.is_water(probe.x, probe.y):
+			return false
+	return float(_nearest_on_lines(lines, flat)[0]) >= clearance - 0.01
+
+
 static func socket_spot(at: Vector3) -> Vector3:
 	var lines := _lines_for_sockets()
 	if lines.is_empty():
@@ -145,19 +190,26 @@ static func socket_spot(at: Vector3) -> Vector3:
 	var clearance := socket_clearance()
 	var flat := Vector2(at.x, at.z)
 	var nearest := _nearest_on_lines(lines, flat)
-	if float(nearest[0]) >= clearance:
+	if float(nearest[0]) > SOCKET_ALIGN_REACH or socket_fits(lines, flat, clearance):
 		return at
 	var on: Vector2 = nearest[1]
 	var away: Vector2 = (flat - on).normalized() if float(nearest[0]) > 0.05 else nearest[2]
-	var half := WorldMap.half_extents()
-	for side: float in [1.0, -1.0]:
-		for step in SOCKET_EXTRA_STEPS + 1:
-			var candidate := on + away * side * (clearance + step * SOCKET_STEP)
-			if absf(candidate.x) >= half.x or absf(candidate.y) >= half.y or WorldMap.is_water(candidate.x, candidate.y):
-				continue
-			if float(_nearest_on_lines(lines, candidate)[0]) < clearance - 0.01:
-				continue
-			return Vector3(candidate.x, WorldMap.height(candidate.x, candidate.y), candidate.y)
+	var position := _line_position(lines, flat)
+	var line := lines[int(position[1])]
+	for slide in SOCKET_SLIDE_STEPS * 2 + 1:
+		var offset := ceili(slide / 2.0) * SOCKET_SLIDE_STEP * (1.0 if slide % 2 == 1 else -1.0)
+		var found := _line_point(line, float(position[2]) + offset)
+		if found.is_empty():
+			continue
+		var base: Vector2 = found[0]
+		var normal: Vector2 = found[1]
+		if normal.dot(away) < 0.0:
+			normal = -normal
+		for side: float in [1.0, -1.0]:
+			for step in SOCKET_EXTRA_STEPS + 1:
+				var candidate := base + normal * side * (clearance + step * SOCKET_STEP)
+				if socket_fits(lines, candidate, clearance):
+					return Vector3(candidate.x, WorldMap.height(candidate.x, candidate.y), candidate.y)
 	return at
 
 

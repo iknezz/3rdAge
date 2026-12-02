@@ -329,7 +329,8 @@ Builds what a unit looks like from its manifest:
   one set per frame, in this order: the playing action's set (attack, reload, hit reaction) until its clip
   ends; the death/knockout/recover clip's set when not alive; the ready stance's set while aiming; else the
   set of the current locomotion clip (idle/walk/run). The body variant's attachments (the hat) are always
-  shown. Head attachments go to render layer 2 (hidden in first person).
+  shown. Head attachments are hidden in first person on the unit the camera sits in only (see
+  set_first_person below).
   The attachment's from_bone is placed on the unit's to_bone. When the attachment model has no bone of that
   name (the musket asks for Bip01_AttachRt, its bones are bone_gun and explorer_musket) its root bone is used
   instead: every attachment model's root bone (bone_hat, bone_sword, bone_gun) is its grip frame, and
@@ -422,7 +423,7 @@ Builds what a unit looks like from its manifest:
   musket by the upper barrel with the rammer at the muzzle, which reads fine. It eases in and out at 6/s
   with the aim amount. The off-hand musket in the sword stance (an attachment of the ranged weapon on
   another bone, found by _find_weapon_keys) is pushed 0.25 m backwards in the body's frame so it rests on
-  the shoulder instead of crossing the face, and is drawn on render layer 2 so first person never shows it.
+  the shoulder instead of crossing the face, and is hidden in the unit's own first-person view.
 - head_global_position() and muzzle positions go through _posed_origin, which applies the AimOffset rotation
   by hand: Skeleton3D restores the unmodified poses after the modifiers run, so get_bone_global_pose outside
   a modifier never includes them. Without this the first-person camera stayed where the unbent head was
@@ -4350,3 +4351,82 @@ scripts/dev/autotest.gd
     Market centre (now 6.7 m away, on the edge; before the carve it was the centre itself) and the path
     across; drops the bot inside the Market rectangle, orders it away and traces it leaving and walking
     round (bit false inside, true after).
+
+Hats of other units stay on in first person
+===========================================
+Head attachments (the Musketeer, Crossbowman and Pikeman hats, the hat a Skirmisher gets with Guard
+Skirmishers) and the stowed off-hand musket used to sit on render layer RENDER_FIRST_PERSON_HIDDEN on every
+unit, so the first-person camera, which leaves that layer out, dropped them from the whole army, not only
+from the unit it sits in.
+
+scripts/view/unit_visual.gd
+  _first_person, _own_view_hidden, _own_view_layers: whether the camera sits in this unit, the visuals to
+    hide then, and the layers each had before.
+  _hide_in_own_view(node): notes every VisualInstance3D under node; moves it to the hidden layer right away
+    when the unit is already in first person (attachments are created lazily as clips register).
+  _find_weapon_keys, _add_attachment_model: call _hide_in_own_view instead of setting the layer.
+  set_first_person(enabled): besides the head hider, moves the noted visuals to the hidden layer or back to
+    their own layers.
+
+scripts/view/camera_rig.gd
+  follow(): when the camera moves to another unit, the previous one leaves first person first, so its head
+    and hat come back.
+
+scripts/dev/autotest.gd
+  _head_visuals(unit): the visuals of the visible attachments on the head bone or below it.
+  strelet_hats: 12 Strelets in front of the hero, plain, Veteran and Guard, in third and first person; prints
+    how many head models the camera draws (Strelets have none, the hat is part of the body), then the same
+    count for every other unit on the map (Musketeer 18 of 18; 0 of 18 before).
+  german_hats: two each of Skirmisher, Uhlan, Dopplesoldner, Crossbowman, Pikeman, WarWagon, Musketeer and
+    Hussar as Germans, through the Veteran, Guard and Imperial upgrades that exist, in third and first
+    person; prints drawn and total head models per unit (all drawn in both views; before, none in first
+    person).
+
+Stop all: empty a whole training queue
+======================================
+Cancel takes one entry off the end of a queue. Stop all, shown next to it once two or more entries wait,
+empties the queue and refunds every entry, the one in progress included.
+
+scripts/sim/building.gd
+  cancel_all(): cancel_last() until the queue is empty (so refunds and the train_elapsed reset are the
+    same code); a client asks the host instead.
+scripts/sim/unit.gd
+  cancel_all_training(): the same for a unit that trains (cancel_training() until empty).
+scripts/net/net.gd
+  request_cancel_all, request_unit_cancel_all / _cancel_all, _unit_cancel_all: the client's request and the
+    host's handler, allowed only for the sender's own building or unit.
+scripts/view/console.gd
+  STOP_LABEL, LABEL_TIPS: the button's text and the tooltips of Cancel and Stop all.
+  command entries: "Stop all" after "Cancel" for a building and for a training unit.
+scripts/dev/autotest.gd
+  round8: queues three entries (7 settlers) at the town center and three upgrades at a Market placed for
+    the test, calls cancel_all on both and prints the queues, whether the upgrades still count as queued,
+    whether they can be researched again, and the stock before queuing, after queuing and after stopping.
+    Units and upgrades share one queue per building (upgrades are "tech:" entries), so the same call
+    covers both.
+
+Trade post sockets keep out of the water
+========================================
+socket_spot() used to keep a socket that stood far enough from the track even when it stood in water, and
+when it moved one it only asked whether the centre of the new spot was dry. On New England the socket on
+the strip between the two lakes ended up with its edge in the lake.
+
+scripts/world/trade_routes.gd
+  SOCKET_DRY_PROBES, SOCKET_DRY_MARGIN: 12 points on a circle one metre outside the trading post's footprint
+    that must be dry as well as the centre.
+  SOCKET_SLIDE_STEPS, SOCKET_SLIDE_STEP: how far the search slides along the track when neither side fits
+    where the socket is: 16 steps of 3 m each way.
+  socket_fits(lines, flat, clearance): inside the map by the footprint, centre and circle dry, and at least
+    the clearance from every drawn route.
+  _line_position(lines, flat): the route line nearest to a point and the distance along it.
+  _line_point(line, along): the point at that distance along a line and the normal there.
+  socket_spot(at): a socket further than SOCKET_ALIGN_REACH from every route, or one that fits, stays. Any
+    other is put beside the track: first on its own side, then on the other side, each from the clearance
+    outwards in SOCKET_EXTRA_STEPS; when neither fits, the same is tried 3 m further along the track, then
+    3 m back, 6 m on, and so on. socket_place() turns it to face the track as before, so it stands parallel
+    to the rails.
+scripts/dev/autotest.gd
+  socket_water (--map=<id>): for every socket within SOCKET_ALIGN_REACH of a route prints how many were
+    moved, how many are closer than the clearance and which touch water (centre plus 16 points on the
+    footprint), then builds a trading post on the first wet or far-moved one and takes a picture from
+    above. 16 random maps: none touch water (New England had one, 4 of 17 points wet, before).

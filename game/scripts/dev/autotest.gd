@@ -348,6 +348,18 @@ const SCENARIOS := {
 		[1.0, "strelet_sounds", null],
 		[0.0, "quit", null],
 	],
+	"strelet_hats": [
+		[1.0, "strelet_hats", null],
+		[0.0, "quit", null],
+	],
+	"german_hats": [
+		[1.0, "german_hats", null],
+		[0.0, "quit", null],
+	],
+	"socket_water": [
+		[1.0, "socket_water", null],
+		[0.0, "quit", null],
+	],
 	"socket_clearance": [
 		[2.0, "train_setup", null],
 		[1.0, "socket_clearance", null],
@@ -2652,8 +2664,14 @@ func _run() -> void:
 				await _camp_lights_test()
 			"socket_clearance":
 				await _socket_clearance_test()
+			"socket_water":
+				await _socket_water_test()
 			"strelet_sounds":
 				await _strelet_sounds_test()
+			"strelet_hats":
+				await _strelet_hats_test()
+			"german_hats":
+				await _german_hats_test()
 			"wagon_resume":
 				await _wagon_resume_test()
 			"start_crates":
@@ -7422,6 +7440,24 @@ func _round8_extra() -> void:
 	var before_count := Economy.count_of(player, villager)
 	home.cancel_last()
 	print("AUTOTEST round8 batch cancel: queue %s" % str(home.queue))
+	var kinds := ["Food", "Wood", "Gold"]
+	var shop: Building = main.place_building("Market", home.global_position + Vector3(16.0, 0.0, 8.0), player, true)
+	await _wait(0.3)
+	var stock_start := kinds.map(func(kind: String) -> float: return roundf(Economy.amount(player, kind)))
+	var upgrades: Array[String] = []
+	for tech: String in shop.techs_offered():
+		if upgrades.size() < 3 and shop.research(tech) == "":
+			upgrades.append(tech)
+	home.train(villager, Building.STACK_SIZE)
+	home.train(villager, 1)
+	var stock_queued := kinds.map(func(kind: String) -> float: return roundf(Economy.amount(player, kind)))
+	print("AUTOTEST round8 stop all: town center queue %s, market queue %s, upgrades counted as queued %s" % [str(home.queue), str(shop.queue), str(upgrades.map(func(tech: String) -> bool: return Techs.is_queued(player, tech)))])
+	home.cancel_all()
+	shop.cancel_all()
+	var stock_after := kinds.map(func(kind: String) -> float: return roundf(Economy.amount(player, kind)))
+	print("AUTOTEST round8 stop all: queues now %s and %s, elapsed %.1f and %.1f, upgrades still queued %s, problems researching again %s" % [str(home.queue), str(shop.queue), home.train_elapsed, shop.train_elapsed,
+		str(upgrades.map(func(tech: String) -> bool: return Techs.is_queued(player, tech))), str(upgrades.map(func(tech: String) -> String: return Techs.problem(player, tech)))])
+	print("AUTOTEST round8 stop all: stock %s -> %s -> %s" % [str(stock_start), str(stock_queued), str(stock_after)])
 	var worker: Unit = main.spawn_settler(main.town_center.global_position + Vector3(10.0, 0.0, -10.0), player)
 	var raider: Unit = main.spawn("Musketeer", worker.global_position + Vector3(3.0, 0.0, 0.0), {}, 2)
 	await _wait(0.4)
@@ -8185,6 +8221,102 @@ func _leader_slide_test() -> void:
 	print("AUTOTEST leader slide: hero with %d followers drifted %.2f m in 5 s; AI leader with %d followers drifted %s m (per second), %.2f m in 4 s after a walk" % [squad.size(), hero_drift, party.size(), str(samples), after_stop])
 
 
+func _head_visuals(unit: Unit) -> Array:
+	var visual: UnitVisual = unit.visual
+	var found: Array = []
+	for holder: Node in visual.skeleton.get_children():
+		if holder is BoneAttachment3D and holder.visible and visual.call("_is_under", (holder as BoneAttachment3D).bone_idx, visual.head_bone):
+			found.append_array(holder.find_children("*", "VisualInstance3D", true, false))
+	return found
+
+
+func _german_hats_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var forward := -hero.global_basis.z.normalized()
+	var side := hero.global_basis.x.normalized()
+	var names := ["Skirmisher", "Uhlan", "Dopplesoldner", "Crossbowman", "Pikeman", "WarWagon", "Musketeer", "Hussar"]
+	var squad: Array[Unit] = []
+	for index in names.size():
+		if AssetCache.unit(names[index]).is_empty():
+			print("AUTOTEST german hats: no unit %s" % names[index])
+			continue
+		for copy in 2:
+			var unit: Unit = main.spawn(names[index], hero.global_position + forward * (3.0 + copy * 1.8) + side * (index - 3.5) * 1.5, {"Civ": "germans"}, me)
+			unit.set_controller(AIController.new())
+			squad.append(unit)
+	await _wait(1.0)
+	var stages := ["", "Veteran", "Guard", "Imperial"]
+	var groups := ["Skirmishers", "Uhlans", "Dopplesoldners", "Crossbowmen", "Pikemen", "WarWagons", "Musketeers", "Hussars"]
+	for stage: String in stages:
+		var applied: Array[String] = []
+		if stage != "":
+			for group: String in groups:
+				if not Techs.entry(stage + group).is_empty():
+					Techs.activate(me, stage + group, false)
+					applied.append(stage + group)
+			await _wait(1.5)
+		for mode: int in [CameraRig.Mode.THIRD_PERSON, CameraRig.Mode.FIRST_PERSON]:
+			main.rig.set_mode(mode)
+			await _wait(1.2)
+			var mask: int = main.rig.camera.cull_mask
+			var census := {}
+			for unit: Unit in squad:
+				var counts: Array = census.get(unit.unit_name, [0, 0])
+				for visual: VisualInstance3D in _head_visuals(unit):
+					counts[1] += 1
+					counts[0] += 1 if visual.layers & mask else 0
+				census[unit.unit_name] = counts
+			print("AUTOTEST german hats: stage '%s' (%s) mode %d: head models [drawn, total] %s" % [stage, ", ".join(applied), mode, str(census)])
+			await _shot("german_hats_%s_mode_%d" % [stage.to_lower(), mode])
+	main.rig.set_mode(CameraRig.Mode.THIRD_PERSON)
+
+
+func _strelet_hats_test() -> void:
+	var me := GameConfig.local_player
+	var hero: Unit = main.hero
+	var forward := -hero.global_basis.z.normalized()
+	var side := hero.global_basis.x.normalized()
+	var squad: Array[Unit] = []
+	for index in 12:
+		var unit: Unit = main.spawn("Strelet", hero.global_position + forward * (2.5 + (index / 6) * 1.5) + side * ((index % 6) - 2.5) * 1.1, {"Civ": "russians"}, me)
+		unit.set_controller(AIController.new())
+		squad.append(unit)
+	await _wait(1.0)
+	for tech: String in ["", "VeteranStrelets", "GuardStrelets"]:
+		if tech != "":
+			Techs.activate(me, tech)
+			await _wait(1.5)
+		for mode: int in [CameraRig.Mode.THIRD_PERSON, CameraRig.Mode.FIRST_PERSON]:
+			main.rig.set_mode(mode)
+			await _wait(1.2)
+			var mask: int = main.rig.camera.cull_mask
+			var drawn := 0
+			var total := 0
+			for unit: Unit in squad:
+				for visual: VisualInstance3D in _head_visuals(unit):
+					total += 1
+					drawn += 1 if visual.layers & mask else 0
+			var own := _head_visuals(hero)
+			var own_drawn := own.filter(func(visual: VisualInstance3D) -> bool: return visual.layers & mask != 0).size()
+			print("AUTOTEST strelet hats: tech '%s' mode %d: strelet head models drawn %d of %d; hero's own drawn %d of %d" % [tech, mode, drawn, total, own_drawn, own.size()])
+			await _shot("strelet_hats_%s_mode_%d" % [tech.to_lower(), mode])
+	main.rig.set_mode(CameraRig.Mode.FIRST_PERSON)
+	await _wait(1.2)
+	var census := {}
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit == hero or unit.visual == null or unit.visual.skeleton == null:
+			continue
+		var counts: Array = census.get(unit.unit_name, [0, 0])
+		for visual: VisualInstance3D in _head_visuals(unit):
+			counts[1] += 1
+			counts[0] += 1 if visual.layers & main.rig.camera.cull_mask else 0
+		census[unit.unit_name] = counts
+	print("AUTOTEST strelet hats: other units' head models drawn in first person [drawn, total]: %s" % str(census))
+	main.rig.set_mode(CameraRig.Mode.THIRD_PERSON)
+
+
 func _strelet_sounds_test() -> void:
 	var me := GameConfig.local_player
 	var hero: Unit = main.hero
@@ -8205,6 +8337,44 @@ func _strelet_sounds_test() -> void:
 	var names := Sfx.played.keys()
 	names.sort()
 	print("AUTOTEST strelet sounds: attack voice set '%s', spoke %s; played %s" % [voice_set, spoke, ", ".join(names.map(func(key: String) -> String: return "%s x%d" % [key, Sfx.played[key]]))])
+
+
+func _socket_water_test() -> void:
+	var routes: TradeRoutes = main.trade_routes
+	var clearance := TradeRoutes.socket_clearance()
+	var reach := Placement.footprint(TradeRoutes.POST)
+	var wet: Array[String] = []
+	var close := 0
+	var moved := 0
+	var total := 0
+	var worst := Vector3.INF
+	for obj: Dictionary in WorldMap.data.objects:
+		if int(obj.get("player", 0)) != 0 or not Techs.types_of(str(obj.get("proto", ""))).has("tradepostsocket"):
+			continue
+		var original: Vector3 = WorldMap.data.to_world(obj["at"])
+		var at: Vector3 = TradeRoutes.socket_spot(original)
+		var gap := INF
+		for route: Dictionary in routes.routes:
+			gap = minf(gap, routes._project(route, at).y)
+		if gap > TradeRoutes.SOCKET_ALIGN_REACH:
+			continue
+		total += 1
+		moved += 1 if at.distance_to(original) > 0.1 else 0
+		close += 1 if gap < clearance - 0.05 else 0
+		var soaked := 1 if WorldMap.is_water(at.x, at.z) else 0
+		for k in 16:
+			var probe := Vector2(at.x, at.z) + Vector2.from_angle(TAU * k / 16.0) * reach
+			soaked += 1 if WorldMap.is_water(probe.x, probe.y) else 0
+		if soaked > 0:
+			wet.append("(%.0f, %.0f) %d/17 wet, moved %.1f m" % [at.x, at.z, soaked, at.distance_to(original)])
+			worst = at
+		elif at.distance_to(original) > clearance and worst == Vector3.INF:
+			worst = at
+	print("AUTOTEST socket water %s: %d route sockets, %d moved, %d closer than the clearance, %d touching water %s" % [MatchSetup.map_id, total, moved, close, wet.size(), str(wet)])
+	if worst != Vector3.INF:
+		main.place_building(TradeRoutes.POST, worst, GameConfig.local_player, true, float(TradeRoutes.socket_place(worst, 0.0)[1]))
+		await _wait(0.5)
+		await _camera_shot("socket_water_%s" % MatchSetup.map_id, worst + Vector3(0.0, 45.0, 0.5), worst, 55.0)
 
 
 func _socket_clearance_test() -> void:

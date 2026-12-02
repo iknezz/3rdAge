@@ -40,6 +40,8 @@ const PORTRAIT := 64.0
 const WORK_ROW_TOPS := [90.0, 121.0]
 const WORK_ROW_HEIGHT := 28.0
 const QUEUE_TOP := 153.0
+const STOP_LABEL := "Stop all"
+const LABEL_TIPS := {"Cancel": "Cancel the last queued entry and get its cost back", "Stop all": "Stop the whole queue and get every cost back"}
 const ABILITY_SIZE := 26.0
 const TEXT_GAP := 8.0
 const BELL_ICON := "textures/ui/banners/banner_townbell.png"
@@ -673,6 +675,8 @@ func _update_grid() -> void:
 					session.notice.emit("Can't advance: %s" % problem)})
 		if not building.queue.is_empty():
 			entries.append({"label": "Cancel", "action": building.cancel_last})
+			if building.queue.size() > 1:
+				entries.append({"label": STOP_LABEL, "action": building.cancel_all})
 		if Ransom.offered_at(building.unit_name):
 			var ransom_problem := Ransom.problem(building, session.hero)
 			entries.insert(mini(RANSOM_SLOT, entries.size()), {"ransom": true, "label": "Ransom|" + ransom_problem, "cost": Ransom.cost(player),
@@ -723,6 +727,8 @@ func _update_grid() -> void:
 						session.notice.emit("Can't train %s: %s" % [_display(trained), problem])})
 			if not trainer.train_queue.is_empty():
 				entries.append({"label": "Cancel", "action": trainer.cancel_training})
+				if trainer.train_queue.size() > 1:
+					entries.append({"label": STOP_LABEL, "action": trainer.cancel_all_training})
 	var owner_id := building.get_instance_id() if building else 0
 	if owner_id != _page_owner:
 		_page_owner = owner_id
@@ -826,7 +832,7 @@ func _update_grid() -> void:
 			else:
 				cell.texture_normal = _icon(unit_name) if unit_name != "" else UiArt.texture("art/ui/ingame/ingame/button")
 				_cell_labels[index].text = "" if unit_name != "" else str(entry.get("label", ""))
-				cell.tooltip_text = ("%s\n%s" % [_display(unit_name), Economy.cost_text(entry["cost"])]) if unit_name != "" else str(entry.get("label", ""))
+				cell.tooltip_text = ("%s\n%s" % [_display(unit_name), Economy.cost_text(entry["cost"])]) if unit_name != "" else str(LABEL_TIPS.get(str(entry.get("label", "")), entry.get("label", "")))
 				if int(entry.get("batch", 1)) > 1:
 					cell.tooltip_text += "\nTrains %d at once" % int(entry["batch"])
 					_cell_labels[index].text = "x%d" % int(entry["batch"])

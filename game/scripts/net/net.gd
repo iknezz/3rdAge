@@ -290,6 +290,14 @@ func request_cancel(building: Building) -> void:
 	_cancel.rpc_id(1, id_of(building))
 
 
+func request_cancel_all(building: Building) -> void:
+	_cancel_all.rpc_id(1, id_of(building))
+
+
+func request_unit_cancel_all(trainer: Unit) -> void:
+	_unit_cancel_all.rpc_id(1, id_of(trainer))
+
+
 func request_ransom(building: Building) -> void:
 	_ransom_request.rpc_id(1, id_of(building))
 
@@ -897,6 +905,20 @@ func _cancel(id: int) -> void:
 	var building := node_of(id) as Building
 	if is_host() and _owned_by_sender(building):
 		building.cancel_last()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _cancel_all(id: int) -> void:
+	var building := node_of(id) as Building
+	if is_host() and _owned_by_sender(building):
+		building.cancel_all()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _unit_cancel_all(id: int) -> void:
+	var trainer := node_of(id) as Unit
+	if is_host() and _owned_by_sender(trainer):
+		trainer.cancel_all_training()
 
 
 @rpc("any_peer", "call_remote", "reliable")

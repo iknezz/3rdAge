@@ -108,6 +108,9 @@ var _synced: Array[Dictionary] = []
 var _attach_models: Dictionary = {}
 var _ranged_keys: Array = []
 var _stowed_keys: Array = []
+var _first_person := false
+var _own_view_hidden: Array[VisualInstance3D] = []
+var _own_view_layers: Array[int] = []
 var _ready_push := 0.0
 var _anim_attach: Dictionary = {}
 var _body_keys: Array[String] = []
@@ -322,8 +325,7 @@ func _find_weapon_keys(combat: Combat) -> void:
 				_stowed_keys.append(key)
 	for key: String in _stowed_keys:
 		for entry: Array in _attach_models.get(key, []):
-			for visual: VisualInstance3D in (entry[0] as Node).find_children("*", "VisualInstance3D", true, false):
-				visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
+			_hide_in_own_view(entry[0] as Node)
 
 
 func finish(walk_speed: float, run_speed: float) -> void:
@@ -757,6 +759,11 @@ func portrait() -> Texture2D:
 func set_first_person(enabled: bool) -> void:
 	if head_hider:
 		head_hider.active = enabled
+	_first_person = enabled
+	for index in _own_view_hidden.size():
+		var visual := _own_view_hidden[index]
+		if is_instance_valid(visual):
+			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN) if enabled else _own_view_layers[index]
 
 
 func head_global_position() -> Vector3:
@@ -1316,9 +1323,18 @@ func _add_attachment_model(holder: Node3D, file: String, from_bone_name: String,
 			for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
 				visual.layers = GameConfig.layer_bit(GameConfig.RENDER_RTS_ONLY)
 	if on_head:
-		for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
-			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
+		_hide_in_own_view(node)
 	return node
+
+
+func _hide_in_own_view(node: Node) -> void:
+	for visual: VisualInstance3D in node.find_children("*", "VisualInstance3D", true, false):
+		if _own_view_hidden.has(visual):
+			continue
+		_own_view_hidden.append(visual)
+		_own_view_layers.append(visual.layers)
+		if _first_person:
+			visual.layers = GameConfig.layer_bit(GameConfig.RENDER_FIRST_PERSON_HIDDEN)
 
 
 static func apply_team_color(root: Node, owner_player: int) -> void:

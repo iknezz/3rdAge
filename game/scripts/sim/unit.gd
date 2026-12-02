@@ -1037,6 +1037,14 @@ func cancel_training() -> void:
 	Economy.invalidate_counts()
 
 
+func cancel_all_training() -> void:
+	if puppet:
+		Net.request_unit_cancel_all(self)
+		return
+	while not train_queue.is_empty():
+		cancel_training()
+
+
 func queued_population() -> int:
 	var total := 0
 	for queued: String in train_queue:
