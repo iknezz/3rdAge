@@ -23,16 +23,15 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.16**
-> - 🎯 **Shoot and walk through the gaps:** buildings are solid only where their walls, roofs and posts are, so shots pass between market stalls and the hero walks into yards and under roofs
-> - 🗺️ **Minimap icons and alerts:** trade routes, Trading Post sites, native villages and treasures show on the minimap, and a ring flashes where your units or buildings are attacked
-> - 🚩 **Waypoints:** hold **Shift** and right-click in RTS view to queue several move points
-> - ↩️ **Call a shipment back** while it is on its way
+> **🆕 New in v0.2.17**
+> - 🎩 **Hats stay on in first person:** Musketeers, Crossbowmen, Pikemen and upgraded Skirmishers no longer lose their hats when you look through your hero's eyes
+> - ⏹️ **Stop all:** one button empties a building's whole queue of units and upgrades and gives every cost back
+> - 🌊 **Trading Post sites stay dry:** a site that would stand in water moves to dry ground beside the track
 >
-> **Since v0.2.15**
-> - ☁️ **Soft clouds**, 🏠 **buildings solid from below and inside** and ⛰️ **taller mountains** around the map
+> **Since v0.2.16**
+> - 🎯 **Buildings solid only where their walls are**, 🗺️ **minimap icons and attack alerts**, 🚩 **waypoints** with **Shift** + right-click and ↩️ **calling a shipment back**
 >
-> Full notes: **[v0.2.16 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.16)** · Updating from v0.2.15? No importer run needed.
+> Full notes: **[v0.2.17 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.17)** · Updating from v0.2.16? No importer run needed.
 
 ## ✨ Highlights
 
@@ -149,6 +148,7 @@ All keys can be changed under **Options › Controls**.
 | **Right-click** | Move · attack an enemy · follow a friend · build or repair your building · with a building selected: set its gather point |
 | **Shift** + right-click | Queue another waypoint: the units walk the points in order |
 | **Click** / **Shift**-click a unit button | Train one / train a batch of 5 at once |
+| **Cancel** / **Stop all** button | Take the last entry off the queue / empty the whole queue of units and upgrades; costs are refunded |
 | **WASD** / screen edges | Pan |
 | **Q / E** or middle-drag | Rotate |
 | **Wheel** | Zoom |
