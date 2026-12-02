@@ -23,15 +23,16 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.15**
-> - ☁️ **Soft clouds:** the blocky, hard-edged clouds some graphics cards drew are gone
-> - 🏠 **Solid buildings:** no more looking through walls, roofs and eaves from below or from inside, for every building of all 14 nations
-> - ⛰️ **Taller mountains** around the map: up to 90 m instead of 42 m
+> **🆕 New in v0.2.16**
+> - 🎯 **Shoot and walk through the gaps:** buildings are solid only where their walls, roofs and posts are, so shots pass between market stalls and the hero walks into yards and under roofs
+> - 🗺️ **Minimap icons and alerts:** trade routes, Trading Post sites, native villages and treasures show on the minimap, and a ring flashes where your units or buildings are attacked
+> - 🚩 **Waypoints:** hold **Shift** and right-click in RTS view to queue several move points
+> - ↩️ **Call a shipment back** while it is on its way
 >
-> **Since v0.2.14**
-> - 🧭 **Your own nation** with **Custom Faction**, **six more colours**, **burning campfires**, **taller trees** and the cheats *make it day*, *make it sunset*, *make it night* and *sudden death*
+> **Since v0.2.15**
+> - ☁️ **Soft clouds**, 🏠 **buildings solid from below and inside** and ⛰️ **taller mountains** around the map
 >
-> Full notes: **[v0.2.15 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.15)** · Updating from v0.2.14? No importer run needed.
+> Full notes: **[v0.2.16 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.16)** · Updating from v0.2.15? No importer run needed.
 
 ## ✨ Highlights
 
@@ -146,6 +147,7 @@ All keys can be changed under **Options › Controls**.
 | **Tab** | RTS view ↔ hero |
 | **Drag / click** | Select (**Shift** adds) |
 | **Right-click** | Move · attack an enemy · follow a friend · build or repair your building · with a building selected: set its gather point |
+| **Shift** + right-click | Queue another waypoint: the units walk the points in order |
 | **Click** / **Shift**-click a unit button | Train one / train a batch of 5 at once |
 | **WASD** / screen edges | Pan |
 | **Q / E** or middle-drag | Rotate |
@@ -186,11 +188,11 @@ Squad orders go to the units you selected in RTS view; with nothing selected, to
 
 **Building spots:** buildings sit flush on slopes (the downhill side no longer floats) and can't be placed on or right beside trade routes. Deep water can't be waded; units cross rivers at the shallow fords, and a unit that ends up in deep water or below the ground is put back on dry land. On random maps, native villages, forests, mines and treasures keep their distance from cliffs and from each other as the map scripts ask, and treasures stay clear of every player's starting town.
 
-In RTS view the bottom console shows the minimap (it turns with the camera; click to move the camera), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
+In RTS view the bottom console shows the minimap (it turns with the camera; click to move the camera; it marks trade routes, Trading Post sites, native villages and treasures you have seen, and a ring flashes where your units or buildings come under attack), population, idle settlers (click to select one), the game clock, the build or train buttons for your selection, your resources and the selected unit or building (the Explorer's abilities sit as buttons under his portrait, with their recharge time).
 
 **Improvements:** select a finished building to see its techs next to what it trains, with AoE3's own icons, costs and descriptions: gathering techs at the Market, Mill and Plantation, Veteran, Guard and Imperial upgrades at the Barracks, Stable and Artillery Foundry, ship techs at the Dock, the Church (Mosque) and Arsenal techs, Imperial techs at the Capitol. Techs of a later age are dimmed with the age they need; upgrades also change the units you already have (and their uniforms). Each nation keeps its own rules from the game data: the British Manor brings a Settler when built, the Ottoman Town Center makes Settlers by itself, Dutch Settlers cost coin and Banks produce coin, Russians train in batches. Buildings have AoE3's build limits (one Church, 20 houses, extra Town Centers from the Fortress Age).
 
-**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later, and a TEAM card reaches every ally too. You can send another while one is on its way: they arrive one after another. Every card does what its text says. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
+**Home City and shipments:** everything earns experience, as in AoE3: killing enemies, finishing buildings, a slow trickle, treasures and Trading Posts. Each time the XP bar on your nation's flag (middle of the console) fills, a shipment is ready: press **H** or click the flag and pick a card from your deck (Settlers, crates, soldiers, wagons, upgrades); it arrives at your Town Center 40 seconds later, and a TEAM card reaches every ally too. You can send another while one is on its way: they arrive one after another. Shipments on the way are listed in the menu: click one to call it back and get the shipment to spend again. Every card does what its text says. Wagons build their building for free (a Covered Wagon builds a Town Center); if you send one away, right-click its foundation to send it back. After the match, the XP you earned raises your Home City level.
 
 **Home City** (main menu Edit Empire): your nation's Home City in 3D as in the original, with its buildings, lighting and harbour, citizens strolling the streets and, in the native cities, the chief, elders and craftsmen at their work. Right-drag turns, middle-drag or W A S D moves, the wheel zooms; click a building to see its cards. Customize adds the city's decorations and lighting (one per Home City level), Explorer the explorer upgrades (sharing the points with cards; they apply in every match). **Walk** puts your explorer (or War Chief, or monk) in the city: walk its streets and harbour with W A S D, Shift runs, and Walk again or Esc brings the city view back.
 
