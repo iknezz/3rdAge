@@ -4187,3 +4187,166 @@ autotest under_audit (dev/autotest.gd _under_audit(with_shots))
     count (each one is listed). With shots it then builds each building once per distinct model among its
     civs, 300 m up in the air, and photographs it from below its base (audit_<building>_<civ>.png), so any
     hole shows as sky.
+
+Minimap markers, waypoint routes, exit side, attack strobes, shipment undo (2026-12-02)
+view/minimap.gd _draw_routes(), _markers(fog), _draw_icons(fog), _draw_shape(), _get_tooltip()
+    Trade routes are drawn as a light line with a dark edge (every ROUTE_STEP-th route point), under the fog
+    overlay. _markers lists what gets an icon, each with kind, place, colour, owned and a tooltip label:
+    every Trading Post socket of TradeRoutes.current ("post" on a trade route, "village" at a native
+    settlement, named with Techs.native_name) and every uncollected treasure. A marker shows once its spot is
+    explored; a socket takes its owner's colour only while the post on it is in sight (or with no fog).
+    _draw_icons draws them above the fog with the identity transform, so they stay upright when the minimap
+    turns: a diamond for trade route sites, a triangle for native villages (dark with a light rim while free,
+    filled with the owner's colour once a post stands there), a yellow X for treasures. The plain building
+    square is skipped for Trading Posts on a socket; Town Centers get a larger square (TOWN_CENTER_DOT) with
+    a white rim. _get_tooltip returns the label of the marker within TIP_REACH pixels of the mouse.
+view/minimap.gd alerts, _watch(), _on_unit_hit(), _on_building_hit(), _alert(), _draw_alerts()
+    The minimap connects to the damaged signal of every unit and building (those present at _ready and
+    every node added later). A hit on something of the local player by an enemy's unit or building adds an
+    alert at that spot for ALERT_SECONDS; a hit within ALERT_MERGE metres of an existing alert only renews
+    it. _draw_alerts draws a red dot and two red rings that grow from it and fade (ALERT_RATE per second,
+    ALERT_RADIUS pixels), above the fog; while an alert is alive the minimap redraws every frame.
+view/waypoint_path.gd (WaypointPath); view/rts_controls.gd _show_waypoints(), formation(point, count, queued)
+    Shift + right click in the RTS view already appended the order to each unit's queue. WaypointPath shows
+    that queue: route_of(units) starts at the selection's centre and averages, per queue position, the
+    place of each unit's order (point_of: the position of a move, the target of attack, gather, build,
+    follow and heal orders), up to MAX_POINTS. show_route rebuilds an ImmediateMesh every REFRESH seconds:
+    a ribbon that follows the ground (a sample every SAMPLE metres, LIFT above it) and a diamond at every
+    waypoint, drawn without depth test on the RTS-only render layer. RtsControls shows it for the selection
+    while the route has two or more waypoints, or any order while Shift is held. A queued move order
+    faces its formation along the last leg (from the route's last point) instead of from where the units
+    stand now.
+sim/building.gd spawn_point(), exit_direction(), _exit_trouble(), EXIT_*
+    Trained units appeared in front of the building (its -Z) no matter what stood there; at a Zen temple
+    village the Trading Post's front faces the temple, so Sohei were wedged between the two and could not
+    leave. exit_direction() tries the front and then 45 degree steps to either side up to the back
+    (EXIT_TURNS) and keeps the first direction without trouble, else the least troubled one; the answer is
+    kept for EXIT_RECHECK_MS. _exit_trouble(direction) checks the middle and outer spawn slots (water, the
+    distance to the navigation mesh beyond EXIT_NAV_SLACK, a static body within EXIT_PROBE_RADIUS at chest
+    height) and a navigation path from the spawn row EXIT_RUN metres outward, counting how far the path
+    ends from its goal and any detour beyond EXIT_DETOUR times the straight line. spawn_point lays the rows
+    out along that direction.
+core/home_city.gd cancel(player, index), shipment_cancelled; net/net.gd request_card_cancel, _card_cancel; ui/shipment_menu.gd _refresh_queue(), _undo(); main.gd _on_shipment_cancelled
+    cancel takes the shipment at that place in the player's transit list (0 is the one travelling) back:
+    it leaves the list, the card's last entry in "sent" is removed and its use count lowered, so the
+    shipment is ready again and the card can be sent again. Undoing the travelling one loses its progress;
+    the next in line starts its full 40 s. A LAN guest asks the host (_card_cancel). The shipment window
+    shows a row "On the way (click to undo)" with one button per shipment, rebuilt when the list changes;
+    the player gets the message "Shipment called back: <card>".
+autotest waypoints (--map=rm_new_england), native_spawn (--map=rm_ceylon, --tribe=, --unit=), hud_extras
+    waypoints: queues three move orders, prints queue sizes and the route, shots of the route and of the
+    revealed minimap, and counts the minimap markers by kind. native_spawn: builds a Trading Post on every
+    native socket (or the named tribe), trains six units, orders them home and counts those that walked
+    under 12 m in 8 s as stuck (6 of 6 Sohei before the fix, 0 after). hud_extras: a friendly hit must add
+    no alert, an enemy hit one, a repeat and a nearby Town Center hit none; then sends two cards, undoes the
+    second and the first and checks ready shipments, transit, use counts and that a third undo is refused.
+
+
+================================================================================
+Buildings solid only where their meshes are (2026-12-02)
+================================================================================
+
+Before: every building was one box (or cylinder for the round dance buildings) the size of its floor
+rectangle and as tall as the model, on the world physics layer. Shots, the hero and the camera stopped at
+the edge of the rectangle even where the model has nothing there (market stalls, stable yards, pens, the
+space beside a mill).
+
+scripts/core/game_config.gd
+  PHYSICS_FOOTPRINT (4): a physics layer that holds only the floor rectangles of buildings. Nothing that
+    moves or shoots collides with it; it is read by the navigation bake, by building placement, by the RTS
+    mouse pick and by the gather spot check.
+
+scripts/sim/building.gd
+  footprint: a child StaticBody3D named "Footprint" that now carries the old box/cylinder collider. It sits
+    on PHYSICS_FOOTPRINT and is the node in the navigation group, so the navmesh still cuts the whole
+    rectangle out and AI units keep walking around buildings exactly as before.
+  setup(): the Building body itself stays on PHYSICS_WORLD but no longer gets the box; it connects
+    visual.model_changed to _queue_solid and queues the first build.
+  SOLID_WAIT_FRAMES: frames to wait after a model change so the skeleton poses are settled before reading.
+  SOLID_MARGIN: how far outside the floor rectangle a triangle's centre may lie and still be kept (flags,
+    smoke cards and far overhangs beyond that are dropped so they cannot block units on the navmesh).
+  SOLID_FLOOR: triangles lying wholly below this height (ground decals, floor plates, shadows) are skipped
+    so they do not trip the hero or stop low shots.
+  _queue_solid(): collapses several model changes in one frame into a single rebuild.
+  _build_solid(): builds a ConcavePolygonShape3D from solid_faces() into the child "Solid" on the Building
+    body; backface_collision is on because many AoE3 walls are single-sided. An empty result clears the
+    shape (for example a foundation that is only a ground decal).
+  solid_faces(): walks every visible MeshInstance3D of the model, skins the vertices on the CPU when the
+    mesh is bound to a skeleton (bind pose times the bone's global pose, weighted), moves them into the
+    building's own space and returns the kept triangles.
+  _solid_material(): alpha-blended and additive materials (smoke, fire, glows, water sheets) are not solid.
+  owner_of(collider): static; returns the Building when given its Footprint body, otherwise the collider
+    itself, so callers that query PHYSICS_FOOTPRINT can keep asking "is this a Building".
+  _destroy(): also takes the footprint out of the navigation group and off its layer.
+  _exit_trouble(): excludes the footprint from its own probe; skips the navigation query while the map has
+    not been synchronised yet, which printed an engine error for the starting units.
+  _synced_maps / _watching_maps: static; the first setup() connects NavigationServer3D.map_changed once
+    and records every map that has synchronised, which is what _exit_trouble checks.
+
+scripts/view/object_visual.gd
+  model_changed: emitted at the end of set_progress when the shown model was swapped (construction stages,
+    finished building, ruin) so the Building rebuilds its solid shape.
+
+scripts/world/field.gd
+  geometry_collision_mask also takes PHYSICS_FOOTPRINT so the bake sees the floor rectangles.
+
+scripts/sim/placement.gd
+  the "something is in the way" query also reads PHYSICS_FOOTPRINT and maps hits through
+    Building.owner_of, so a new building still may not overlap the empty part of another's rectangle.
+
+scripts/sim/resource_site.gd
+  the gather spot probe does the same, so a spot inside another building's rectangle stays closed.
+
+scripts/view/rts_controls.gd
+  pick_object(): the ray also reads PHYSICS_FOOTPRINT and maps hits through Building.owner_of, so clicking
+    anywhere on a building's rectangle selects it as before; the skipped RID is that of the body struck.
+
+scripts/dev/autotest.gd
+  solid scenario (_solid_test): places ten buildings (or --units=A,B), prints triangle counts, the bounds
+    of the collision triangles against the model bounds, how many of 18 chest-height rays across the
+    rectangle are stopped by the mesh, that a ray on the footprint layer is stopped, and group membership;
+    then sends an AI musketeer past the middle building and prints how far from its goal it ended.
+    Results: House 18/18 stopped, Market 12/18, Mill 13/18, Stable 9/18, Dock 13/18; all triangles for ten
+    buildings in 19 ms; the walker ends 0.2 m from its goal after going round.
+
+
+================================================================================
+Bots stay out of building rectangles (2026-12-02)
+================================================================================
+
+After buildings became solid only where their meshes are, units that do not follow the navigation path
+for a moment (squad followers matching the leader, melee chasers, units stepping aside, unstick glides)
+could drift into the empty part of a building's floor rectangle and wedge against the meshes there. The
+navigation mesh also had a walkable island inside every rectangle, because the baker sees the box collider
+as a hollow shell with headroom under its roof; closest-point queries from near a building could land on
+that island.
+
+scripts/sim/building.gd
+  setup(): adds a NavigationObstacle3D "Carve" under the footprint body with the rectangle (or a
+    CARVE_ROUND_SIDES-gon for the round dance buildings) as its outline, carving the whole footprint out of
+    the navmesh so no island is left. It is top_level with an identity basis and the outline is turned by
+    the building's own basis, so the result does not depend on whether the engine applies node rotation to
+    obstacle vertices.
+  CARVE_BELOW: how far below the building's origin the carve volume starts, so sloped ground is covered.
+
+scripts/sim/unit.gd
+  FENCE_CHECK: seconds between fence checks. FENCE_PROBE_HEIGHT: height of the point probe above the feet.
+    FENCE_CLEAR: how far outside the rectangle edge a trapped unit is put.
+  set_controller(): a unit taken over by the player (DirectController) drops the PHYSICS_FOOTPRINT bit from
+    its collision mask at once, so the hero walks into open parts of buildings; any change of controller
+    forces a fence check on the next tick.
+  _update_fence(): every unit not driven directly by a player collides with PHYSICS_FOOTPRINT, i.e. with
+    the full floor rectangles, exactly as before the mesh change. The bit is only added while the unit
+    stands outside every rectangle (point probe on that layer), so a hero left inside a building and handed
+    back to the AI is not jammed inside a box. Such a unit, once it has an order, is glided (the existing
+    unstick glide) out through the nearest edge of the rectangle it stands in, after which the bit is set.
+  _physics_process(): runs the fence check every FENCE_CHECK seconds.
+
+scripts/dev/autotest.gd
+  solid scenario additions: prints that the bot has the footprint bit and the directly controlled hero has
+    not; counts test_move steps into each rectangle stopped for the bot (9 / 9 everywhere); walks the hero
+    east into each rectangle on seven lines with scripted_move and counts lines that got more than 1.5 m
+    inside (House 1, Market 1, Mill 2, Stable 2, Dock 6 of 7); prints the closest navmesh point to the
+    Market centre (now 6.7 m away, on the edge; before the carve it was the centre itself) and the path
+    across; drops the bot inside the Market rectangle, orders it away and traces it leaving and walking
+    round (bit false inside, true after).

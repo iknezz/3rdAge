@@ -37,6 +37,7 @@ var _state_timer := 0.0
 var _fire_slots: Array[Dictionary] = []
 var _dance_level := 0
 
+signal model_changed
 var manifest: Dictionary = {}
 var model: Node3D = null
 var player := 0
@@ -182,6 +183,7 @@ func set_progress(progress: float) -> bool:
 		if animate:
 			_start_idle()
 			_update_fires()
+	model_changed.emit()
 	return true
 
 

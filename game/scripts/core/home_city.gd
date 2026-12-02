@@ -4,6 +4,7 @@ signal xp_changed(player: int)
 signal shipment_ready(player: int)
 signal shipment_sent(player: int, card: String)
 signal shipment_arrived(player: int, card: String)
+signal shipment_cancelled(player: int, card: String)
 signal career_changed
 
 const CAREER_FILE := "user://career.json"
@@ -608,6 +609,27 @@ func send(player: int, card: String) -> String:
 	entry["used"][card] = used(player, card) + 1
 	entry["transit"].append({"card": card, "left": SHIPMENT_SECONDS})
 	shipment_sent.emit(player, card)
+	return ""
+
+
+func cancel(player: int, index: int) -> String:
+	if Net.is_client():
+		Net.request_card_cancel(index)
+		return ""
+	if not _match.has(player):
+		return "no home city"
+	var entry: Dictionary = _match[player]
+	var transit: Array = entry["transit"]
+	if index < 0 or index >= transit.size():
+		return "that shipment has already arrived"
+	var card := str(transit[index]["card"])
+	transit.remove_at(index)
+	var sent: Array = entry["sent"]
+	var last := sent.rfind(card)
+	if last >= 0:
+		sent.remove_at(last)
+	entry["used"][card] = maxi(used(player, card) - 1, 0)
+	shipment_cancelled.emit(player, card)
 	return ""
 
 

@@ -34,6 +34,7 @@ var _dragging := false
 var _drag_start := Vector2.ZERO
 var _drag_now := Vector2.ZERO
 var _double_click := false
+var _path: WaypointPath = null
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -236,13 +237,14 @@ func same_type_near(clicked: Unit) -> Array[Unit]:
 func pick_object(screen: Vector2) -> Node3D:
 	var origin := rig.camera.project_ray_origin(screen)
 	var end := origin + rig.camera.project_ray_normal(screen) * RAY_LENGTH
-	var query := PhysicsRayQueryParameters3D.create(origin, end, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK))
+	var query := PhysicsRayQueryParameters3D.create(origin, end, GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_PICK) | GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT))
 	var skipped: Array[RID] = []
 	var first: Building = null
 	for _step in PICK_DEPTH:
 		query.exclude = skipped
 		var hit := rig.get_world_3d().direct_space_state.intersect_ray(query)
-		var collider: Object = hit.get("collider") if not hit.is_empty() else null
+		var struck: Object = hit.get("collider") if not hit.is_empty() else null
+		var collider: Object = Building.owner_of(struck)
 		if collider is ResourceSite:
 			return collider as Node3D
 		if not collider is Building:
@@ -251,7 +253,7 @@ func pick_object(screen: Vector2) -> Node3D:
 			return collider as Node3D
 		if first == null:
 			first = collider as Building
-		skipped.append((collider as Building).get_rid())
+		skipped.append((struck as CollisionObject3D).get_rid())
 	return first
 
 
@@ -395,22 +397,26 @@ func order_move(point: Vector3, queue := false) -> void:
 	_prune()
 	if selected.is_empty():
 		return
-	var slots := formation(point, selected.size())
+	var slots := formation(point, selected.size(), queue)
 	for pair: Array in Formation.assign(selected, slots, point):
 		_command(pair[0], Command.move_to(pair[1]), queue)
 	_marker(point)
 
 
-func formation(point: Vector3, count: int) -> Array[Vector3]:
+func formation(point: Vector3, count: int, queued := false) -> Array[Vector3]:
 	var local := Formation.local_slots(count, Formation.columns_for(count), GameConfig.FORMATION_SPACING)
-	return Formation.world_slots(point, _formation_forward(point), local)
+	return Formation.world_slots(point, _formation_forward(point, queued), local)
 
 
-func _formation_forward(point: Vector3) -> Vector3:
+func _formation_forward(point: Vector3, queued := false) -> Vector3:
 	var center := Vector3.ZERO
 	for unit in selected:
 		center += unit.global_position
 	center /= maxf(1.0, selected.size())
+	if queued:
+		var route := WaypointPath.route_of(selected)
+		if route.size() >= 2:
+			center = route[route.size() - 1]
 	var forward := Vector3(point.x - center.x, 0.0, point.z - center.z)
 	if forward.length() < 0.5:
 		forward = -rig.camera.global_basis.z
@@ -486,12 +492,29 @@ func _placement_input(event: InputEvent) -> void:
 		placer.cancel()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not selected.is_empty():
 		_prune()
+	_show_waypoints(delta)
 	if selected_building and not is_instance_valid(selected_building):
 		selected_building = null
 	if not is_instance_valid(inspected):
 		inspected = null
 	elif not inspectable(inspected):
 		_set_inspected(null)
+
+
+func _show_waypoints(delta: float) -> void:
+	if not active or selected.is_empty():
+		if _path:
+			_path.clear()
+		return
+	var route := WaypointPath.route_of(selected)
+	if route.size() < 3 and not Input.is_key_pressed(KEY_SHIFT):
+		if _path:
+			_path.clear()
+		return
+	if _path == null:
+		_path = WaypointPath.new()
+		add_child(_path)
+	_path.show_route(route, GameConfig.ORDER_COLOR, delta)

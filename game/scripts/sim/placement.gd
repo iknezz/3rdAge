@@ -97,10 +97,10 @@ static func problem(world: Node3D, unit_name: String, point: Vector3, yaw: float
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = shape
 	query.transform = Transform3D(Basis(Vector3.UP, yaw), point + Vector3.UP * (CHECK_LIFT + CHECK_HEIGHT * 0.5))
-	query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
+	query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS) | GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
 	var hits: Array[Dictionary] = world.get_world_3d().direct_space_state.intersect_shape(query, CHECK_HITS)
 	for hit: Dictionary in hits:
-		var collider: Object = hit.get("collider")
+		var collider: Object = Building.owner_of(hit.get("collider"))
 		if wall and collider is Building and is_wall((collider as Building).unit_name):
 			continue
 		if collider is Building or collider is ResourceSite:

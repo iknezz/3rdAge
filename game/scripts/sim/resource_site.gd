@@ -472,10 +472,10 @@ func _spot_open(index: int) -> bool:
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape = probe
 		query.transform = Transform3D(Basis.IDENTITY, at + Vector3.UP * SPOT_PROBE_HEIGHT)
-		query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+		query.collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
 		query.exclude = [get_rid()]
 		for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(query, 4):
-			var collider: Object = hit.get("collider")
+			var collider: Object = Building.owner_of(hit.get("collider"))
 			if collider is ResourceSite or collider is Building:
 				open = false
 				break

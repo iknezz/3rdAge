@@ -282,6 +282,10 @@ func request_card(card: String) -> void:
 	_card.rpc_id(1, card)
 
 
+func request_card_cancel(index: int) -> void:
+	_card_cancel.rpc_id(1, index)
+
+
 func request_cancel(building: Building) -> void:
 	_cancel.rpc_id(1, id_of(building))
 
@@ -821,6 +825,16 @@ func _card(card: String) -> void:
 	var problem := HomeCity.send(player, card)
 	if problem != "":
 		notify(player, "Can't send %s: %s" % [Techs.display(card), problem])
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _card_cancel(index: int) -> void:
+	var player := player_of_peer(multiplayer.get_remote_sender_id())
+	if not is_host() or player <= 0:
+		return
+	var problem := HomeCity.cancel(player, index)
+	if problem != "":
+		notify(player, "Can't undo the shipment: %s" % problem)
 
 
 @rpc("any_peer", "call_remote", "reliable")

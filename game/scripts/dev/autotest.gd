@@ -435,6 +435,31 @@ const SCENARIOS := {
 		[1.0, "under_audit", true],
 		[0.0, "quit", null],
 	],
+	"waypoints": [
+		[0.5, "sky_hour", 12.0],
+		[0.0, "sky_weather", 0],
+		[1.0, "tab", null],
+		[1.0, "select_all", null],
+		[0.0, "waypoints", null],
+		[0.5, "shot", "waypoints_01_route"],
+		[0.0, "chat", "x marks the spot"],
+		[1.5, "shot", "waypoints_02_minimap"],
+		[0.0, "waypoints_report", null],
+		[0.0, "quit", null],
+	],
+	"native_spawn": [
+		[2.0, "native_spawn", null],
+		[0.0, "quit", null],
+	],
+	"hud_extras": [
+		[1.5, "tab", null],
+		[1.0, "hud_extras", null],
+		[0.0, "quit", null],
+	],
+	"solid": [
+		[2.0, "solid", null],
+		[0.0, "quit", null],
+	],
 	"stars": [
 		[0.5, "sky_hour", 23.5],
 		[0.0, "sky_weather", 0],
@@ -3940,6 +3965,25 @@ func _run() -> void:
 					WorldMap.height(hero.global_position.x, hero.global_position.z), main.field.region.navigation_mesh.get_polygon_count(), main.field.bakes])
 			"camera_shot":
 				await _camera_shot(step[2][0], step[2][1], step[2][2], step[2][3])
+			"waypoints":
+				var origin: Vector3 = main.hero.global_position
+				main.rts.order_move(origin + Vector3(8, 0, -6))
+				main.rts.order_move(origin + Vector3(16, 0, 4), true)
+				main.rts.order_move(origin + Vector3(4, 0, 12), true)
+				var sizes: Array = main.rts.selected.map(func(u: Unit) -> int: return (u.controller as AIController).queue.size())
+				print("AUTOTEST waypoints: %d units, queue sizes %s, route points %d" % [main.rts.selected.size(), str(sizes), WaypointPath.route_of(main.rts.selected).size()])
+			"waypoints_report":
+				var map: Minimap = main.hud.find_children("*", "Minimap", true, false)[0] if not main.hud.find_children("*", "Minimap", true, false).is_empty() else null
+				var kinds := {}
+				for marker: Dictionary in map._markers(main.fog) if map else []:
+					kinds[marker["kind"]] = int(kinds.get(marker["kind"], 0)) + 1
+				print("AUTOTEST minimap markers: %s; routes %d; sample tip '%s'" % [str(kinds), TradeRoutes.current.routes.size() if TradeRoutes.current else 0, str(map._markers(main.fog)[0]["label"]) if map and not map._markers(main.fog).is_empty() else ""])
+			"hud_extras":
+				await _hud_extras_test()
+			"solid":
+				await _solid_test()
+			"native_spawn":
+				await _native_spawn_test()
 			"under_audit":
 				await _under_audit(bool(step[2]))
 			"under_shots":
@@ -5440,6 +5484,220 @@ func _dry_grid_center(count: int) -> Vector3:
 				best_score = score
 				best = center
 	return best
+
+
+func _hud_extras_test() -> void:
+	var me := GameConfig.local_player
+	var victim: Unit = null
+	for node in get_tree().get_nodes_in_group("units"):
+		var unit := node as Unit
+		if unit and unit.player == me and unit != main.hero and unit.is_alive():
+			victim = unit
+			break
+	var raider: Unit = main.spawn("Musketeer", victim.global_position + Vector3(6, 0, 0), {}, GameConfig.ENEMY_PLAYER)
+	var friend: Unit = main.spawn("Musketeer", victim.global_position + Vector3(-6, 0, 0), {}, me)
+	await _wait(0.2)
+	victim.take_damage(5.0, "Ranged", friend)
+	var after_friend := Minimap.alerts.size()
+	victim.take_damage(5.0, "Ranged", raider)
+	var after_enemy := Minimap.alerts.size()
+	victim.take_damage(5.0, "Ranged", raider)
+	main.town_center.take_damage(5.0, "Siege", raider)
+	print("AUTOTEST alerts: after a friendly hit %d, after an enemy hit %d, after a repeat and a Town Center hit nearby %d" % [after_friend, after_enemy, Minimap.alerts.size()])
+	await _wait(0.4)
+	await _shot("hud_extras_01_alert")
+	HomeCity.grant_shipments(me, 3)
+	var cards: Array = []
+	for card: Variant in HomeCity.deck(me):
+		if HomeCity.card_problem(me, str(card)) == "" and cards.size() < 2:
+			cards.append(str(card))
+			HomeCity.send(me, str(card))
+	var ready_sent := HomeCity.ready_count(me)
+	main.hud.toggle_shipment_menu()
+	await _wait(0.5)
+	await _shot("hud_extras_02_shipments_queued")
+	var second := str(cards[1]) if cards.size() > 1 else ""
+	var problem := HomeCity.cancel(me, 1)
+	await _wait(0.3)
+	print("AUTOTEST undo: sent %s, ready %d; undo #2 '%s' -> ready %d, transit %s, used %d, can send again '%s'" % [str(cards), ready_sent, problem, HomeCity.ready_count(me),
+		str((HomeCity.state(me)["transit"] as Array).map(func(item: Dictionary) -> String: return str(item["card"]))), HomeCity.used(me, second), HomeCity.card_problem(me, second)])
+	await _shot("hud_extras_03_one_undone")
+	print("AUTOTEST undo first: '%s' -> ready %d, transit %d, sent %s; undo again '%s'" % [HomeCity.cancel(me, 0), HomeCity.ready_count(me), (HomeCity.state(me)["transit"] as Array).size(), str(HomeCity.state(me)["sent"]), HomeCity.cancel(me, 0)])
+
+
+func _solid_test() -> void:
+	var me := GameConfig.local_player
+	var names: Array = ["House", "Market", "LivestockPen", "Mill", "Barracks", "Stable", "Outpost", "Plantation", "TownCenter", "Dock"]
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--units="):
+			names = Array(arg.trim_prefix("--units=").split(","))
+	var origin: Vector3 = main.hero.global_position + Vector3(0, 0, 40)
+	var space: PhysicsDirectSpaceState3D = main.get_world_3d().direct_space_state
+	var mask: int = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+	var total_ms := 0
+	var placed := {}
+	for index in names.size():
+		var unit_name := str(names[index])
+		if AssetCache.unit(unit_name).is_empty():
+			continue
+		var at := origin + Vector3((index % 5) * 30.0 - 60.0, 0.0, floori(index / 5.0) * 30.0)
+		at.y = WorldMap.height(at.x, at.z)
+		var building: Building = main.place_building(unit_name, at, me, true, 0.0)
+		if building == null:
+			continue
+		placed[unit_name] = building
+		await _wait(0.3)
+		var started := Time.get_ticks_msec()
+		var faces := building.solid_faces()
+		total_ms += Time.get_ticks_msec() - started
+		var solid := building.get_node_or_null("Solid") as CollisionShape3D
+		var low := Vector3.INF
+		var high := -Vector3.INF
+		for point in faces:
+			low = low.min(point)
+			high = high.max(point)
+		print("AUTOTEST solid %s bounds %s .. %s, visual bounds %s" % [unit_name, str(low.snapped(Vector3.ONE * 0.1)), str(high.snapped(Vector3.ONE * 0.1)), str(building.visual.bounds())])
+		var depth := Placement.footprint_depth(unit_name)
+		var blocked := 0
+		var rays := 0
+		for row in 9:
+			var offset := lerpf(-0.9, 0.9, row / 8.0)
+			for axis in 2:
+				var from := at + (Vector3(-building.radius - 2.0, 1.4, offset * depth) if axis == 0 else Vector3(offset * building.radius, 1.4, -depth - 2.0))
+				var to := at + (Vector3(building.radius + 2.0, 1.4, offset * depth) if axis == 0 else Vector3(offset * building.radius, 1.4, depth + 2.0))
+				var hit: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, mask))
+				rays += 1
+				if not hit.is_empty() and hit["collider"] == building:
+					blocked += 1
+		var on_footprint: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(-building.radius - 2.0, 1.4, 0), at + Vector3(building.radius + 2.0, 1.4, 0), GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)))
+		print("AUTOTEST solid %s: %d triangles, shape %s, footprint %.1f x %.1f m; chest-height rays blocked %d / %d; footprint layer hit %s; in nav group %s / footprint %s" % [unit_name, faces.size() / 3,
+			solid != null and solid.shape != null, building.radius * 2.0, depth * 2.0, blocked, rays, not on_footprint.is_empty(), building.is_in_group(GameConfig.NAVIGATION_GROUP), building.footprint.is_in_group(GameConfig.NAVIGATION_GROUP)])
+	print("AUTOTEST solid: building the triangles took %d ms in total" % total_ms)
+	await _wait(1.0)
+	var goal: Vector3 = origin + Vector3(0.0, 0.0, 16.0)
+	var walker: Unit = main.spawn("Musketeer", origin + Vector3(0.0, 0.0, -14.0), {}, me)
+	walker.set_controller(AIController.new())
+	await _wait(0.3)
+	(walker.controller as AIController).command(Command.move_to(goal))
+	var closest_to_house := 999.0
+	for tick in 60:
+		await _wait(0.2)
+		closest_to_house = minf(closest_to_house, Vector2(walker.global_position.x - origin.x, walker.global_position.z - origin.z).length())
+	print("AUTOTEST solid walker: ended %.1f m from its goal beyond the middle building, came within %.1f m of its centre" % [Vector2(walker.global_position.x - goal.x, walker.global_position.z - goal.z).length(), closest_to_house])
+	var bit: int = GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
+	var hero: Unit = main.hero
+	print("AUTOTEST solid fence: bot has the footprint bit %s, hero (%s) has it %s" % [walker.collision_mask & bit != 0, "direct" if hero.controller is DirectController else "not direct", hero.collision_mask & bit != 0])
+	for unit_name: String in placed:
+		var building: Building = placed[unit_name]
+		var depth: float = Placement.footprint_depth(unit_name)
+		var bot_stopped := 0
+		var hero_stopped := 0
+		for row in 9:
+			var start: Vector3 = building.global_position + Vector3(-building.radius - 1.5, 0.3, lerpf(-0.8, 0.8, row / 8.0) * depth)
+			var ground: float = WorldMap.height(start.x, start.z)
+			var lift := 0.0
+			while lift < 1.0 and hero.test_move(Transform3D(Basis.IDENTITY, Vector3(start.x, ground + lift, start.z)), Vector3(0.01, 0.0, 0.0)):
+				lift += 0.1
+			start.y = ground + lift + 0.15
+			if walker.test_move(Transform3D(Basis.IDENTITY, start), Vector3(3.0, 0.0, 0.0)):
+				bot_stopped += 1
+			if hero.test_move(Transform3D(Basis.IDENTITY, start), Vector3(3.0, 0.0, 0.0)):
+				hero_stopped += 1
+		print("AUTOTEST solid fence %s: stepping 3 m in from the west edge, bot stopped %d / 9, hero stopped %d / 9" % [unit_name, bot_stopped, hero_stopped])
+	var direct := hero.controller as DirectController
+	if direct:
+		for unit_name: String in placed:
+			var building: Building = placed[unit_name]
+			var depth: float = Placement.footprint_depth(unit_name)
+			var entered := 0
+			var deepest := 0.0
+			for row in 7:
+				var start: Vector3 = building.global_position + Vector3(-building.radius - 1.5, 0.0, lerpf(-0.8, 0.8, row / 6.0) * depth)
+				start.y = WorldMap.height(start.x, start.z) + 0.3
+				hero.global_position = start
+				hero.velocity = Vector3.ZERO
+				direct.aim_yaw = -PI * 0.5
+				direct.scripted_move = Vector2(0, -1)
+				await _wait(2.0)
+				direct.scripted_move = Vector2.ZERO
+				var gone: float = hero.global_position.x - (building.global_position.x - building.radius)
+				deepest = maxf(deepest, gone)
+				if gone > 1.5:
+					entered += 1
+			print("AUTOTEST solid hero walk %s: walking east from the west edge for 2 s, got more than 1.5 m inside the rectangle on %d / 7 lines, deepest %.1f m" % [unit_name, entered, deepest])
+	var market: Building = placed.get("Market")
+	if market:
+		var nav: RID = main.get_world_3d().navigation_map
+		var centre: Vector3 = NavigationServer3D.map_get_closest_point(nav, market.global_position)
+		var across: PackedVector3Array = NavigationServer3D.map_get_path(nav, market.global_position + Vector3(-market.radius - 3.0, 0, 0), market.global_position + Vector3(market.radius + 3.0, 0, 0), true)
+		var rels: Array = []
+		for point in across:
+			rels.append(str((point - market.global_position).snapped(Vector3.ONE * 0.1)))
+		print("AUTOTEST solid nav: closest mesh point to the Market centre is %s away (rel), height %.1f, bakes %d; path across: %s" % [str((centre - market.global_position).snapped(Vector3.ONE * 0.1)), market.height, main.field.bakes, ", ".join(rels)])
+		walker.global_position = market.global_position + Vector3(-market.radius * 0.8, 0.5, 0.0)
+		walker.collision_mask &= ~bit
+		await _wait(1.2)
+		var inside: bool = walker.collision_mask & bit != 0
+		(walker.controller as AIController).command(Command.move_to(goal))
+		for tick in 8:
+			await _wait(1.0)
+			var rel: Vector3 = walker.global_position - market.global_position
+			print("AUTOTEST solid escape t%d: rel (%.1f, %.1f, %.1f) radius %.1f bit %s glide %.1f idle %s vel %.1f" % [tick, rel.x, rel.y, rel.z, market.radius, walker.collision_mask & bit != 0, float(walker.get("_glide_left")), (walker.controller as AIController).is_idle(), walker.velocity.length()])
+		print("AUTOTEST solid fence: bot dropped inside the Market rectangle had the bit %s, after walking out has it %s, ended %.1f m from its goal" % [inside, walker.collision_mask & bit != 0, Vector2(walker.global_position.x - goal.x, walker.global_position.z - goal.z).length()])
+	await _camera_shot("solid_01_row", origin + Vector3(0, 60, 60), origin + Vector3(0, 0, 10), 60.0)
+
+
+func _native_spawn_test() -> void:
+	var me := GameConfig.local_player
+	var wanted := ""
+	var trained := "ypNatSohei"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--tribe="):
+			wanted = arg.trim_prefix("--tribe=").to_lower()
+		if arg.begins_with("--unit="):
+			trained = arg.trim_prefix("--unit=")
+	var home: Vector3 = main.hero.global_position
+	var map: RID = main.get_world_3d().navigation_map
+	var number := 0
+	for socket: Dictionary in main.trade_routes.sockets:
+		var tribe := str(socket["subciv"])
+		if tribe == "" or (wanted != "" and not tribe.to_lower().contains(wanted)):
+			continue
+		var at: Vector3 = socket["at"]
+		var post: Building = main.place_building(TradeRoutes.POST, at, me, true, float(socket["yaw"]))
+		if post == null:
+			print("AUTOTEST native spawn %s: no post" % tribe)
+			continue
+		await _wait(0.5)
+		var before := get_tree().get_nodes_in_group("units").size()
+		var fresh: Array[Unit] = []
+		for count in 6:
+			main._on_trained(post, trained)
+			await get_tree().physics_frame
+		for node in get_tree().get_nodes_in_group("units"):
+			var unit := node as Unit
+			if unit and unit.player == me and unit.unit_name == trained and unit.global_position.distance_to(at) < 40.0 and not fresh.has(unit) and not unit.has_meta("native_spawn_seen"):
+				unit.set_meta("native_spawn_seen", true)
+				fresh.append(unit)
+		var starts: Array[Vector3] = []
+		var gaps: Array[String] = []
+		for unit in fresh:
+			starts.append(unit.global_position)
+			var closest := NavigationServer3D.map_get_closest_point(map, unit.global_position)
+			gaps.append("%.1f" % Vector2(closest.x - unit.global_position.x, closest.z - unit.global_position.z).length())
+			(unit.controller as AIController).command(Command.move_to(home))
+		await _camera_shot("native_spawn_%02d_%s_start" % [number, tribe], at + Vector3(0.0, 34.0, 22.0), at, 60.0)
+		await _wait(8.0)
+		var moved: Array[String] = []
+		var stuck := 0
+		for index in fresh.size():
+			var walked := fresh[index].global_position.distance_to(starts[index]) if is_instance_valid(fresh[index]) else -1.0
+			moved.append("%.0f" % walked)
+			if walked < 12.0:
+				stuck += 1
+		print("AUTOTEST native spawn %s: post radius %.1f, %d trained (%d units before), navmesh gaps %s, walked in 8 s %s, stuck %d" % [tribe, post.radius, fresh.size(), before, str(gaps), str(moved), stuck])
+		await _camera_shot("native_spawn_%02d_%s_after" % [number, tribe], at + Vector3(0.0, 34.0, 22.0), at, 60.0)
+		number += 1
 
 
 func _under_audit(with_shots: bool) -> void:

@@ -127,6 +127,10 @@ const REST_DELAY := 0.5
 const REST_CHECK := 0.5
 var _rest_time := 0.0
 var _rest_check := 0.0
+const FENCE_CHECK := 0.5
+const FENCE_PROBE_HEIGHT := 0.5
+const FENCE_CLEAR := 1.0
+var _fence_check := 0.0
 const NAV_FLOAT := 0.4
 const WAYPOINT_OVERHEAD := 0.3
 const UNSTICK_CHECK := 0.5
@@ -399,6 +403,40 @@ func set_controller(new_controller: UnitController) -> void:
 	controller = new_controller
 	if controller:
 		controller.attach(self)
+	_fence_check = 0.0
+	if controller is DirectController:
+		collision_mask &= ~GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
+
+
+func _update_fence() -> void:
+	var bit := GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
+	if controller is DirectController:
+		collision_mask &= ~bit
+		return
+	if collision_mask & bit or not is_inside_tree():
+		return
+	var query := PhysicsPointQueryParameters3D.new()
+	query.position = global_position + Vector3.UP * FENCE_PROBE_HEIGHT
+	query.collision_mask = bit
+	var hits := get_world_3d().direct_space_state.intersect_point(query, 1)
+	if hits.is_empty():
+		collision_mask |= bit
+		return
+	var ai := controller as AIController
+	var building := Building.owner_of(hits[0].get("collider")) as Building
+	if ai == null or ai.is_idle() or naval or perch or _glide_left > 0.0 or building == null:
+		return
+	var local := building.to_local(global_position)
+	var half := Vector2(building.radius, building.radius if Modes.is_dance_building(building.unit_name) else Placement.footprint_depth(building.unit_name)) + Vector2.ONE * FENCE_CLEAR
+	if half.x - absf(local.x) < half.y - absf(local.z):
+		local.x = half.x * (1.0 if local.x >= 0.0 else -1.0)
+	else:
+		local.z = half.y * (1.0 if local.z >= 0.0 else -1.0)
+	var out := building.to_global(local)
+	out.y = WorldMap.height(out.x, out.z)
+	_glide_to = out
+	_glide_left = UNSTICK_MAX
+	_glide_span = Vector2(out.x - global_position.x, out.z - global_position.z).length()
 
 
 func set_selected(value: bool) -> void:
@@ -1076,6 +1114,10 @@ func _physics_process(delta: float) -> void:
 			return
 	_regenerate(delta)
 	_leave_deep_water(delta)
+	_fence_check -= delta
+	if _fence_check <= 0.0:
+		_fence_check = FENCE_CHECK
+		_update_fence()
 	var intent := _intent(delta)
 	if naval:
 		if intent.attack == UnitIntent.AttackKind.RANGED and combat.naval_choice:

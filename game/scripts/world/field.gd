@@ -104,7 +104,7 @@ func build(towns: Array) -> void:
 	_deep_water_blocks(floor_y)
 	var navigation := NavigationMesh.new()
 	navigation.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
-	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
+	navigation.geometry_collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
 	navigation.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
 	navigation.geometry_source_group_name = GameConfig.NAVIGATION_GROUP
 	navigation.agent_radius = AGENT_RADIUS

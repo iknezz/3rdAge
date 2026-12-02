@@ -158,6 +158,7 @@ func _ready() -> void:
 	HomeCity.shipment_ready.connect(_on_shipment_ready)
 	HomeCity.shipment_sent.connect(_on_shipment_sent)
 	HomeCity.shipment_arrived.connect(_on_shipment_arrived)
+	HomeCity.shipment_cancelled.connect(_on_shipment_cancelled)
 	Techs.revolted.connect(_on_revolted)
 	Techs.units_granted.connect(_on_units_granted)
 	Techs.transform_requested.connect(_on_transform_requested)
@@ -949,6 +950,10 @@ func _on_researched(player: int, tech: String) -> void:
 
 func _on_shipment_ready(player: int) -> void:
 	_tell(player, "A shipment from %s is ready (H)." % str(HomeCity.state(player).get("city", "your Home City")))
+
+
+func _on_shipment_cancelled(player: int, card: String) -> void:
+	_tell(player, "Shipment called back: %s" % Techs.display(card))
 
 
 func _on_shipment_sent(player: int, card: String) -> void:

@@ -37,6 +37,25 @@ var progress := 0.0
 var pop_cap := 0
 var cost: Dictionary = {}
 var radius := 2.0
+const SOLID_WAIT_FRAMES := 2
+const SOLID_MARGIN := 0.4
+const SOLID_FLOOR := 0.2
+const CARVE_BELOW := 2.0
+const CARVE_ROUND_SIDES := 12
+var footprint: StaticBody3D = null
+var _solid: CollisionShape3D = null
+var _solid_pending := false
+static var _synced_maps: Dictionary = {}
+static var _watching_maps := false
+const EXIT_TURNS := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0]
+const EXIT_RECHECK_MS := 5000
+const EXIT_PROBE_RADIUS := 0.5
+const EXIT_PROBE_HEIGHT := 1.2
+const EXIT_NAV_SLACK := 0.5
+const EXIT_RUN := 14.0
+const EXIT_DETOUR := 1.8
+var _exit_dir := Vector3.FORWARD
+var _exit_checked := -1
 var trains: Array[String] = []
 var queue: Array[String] = []
 var train_elapsed := 0.0
@@ -111,6 +130,11 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 		visual.show_ground()
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD)
 	collision_mask = 0
+	footprint = StaticBody3D.new()
+	footprint.name = "Footprint"
+	footprint.collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_FOOTPRINT)
+	footprint.collision_mask = 0
+	add_child(footprint)
 	var collider := CollisionShape3D.new()
 	if Modes.is_dance_building(unit_name):
 		var round := CylinderShape3D.new()
@@ -122,11 +146,143 @@ func setup(name_in_cache: String, owner_player: int, complete: bool) -> bool:
 		shape.size = Vector3(radius * 2.0, height, Placement.footprint_depth(unit_name) * 2.0)
 		collider.shape = shape
 	collider.position.y = height * 0.5
-	add_child(collider)
+	footprint.add_child(collider)
+	var carve := NavigationObstacle3D.new()
+	carve.name = "Carve"
+	carve.avoidance_enabled = false
+	carve.affect_navigation_mesh = true
+	carve.carve_navigation_mesh = true
+	carve.height = height + CARVE_BELOW
+	carve.top_level = true
+	var outline := PackedVector3Array()
+	if Modes.is_dance_building(unit_name):
+		for corner in CARVE_ROUND_SIDES:
+			outline.append(Vector3(radius, 0.0, 0.0).rotated(Vector3.UP, -TAU * corner / CARVE_ROUND_SIDES))
+	else:
+		var deep := Placement.footprint_depth(unit_name)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1)]:
+			outline.append(global_basis.orthonormalized() * Vector3(corner.x * radius, 0.0, corner.y * deep))
+	carve.vertices = outline
+	footprint.add_child(carve)
+	carve.global_transform = Transform3D(Basis.IDENTITY, global_position - Vector3.UP * CARVE_BELOW)
 	add_to_group("buildings")
-	add_to_group(GameConfig.NAVIGATION_GROUP)
+	footprint.add_to_group(GameConfig.NAVIGATION_GROUP)
+	visual.model_changed.connect(_queue_solid)
+	if not _watching_maps:
+		_watching_maps = true
+		NavigationServer3D.map_changed.connect(func(map: RID) -> void: _synced_maps[map] = true)
+	_queue_solid()
 	if is_complete():
 		_open_field()
+	return true
+
+
+static func owner_of(collider: Object) -> Object:
+	var node := collider as Node
+	if node and node.get_parent() is Building and node == (node.get_parent() as Building).footprint:
+		return node.get_parent()
+	return collider
+
+
+func _queue_solid() -> void:
+	if _solid_pending:
+		return
+	_solid_pending = true
+	_build_solid.call_deferred()
+
+
+func _build_solid() -> void:
+	if not is_inside_tree():
+		await tree_entered
+	for frame in SOLID_WAIT_FRAMES:
+		await get_tree().process_frame
+	_solid_pending = false
+	if dying or visual == null or visual.model == null:
+		return
+	var faces := solid_faces()
+	if _solid == null:
+		_solid = CollisionShape3D.new()
+		_solid.name = "Solid"
+		add_child(_solid)
+	if faces.is_empty():
+		_solid.shape = null
+		return
+	var shape := ConcavePolygonShape3D.new()
+	shape.backface_collision = true
+	shape.set_faces(faces)
+	_solid.shape = shape
+
+
+func solid_faces() -> PackedVector3Array:
+	var faces := PackedVector3Array()
+	var inverse := global_transform.affine_inverse()
+	var round := Modes.is_dance_building(unit_name)
+	var half := Vector2(radius, radius if round else Placement.footprint_depth(unit_name)) + Vector2.ONE * SOLID_MARGIN
+	for mesh_instance: MeshInstance3D in visual.model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := mesh_instance.mesh
+		if mesh == null or not mesh_instance.visible:
+			continue
+		var skeleton := mesh_instance.get_node_or_null(mesh_instance.skeleton) as Skeleton3D
+		var skin := mesh_instance.skin
+		var palette: Array[Transform3D] = []
+		if skeleton and skin:
+			for bind in skin.get_bind_count():
+				var bone := skin.get_bind_bone(bind)
+				if bone < 0:
+					bone = skeleton.find_bone(skin.get_bind_name(bind))
+				palette.append(skeleton.get_bone_global_pose(bone) * skin.get_bind_pose(bind) if bone >= 0 else Transform3D.IDENTITY)
+		for surface in mesh.get_surface_count():
+			if not _solid_material(mesh_instance.get_active_material(surface)):
+				continue
+			var arrays := mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			if vertices.is_empty():
+				continue
+			var placed := PackedVector3Array()
+			placed.resize(vertices.size())
+			var bones: Variant = arrays[Mesh.ARRAY_BONES]
+			var weights: Variant = arrays[Mesh.ARRAY_WEIGHTS]
+			if not palette.is_empty() and bones != null and weights != null and bones.size() >= vertices.size() * 4:
+				var per: int = bones.size() / vertices.size()
+				var base := inverse * skeleton.global_transform
+				for index in vertices.size():
+					var point := Vector3.ZERO
+					var total := 0.0
+					for slot in per:
+						var weight := float(weights[index * per + slot])
+						var bind := int(bones[index * per + slot])
+						if weight > 0.0 and bind < palette.size():
+							point += (palette[bind] * vertices[index]) * weight
+							total += weight
+					placed[index] = base * (point / total if total > 0.0 else vertices[index])
+			else:
+				var base := inverse * mesh_instance.global_transform
+				for index in vertices.size():
+					placed[index] = base * vertices[index]
+			var indices: Variant = arrays[Mesh.ARRAY_INDEX]
+			var indexed: bool = indices != null and indices.size() > 0
+			var count: int = indices.size() if indexed else placed.size()
+			for corner in range(0, count - 2, 3):
+				var a: Vector3 = placed[indices[corner]] if indexed else placed[corner]
+				var b: Vector3 = placed[indices[corner + 1]] if indexed else placed[corner + 1]
+				var c: Vector3 = placed[indices[corner + 2]] if indexed else placed[corner + 2]
+				if maxf(a.y, maxf(b.y, c.y)) < SOLID_FLOOR:
+					continue
+				var middle := (a + b + c) / 3.0
+				if round and Vector2(middle.x, middle.z).length() > half.x:
+					continue
+				if not round and (absf(middle.x) > half.x or absf(middle.z) > half.y):
+					continue
+				faces.append(a)
+				faces.append(b)
+				faces.append(c)
+	return faces
+
+
+func _solid_material(material: Material) -> bool:
+	var base := material as BaseMaterial3D
+	if base:
+		return base.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA and base.blend_mode == BaseMaterial3D.BLEND_MODE_MIX
 	return true
 
 
@@ -354,7 +510,8 @@ func _destroy() -> void:
 	if selected:
 		set_selected(false)
 	remove_from_group("buildings")
-	remove_from_group(GameConfig.NAVIGATION_GROUP)
+	footprint.remove_from_group(GameConfig.NAVIGATION_GROUP)
+	footprint.collision_layer = 0
 	collision_layer = 0
 	var scene := get_tree().current_scene
 	if not AoeParticles.play_anim_attachments(scene, visual.active_scope(), "Death", global_transform, GameConfig.COLLAPSE_SECONDS):
@@ -731,9 +888,72 @@ func train_fraction() -> float:
 
 
 func spawn_point(index := 0) -> Vector3:
-	var forward := -global_basis.z
-	var side := global_basis.x
+	var forward := exit_direction()
+	var side := Vector3(-forward.z, 0.0, forward.x)
 	return global_position + forward * (radius + GameConfig.SPAWN_GAP + floori(index / 5.0) * GameConfig.FORMATION_SPACING) + side * (index % 5 - 2) * GameConfig.FORMATION_SPACING
+
+
+func exit_direction() -> Vector3:
+	var now := Time.get_ticks_msec()
+	if _exit_checked >= 0 and now - _exit_checked < EXIT_RECHECK_MS:
+		return _exit_dir
+	var front := -global_basis.z
+	front.y = 0.0
+	front = front.normalized() if front.length() > 0.001 else Vector3.FORWARD
+	_exit_dir = front
+	if not is_inside_tree():
+		return _exit_dir
+	_exit_checked = now
+	var best := INF
+	for turn: float in EXIT_TURNS:
+		var direction := front.rotated(Vector3.UP, deg_to_rad(turn))
+		var trouble := _exit_trouble(direction)
+		if trouble < best:
+			best = trouble
+			_exit_dir = direction
+		if trouble <= 0.0:
+			break
+	return _exit_dir
+
+
+func _exit_trouble(direction: Vector3) -> float:
+	var map := get_world_3d().navigation_map
+	var space := get_world_3d().direct_space_state
+	var side := Vector3(-direction.z, 0.0, direction.x)
+	var out := radius + GameConfig.SPAWN_GAP
+	var trouble := 0.0
+	var mapped := _synced_maps.has(map)
+	var probe := SphereShape3D.new()
+	probe.radius = EXIT_PROBE_RADIUS
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = probe
+	query.exclude = [get_rid(), footprint.get_rid()]
+	for slot: int in [-2, 0, 2]:
+		var spot := global_position + direction * out + side * slot * GameConfig.FORMATION_SPACING
+		spot.y = WorldMap.height(spot.x, spot.z)
+		if WorldMap.is_water(spot.x, spot.z):
+			trouble += 4.0
+		if mapped:
+			var closest := NavigationServer3D.map_get_closest_point(map, spot)
+			trouble += maxf(Vector2(closest.x - spot.x, closest.z - spot.z).length() - EXIT_NAV_SLACK, 0.0)
+		query.transform = Transform3D(Basis.IDENTITY, spot + Vector3.UP * EXIT_PROBE_HEIGHT)
+		for hit: Dictionary in space.intersect_shape(query, 4):
+			if hit.get("collider") is StaticBody3D:
+				trouble += 2.0
+				break
+	if not mapped:
+		return trouble if trouble > EXIT_NAV_SLACK else 0.0
+	var from := global_position + direction * out
+	var goal := NavigationServer3D.map_get_closest_point(map, global_position + direction * (out + EXIT_RUN))
+	var path := NavigationServer3D.map_get_path(map, from, goal, true)
+	if path.is_empty():
+		return trouble + EXIT_RUN
+	var walked := 0.0
+	for index in range(1, path.size()):
+		walked += path[index - 1].distance_to(path[index])
+	trouble += Vector2(path[path.size() - 1].x - goal.x, path[path.size() - 1].z - goal.z).length()
+	trouble += maxf(walked - EXIT_RUN * EXIT_DETOUR, 0.0)
+	return trouble if trouble > EXIT_NAV_SLACK else 0.0
 
 
 func set_selected(value: bool) -> void:

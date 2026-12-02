@@ -14,6 +14,10 @@ var _title: Label = null
 var _footer: Label = null
 var _bar: ProgressBar = null
 var _cells: Dictionary = {}
+var _queue: HBoxContainer = null
+var _queue_shown := "-"
+const QUEUE_ICON := 34.0
+const UNDO_COLOR := Color(1.0, 0.45, 0.35)
 
 
 func _ready() -> void:
@@ -63,6 +67,11 @@ func _ready() -> void:
 		column.add_child(grid)
 		for card: Variant in cards:
 			grid.add_child(_cell(str(card)))
+	_queue = HBoxContainer.new()
+	_queue.alignment = BoxContainer.ALIGNMENT_CENTER
+	_queue.add_theme_constant_override("separation", 6)
+	_queue.custom_minimum_size = Vector2(0, QUEUE_ICON + 10)
+	column.add_child(_queue)
 	_footer = Label.new()
 	_footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_footer.add_theme_font_size_override("font_size", 14)
@@ -122,6 +131,7 @@ func _refresh() -> void:
 	if not transit.is_empty():
 		status = "%s arriving in %d s%s  -  %s" % [Techs.display(str(transit["card"])), ceili(float(transit["left"])), HomeCity.queued_text(player), status]
 	_footer.text = "%s  -  XP %d / %d  -  H to close" % [status, floori(HomeCity.xp(player)), roundi(HomeCity.next_cost(player))]
+	_refresh_queue(player)
 	for card: String in _cells:
 		var cell: Dictionary = _cells[card]
 		var problem := HomeCity.card_problem(player, card)
@@ -135,6 +145,42 @@ func _refresh() -> void:
 func _process(_delta: float) -> void:
 	if session and is_instance_valid(session.hero):
 		_refresh()
+
+
+func _refresh_queue(player: int) -> void:
+	var transit: Array = HomeCity.state(player).get("transit", [])
+	var shown := ",".join(transit.map(func(item: Dictionary) -> String: return str(item["card"])))
+	if shown == _queue_shown:
+		return
+	_queue_shown = shown
+	for child in _queue.get_children():
+		child.queue_free()
+	if transit.is_empty():
+		return
+	var caption := Label.new()
+	caption.text = "On the way (click to undo):"
+	caption.add_theme_font_size_override("font_size", 13)
+	caption.add_theme_color_override("font_color", UiArt.GOLD_DIM)
+	_queue.add_child(caption)
+	for index in transit.size():
+		var card := str(transit[index]["card"])
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.icon = Techs.icon(card)
+		button.expand_icon = true
+		button.custom_minimum_size = Vector2(QUEUE_ICON + 34, QUEUE_ICON + 8)
+		button.text = "x"
+		button.add_theme_color_override("font_color", UNDO_COLOR)
+		button.tooltip_text = "Undo %s
+The shipment comes back to your Home City and you can send another card." % Techs.display(card)
+		button.pressed.connect(func() -> void: _undo(index))
+		_queue.add_child(button)
+
+
+func _undo(index: int) -> void:
+	var problem := HomeCity.cancel(session.hero.player, index)
+	if problem != "":
+		session.notice.emit("Can't undo the shipment: %s" % problem)
 
 
 func _send(card: String) -> void:
