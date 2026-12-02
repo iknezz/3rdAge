@@ -23,16 +23,15 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.14**
-> - 🧭 **Your own nation:** **Custom Faction** in the main menu combines two nations under your own name and flag, with both armies, buildings, tech trees and one merged Home City. Bots can play them too; *The Golden Compass* (Russians + Ottomans) is ready to go
-> - 🎨 **Six more colours:** Black, White, Royal Blue, Olive, Sandy and Icy
-> - 🔥 **Burning campfires**, 🌲 **trees 1.7 times taller**, ⚔️ **bots attack what is near**, 🏰 **two Forts**
-> - 🃏 New cheats *make it day*, *make it sunset*, *make it night* and *sudden death*
+> **🆕 New in v0.2.15**
+> - ☁️ **Soft clouds:** the blocky, hard-edged clouds some graphics cards drew are gone
+> - 🏠 **Solid buildings:** no more looking through walls, roofs and eaves from below or from inside, for every building of all 14 nations
+> - ⛰️ **Taller mountains** around the map: up to 90 m instead of 42 m
 >
-> **Since v0.2.13**
-> - 🏆 **Games end when you win**, **post-game statistics**, the **original victory and defeat music** and **buildings at life size**
+> **Since v0.2.14**
+> - 🧭 **Your own nation** with **Custom Faction**, **six more colours**, **burning campfires**, **taller trees** and the cheats *make it day*, *make it sunset*, *make it night* and *sudden death*
 >
-> Full notes: **[v0.2.14 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.14)** · Updating from v0.2.13? No importer run needed.
+> Full notes: **[v0.2.15 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.15)** · Updating from v0.2.14? No importer run needed.
 
 ## ✨ Highlights
 
