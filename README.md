@@ -23,15 +23,13 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.17**
-> - 🎩 **Hats stay on in first person:** Musketeers, Crossbowmen, Pikemen and upgraded Skirmishers no longer lose their hats when you look through your hero's eyes
-> - ⏹️ **Stop all:** one button empties a building's whole queue of units and upgrades and gives every cost back
-> - 🌊 **Trading Post sites stay dry:** a site that would stand in water moves to dry ground beside the track
+> **🆕 New in v0.2.18**
+> - ⚓ **Asian port on the shore:** the Japanese, Chinese and Indians can build their port at the water's edge, like the Dock of the other nations
 >
-> **Since v0.2.16**
-> - 🎯 **Buildings solid only where their walls are**, 🗺️ **minimap icons and attack alerts**, 🚩 **waypoints** with **Shift** + right-click and ↩️ **calling a shipment back**
+> **Since v0.2.17**
+> - 🎩 **Hats stay on in first person**, ⏹️ **Stop all** for a building's whole queue and 🌊 **Trading Post sites that stay dry**
 >
-> Full notes: **[v0.2.17 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.17)** · Updating from v0.2.16? No importer run needed.
+> Full notes: **[v0.2.18 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.18)** · Updating from v0.2.17? No importer run needed.
 
 ## ✨ Highlights
 
