@@ -180,6 +180,10 @@ func tick(delta: float) -> void:
 				_strike()
 
 
+func acting() -> bool:
+	return busy > 0.0 or _pending >= 0.0 or not _followups.is_empty()
+
+
 func cancel() -> void:
 	_pending = -1.0
 	busy = 0.0

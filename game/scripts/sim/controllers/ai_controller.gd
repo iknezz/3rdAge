@@ -46,6 +46,16 @@ const FOLLOW_CORRECTION := 0.35
 const FOLLOW_CORRECTION_MIN := 0.6
 const FOLLOW_MIN_PACE := 0.6
 const FOLLOW_PATH_BEND := 0.7
+const SLOT_RECHECK := 1.0
+const SLOT_RECHECK_SHARE := 0.25
+const THINK_KEEP := 2
+var _think_kept := 0
+const SLOT_STEER_SKIP := 3
+var _slot_order: Command = null
+var _slot_goal := Vector3.INF
+var _slot_fix := Vector3.ZERO
+var _slot_steer := Vector3.ZERO
+var _slot_steer_wait := 0
 var _avoid_site: ResourceSite = null
 var _avoid_spots: Dictionary = {}
 
@@ -77,7 +87,13 @@ func intent(delta: float) -> UnitIntent:
 	var thought := false
 	if _think <= 0.0:
 		_think += GameConfig.AI_THINK_INTERVAL
-		_spotted = _nearest_enemy() if unit.aggressive else null
+		if not unit.aggressive:
+			_spotted = null
+		elif _think_kept < THINK_KEEP and is_instance_valid(_spotted) and _spotted.is_targetable() and _spotted.global_position.distance_squared_to(unit.global_position) <= unit.line_of_sight * unit.line_of_sight:
+			_think_kept += 1
+		else:
+			_think_kept = 0
+			_spotted = _nearest_enemy()
 		var plan := current()
 		var looking := plan == null or (plan.kind == Command.Kind.MOVE_TO and plan.engage)
 		_spotted_building = _nearest_enemy_building() if _spotted == null and looking and raids() else null
@@ -465,9 +481,17 @@ func _follow_intent(order: Command, result: UnitIntent) -> void:
 	if order.use_offset:
 		goal += yaw * order.offset
 		arrive = SLOT_ARRIVE
-		var reachable := NavigationServer3D.map_get_closest_point(unit.agent.get_navigation_map(), goal)
-		if NavigationServer3D.map_get_iteration_id(unit.agent.get_navigation_map()) > 0 and Vector2(reachable.x - goal.x, reachable.z - goal.z).length() > SLOT_ARRIVE:
-			goal = Vector3(reachable.x, goal.y, reachable.z)
+		var recheck := maxf(SLOT_RECHECK, goal.distance_to(unit.global_position) * SLOT_RECHECK_SHARE)
+		if order != _slot_order or goal.distance_squared_to(_slot_goal) > recheck * recheck:
+			_slot_order = order
+			_slot_goal = goal
+			_slot_fix = Vector3.ZERO
+			var map := unit.agent.get_navigation_map()
+			if NavigationServer3D.map_get_iteration_id(map) > 0:
+				var reachable := NavigationServer3D.map_get_closest_point(map, goal)
+				if Vector2(reachable.x - goal.x, reachable.z - goal.z).length() > SLOT_ARRIVE:
+					_slot_fix = Vector3(reachable.x - goal.x, 0.0, reachable.z - goal.z)
+		goal += _slot_fix
 	var offset := goal - unit.global_position
 	offset.y = 0.0
 	var distance := offset.length()
@@ -481,7 +505,11 @@ func _follow_intent(order: Command, result: UnitIntent) -> void:
 	if order.use_offset and leader_moving and distance <= FOLLOW_RUN_DISTANCE:
 		var correction := (offset * FOLLOW_PULL).limit_length(maxf(leader_velocity.length() * FOLLOW_CORRECTION, FOLLOW_CORRECTION_MIN))
 		var desired := leader_velocity + correction
-		var path := unit.steer_towards(goal)
+		_slot_steer_wait -= 1
+		if _slot_steer_wait < 0:
+			_slot_steer_wait = SLOT_STEER_SKIP
+			_slot_steer = unit.steer_towards(goal)
+		var path := _slot_steer
 		if distance > SLOT_ARRIVE and path != Vector3.ZERO and path.dot(desired.normalized()) < FOLLOW_PATH_BEND:
 			desired = path * desired.length()
 		var top := unit.run_speed if desired.length() > unit.walk_speed else unit.walk_speed
@@ -622,14 +650,11 @@ func _nearest_enemy_building() -> Building:
 func _nearest_enemy() -> Unit:
 	var best: Unit = null
 	var best_distance := unit.line_of_sight
-	for node: Variant in UnitGrid.near(unit.get_tree(), unit.global_position, best_distance):
-		if not is_instance_valid(node):
-			continue
-		var other := node as Unit
-		if other == null or not GameConfig.is_enemy(unit.player, other.player) or not other.is_targetable():
-			continue
-		var distance := other.global_position.distance_to(unit.global_position)
-		if distance <= best_distance:
+	var here := unit.global_position
+	var reach := best_distance * best_distance
+	for other: Unit in UnitGrid.near_enemies(unit.get_tree(), unit.player, here, best_distance):
+		var distance := other.global_position.distance_squared_to(here)
+		if distance <= reach and other.is_targetable():
 			best = other
-			best_distance = distance
+			reach = distance
 	return best

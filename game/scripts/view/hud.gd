@@ -42,6 +42,8 @@ var _weapon: Label
 var _squad: Label
 var _squad_row: HBoxContainer = null
 var _squad_slots: Array[Dictionary] = []
+const STATUS_REFRESH := 0.2
+var _status_wait := 0.0
 var _squad_wait := 0.0
 const SQUAD_PORTRAITS := 10
 const SQUAD_PORTRAIT_SIZE := Vector2(26, 26)
@@ -921,7 +923,13 @@ func _process(delta: float) -> void:
 	_crosshair.text = "×" if _hit_timer > 0.0 else "+"
 	_crosshair.add_theme_color_override("font_color", HIT_COLOR if _hit_timer > 0.0 else Color.WHITE)
 	_weapon.text = _weapon_text()
-	_squad.text = session.squad.status_text() if not rts else ""
+	_status_wait -= delta
+	if rts:
+		_squad.text = ""
+		_status_wait = 0.0
+	elif _status_wait <= 0.0:
+		_status_wait = STATUS_REFRESH
+		_squad.text = session.squad.status_text()
 	_squad_wait -= delta
 	if _squad_wait <= 0.0 and _squad_row:
 		_squad_wait = SQUAD_REFRESH

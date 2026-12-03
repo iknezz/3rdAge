@@ -4455,3 +4455,129 @@ scripts/dev/net_test.gd
     length of each gather-capable unit, how many starting crates are still on the map and the player's
     stock. Called 9 s after the match starts ("at start") and 45 s later ("after 45 s"), so the log shows
     whether a remote player's villagers were sent to the starting crates and whether they got collected.
+
+Crowds of 200-300 units: follow orders and frame rate
+=====================================================
+Measured with the editor build, 331 units, RTS camera (autotest stress_follow and stress_ab): 300 standing
+26-31 fps before, about 70 after; 160 units following one leader 13 fps before, 35-47 after; 300 fighting
+16-18 fps before, 36-48 after. One frame was: unit scripts in _process about 7 ms, unit scripts per physics
+tick 8 ms (standing) to 17 ms (moving), and the engine about 15 ms. Once a frame is longer than 16.7 ms the
+engine runs two or three physics ticks in it (max_physics_steps_per_frame = 3), so the tick cost counts
+double or triple; that is why moving units hurt far more than standing ones. Rendering on a separate thread
+(--render-thread separate) crashes the engine at start, so it is not used.
+
+scripts/sim/controllers/ai_controller.gd
+  SLOT_RECHECK, SLOT_RECHECK_SHARE, _slot_order, _slot_goal, _slot_fix (_follow_intent): a follower in a
+    formation slot asked the navigation map for the closest reachable point to its slot on every intent
+    (30 times a second per follower, about 40 usec each, 3.3 ms per tick for 160 followers). The answer is
+    now kept as an offset from the slot and asked again only for a new order or once the slot has moved
+    1 m, or a quarter of the follower's distance to it when that is more.
+  SLOT_STEER_SKIP, _slot_steer, _slot_steer_wait: while the leader walks and the follower is near its slot,
+    the navigation path is only used to bend around obstacles. It is asked for on every fourth intent
+    instead of every one, because every call there moved the path target and made a new path.
+  THINK_KEEP, _think_kept: a unit that still has a targetable enemy within its line of sight keeps it for
+    two thinks and looks for the nearest enemy again on the third (0.6 s instead of 0.2 s).
+  _nearest_enemy(): walks only the enemy units UnitGrid.near_enemies returns and compares squared distances.
+scripts/sim/unit_grid.gd
+  _cells: cell -> player -> units, rebuilt once per physics tick as before.
+  near(): every unit in the cells the radius touches (all players), as before.
+  near_enemies(tree, player, center, radius): only the units of players that are enemies of `player`, so
+    the enemy scan of a unit inside its own army no longer walks its 150 neighbours in script.
+scripts/sim/unit.gd
+  CROWD_STRIDES, CROWD_SIZES, _crowd_stride, _crowd_frame: how often an AI-controlled land unit runs its
+    full physics tick: every 2nd tick up to 100 units in the world, every 3rd up to 200, every 4th above.
+    The unit count is read once per physics tick.
+  IDLE_STRIDE_EXTRA: a unit that rests (still for REST_DELAY, not attacking, not working, no attack in
+    progress, not making way) waits two ticks longer than that.
+  _stride, _stride_delta, _phase: the stride chosen at the end of the last full tick, the time gathered
+    since then (the full tick gets it as its delta) and a random offset 0..11 that spreads the units over
+    the ticks. The hero, puppets, ships, perched units, stunned, dead or gliding units keep stride 1.
+  _physics_process, the short tick in between: only moves the unit on with its velocity (_coast) and keeps
+    turning toward _turn_to at _turn_rate (_turning), so motion and turning stay smooth with physics
+    interpolation.
+  _coast: set after move_and_slide when the unit is not against a wall and is moving or falling.
+  _walled, catch_up: a unit against a wall or another unit does not coast. Before, it moved on one tick in
+    two; to keep that speed with longer strides the next move_and_slide covers stride / MOVE_STRIDE ticks.
+  striding: a unit on a stride calls move_and_slide in every full tick (MOVE_STRIDE applies to stride 1).
+  TURN_DONE: below this angle to the wanted facing the unit does not turn.
+scripts/sim/combat.gd
+  acting(): an attack is landing, pending or has follow-up hits left.
+scripts/view/unit_visual.gd
+  ANIM_STEP_REFRESH, _anim_step_now: the animation step (camera frustum and distance) is worked out every
+    8th frame per unit instead of every frame.
+  ANIM_CROWD, ANIM_NEAR_CROWD, ANIM_NEAR_CROWD_STEP (_anim_step): with more than 200 units in the world,
+    units animate every frame only within 12 m of the camera, every 2nd frame up to 25 m, and every 4th
+    frame (instead of 3rd) up to 150 m.
+  _attach_parents, _refresh_attachments, _attach: an attachment holder that is hidden is taken out of the
+    scene tree and put back under its skeleton when it is shown. A Musketeer had 3 to 4 hidden holders,
+    each with its own skeleton and mesh (15,300 nodes for 331 units, 9,300 after), and the engine updates
+    the transform of every node under a moving unit. Holders that carry a skeleton the animations drive
+    (sync_anims, for example a rider) stay in the tree, because the animation tracks point at them.
+  _notification(NOTIFICATION_PREDELETE): frees the holders that are out of the tree.
+  _travel_shown (_show_travel): the travel model and the body are switched only when the state changes.
+  sounds.advance(delta): the UnitSounds node no longer has its own _process; the visual steps it on the
+    frames it animates, with the same accumulated delta.
+scripts/view/unit_sounds.gd
+  advance(delta): the former _process (pending sounds, footsteps, loop sounds).
+scripts/dev/autotest.gd
+  FrameClock, FrameTail: two nodes with the lowest and highest process priority. They time the scripts of
+    one frame (_process of all nodes), of one physics tick, count the ticks, and time the gaps between the
+    phases of a frame (physics end, process, process end, RenderingServer.frame_pre_draw, frame_post_draw).
+  perf_measure: over 120 frames prints fps, frame time = process scripts + physics scripts x ticks per
+    frame + engine, the phase gaps, and the viewport's measured render time (CPU, GPU).
+  stress_spawn: --stress=<n> overrides the number of Musketeers per side.
+  stress_follow ("form", "walk", "report") and the scenario of that name: the local side's Musketeers
+    follow one extra Musketeer in a 15-wide formation, he walks 45 m, and the mean and worst distance of
+    the followers to their slots is printed, with perf_measure before, during and after.
+  stress_rate: a settled 300-unit fight measured with avoidance, bone simulators, shot effects, health
+    bars, minimap and fog of war switched off in turn.
+
+Crowds, second pass: hero-led squads, fog, minimap, bone simulators
+====================================================================
+Editor build, hero in third person leading the squad with Follow Me (autotest stress_hero): 210 followers
+20-35 fps before the two passes, 111-136 after; 310 followers 13-15 fps before, 72-84 after. A steady march
+of 300 units (stress_march) runs at about 60 fps; the slow cases left are 300 units crowding into each other
+in the RTS view (forming up behind an AI leader, a blocked fight line), 40-57 fps in the editor build.
+Occasional 13 ms hitches in a match come from Field._process starting a navigation rebake after a resource
+is depleted or a building changes; that is not tied to the unit count and was left alone.
+
+scripts/view/unit_visual.gd
+  _watch_skeletons(root), _drop_simulator(bones), _spare_simulators: Skeleton3D creates an empty
+    PhysicalBoneSimulator3D child every time it enters the tree (engine compatibility code,
+    Skeleton3D::setup_simulator) and keeps a raw pointer to it. One per skeleton, 2,190 for 331 units, each
+    a Node3D the engine carries along. The simulator is taken out of the tree but kept alive in
+    _spare_simulators, because the skeleton still points at it and reads its parent the next time it enters
+    the tree; freeing it there would leave that pointer dangling. When the skeleton enters the tree again
+    (a parked attachment is shown) the engine makes a new one; the deferred tree_entered handler takes that
+    one out and only then frees the previous one. The rest are freed with the visual.
+  _notification(NOTIFICATION_PREDELETE): also frees the simulators that are out of the tree.
+scripts/world/fog_of_war.gd
+  _update(): 169 sources on a 128x128 grid took 3.0 ms four times a second, now 1.2 ms. Vision circles are
+    written as row spans into _spans (+1 at the first column, -1 after the last) and one pass turns them into
+    visible_cells, explored_cells and the two textures' bytes. That pass covers only the rectangle that held
+    vision in the previous update or holds it now (_box), or the whole grid when _full_pass is set (first
+    update, reveal(), forget()).
+  _stamp(point, radius): one span per row of the circle, same cells as the per-cell test before. STAMP_SNAP,
+    _stamped: sources within the same half cell and the same half-cell radius are stamped once.
+  forget(): clears the explored cells and asks for a whole-grid pass (the campaign's blackmap reset used to
+    fill the array itself).
+  autotest fog_spans compares visible_cells with the old per-cell stamp (0 to 4 cells differ of about 1,700,
+    from the snapping) and checks that the texture bytes match the cells.
+scripts/view/minimap.gd
+  ALERT_REFRESH: while an attack alert was showing, the minimap redrew every frame (every unit, building and
+    resource). It now redraws 20 times a second while alerts show and 5 times a second otherwise.
+scripts/view/hud.gd
+  STATUS_REFRESH, _status_wait: the squad status line (walks the whole squad twice) is rebuilt 5 times a
+    second instead of every frame.
+scripts/sim/unit.gd
+  _process: once the aim of a unit that is neither player-controlled nor a remote hero has been cleared, the
+    unit stops processing. set_controller, _rebuild_visual and the is_hero and puppet setters switch it on
+    again, so a unit that becomes the hero or a remote hero later is picked up.
+scripts/dev/autotest.gd
+  FrameClock.peaks: the longest single gap per phase, printed next to the averages.
+  stress_hero (--stress=<n>, default 200): spawns Musketeers behind the hero, gives Follow Me through
+    SquadOrders, and measures in third person with the hero standing, walking forward and stopped.
+  stress_march: both sides walk 130 m in parallel while the camera tracks them, with units hidden,
+    animation, avoidance, health bars and minimap plus fog switched off in turn.
+  stress_static: 300 standing units with each subsystem switched off in turn.
+  fog_spans: see fog_of_war.gd above.

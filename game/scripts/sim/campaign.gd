@@ -531,7 +531,7 @@ func _effect(effect: Dictionary) -> void:
 		"Reset All Blackmap", "Player Reset Blackmap":
 			var blackmap: FogOfWar = main.get("fog")
 			if blackmap and (kind == "Reset All Blackmap" or _int(p.get("PlayerID", 1), 1) == GameConfig.local_player):
-				blackmap.explored_cells.fill(0)
+				blackmap.forget()
 		"Reveal Map":
 			var fog: FogOfWar = main.get("fog")
 			if fog:

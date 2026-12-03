@@ -15,6 +15,12 @@ const DODGE_FLASH := 0.3
 const Celebration := preload("res://scripts/sim/celebration.gd")
 const CHEER_STILL_SPEED := 0.5
 const MOVE_STRIDE := 2
+const CROWD_STRIDES: Array[int] = [2, 3, 4]
+const CROWD_SIZES: Array[int] = [100, 200]
+const IDLE_STRIDE_EXTRA := 2
+static var _crowd_frame := -1
+static var _crowd_stride := 2
+const TURN_DONE := 0.002
 const TURN_RATE := 10.0
 const DEEP_WATER_LOOKAHEAD := 0.8
 const CAPSULE_RADIUS := 0.35
@@ -78,7 +84,10 @@ const DRY_PROBE := 0.6
 const MAP_MARGIN := 2.0
 var selectors: Dictionary = {}
 var player := GameConfig.LOCAL_PLAYER
-var is_hero := false
+var is_hero := false:
+	set(value):
+		is_hero = value
+		set_process(true)
 var aggressive := true
 var population := 0
 var gather_rates: Dictionary = {}
@@ -160,6 +169,14 @@ var stunned_left := 0.0
 var _last_intent: UnitIntent = null
 var _intent_wait := 0.0
 var _intent_delta := 0.0
+var _stride := 1
+var _stride_delta := 0.0
+var _phase := 0
+var _coast := false
+var _walled := false
+var _turning := false
+var _turn_to := 0.0
+var _turn_rate := 0.0
 const AI_INTENT_INTERVAL := 1.0 / 30.0
 const FLASH_COLOR := Color(1.0, 0.95, 0.3)
 var walk_speed := FALLBACK_SPEED * GameConfig.AOE3_UNIT_SCALE
@@ -168,7 +185,10 @@ var gravity := float(ProjectSettings.get_setting("physics/3d/default_gravity", 9
 var _safe_velocity := Vector3.ZERO
 var _has_safe_velocity := false
 var _revive_check := 0.0
-var puppet := false
+var puppet := false:
+	set(value):
+		puppet = value
+		set_process(true)
 var _cheer_left := 0.0
 var _aim_cleared := false
 var trains: Array[String] = []
@@ -200,6 +220,7 @@ var _follow := Vector3.ZERO
 
 func _ready() -> void:
 	add_to_group("units")
+	_phase = randi() % 12
 	collision_layer = GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
 	collision_mask = GameConfig.layer_bit(GameConfig.PHYSICS_WORLD) | GameConfig.layer_bit(GameConfig.PHYSICS_UNITS)
 	var shape := CapsuleShape3D.new()
@@ -376,6 +397,8 @@ func _rebuild_visual() -> void:
 	if life == Life.DEAD:
 		return
 	var old := visual
+	_aim_cleared = false
+	set_process(true)
 	var ring_was_hidden := old.ring_hidden if old else false
 	remove_child(old)
 	old.queue_free()
@@ -401,6 +424,7 @@ func set_controller(new_controller: UnitController) -> void:
 	if controller:
 		controller.detach()
 	controller = new_controller
+	set_process(true)
 	if controller:
 		controller.attach(self)
 	_fence_check = 0.0
@@ -1078,6 +1102,23 @@ func _physics_process(delta: float) -> void:
 	if puppet:
 		_puppet_process(delta)
 		return
+	var frame_delta := delta
+	if _stride > 1:
+		_stride_delta += delta
+		if (Engine.get_physics_frames() + _phase) % _stride != 0:
+			if _coast:
+				global_position += velocity * delta
+			if _turning:
+				rotation.y = lerp_angle(rotation.y, _turn_to, 1.0 - exp(-_turn_rate * delta))
+			return
+		delta = _stride_delta
+		_stride_delta = 0.0
+	var striding := _stride > 1
+	var catch_up := float(_stride) / MOVE_STRIDE if _walled and _stride > MOVE_STRIDE else 1.0
+	_stride = 1
+	_walled = false
+	_coast = false
+	_turning = false
 	_training(delta)
 	combat.tick(delta)
 	if _cheer_left > 0.0:
@@ -1176,9 +1217,18 @@ func _physics_process(delta: float) -> void:
 	_rest_check -= delta
 	if _glide_left <= 0.0 and (_rest_time < REST_DELAY or _rest_check <= 0.0):
 		_rest_check = REST_CHECK
-		var stride := 1 if controller is DirectController else MOVE_STRIDE
-		if (Engine.get_physics_frames() + get_instance_id()) % stride == 0:
-			move_and_slide()
+		var stride := 1 if striding or controller is DirectController else MOVE_STRIDE
+		if (Engine.get_physics_frames() + _phase) % stride == 0:
+			if catch_up > 1.0:
+				velocity.x *= catch_up
+				velocity.z *= catch_up
+				move_and_slide()
+				velocity.x /= catch_up
+				velocity.z /= catch_up
+			else:
+				move_and_slide()
+			_walled = is_on_wall()
+			_coast = not _walled and (absf(velocity.x) > 0.001 or absf(velocity.z) > 0.001 or not is_on_floor())
 			_rescue_fall()
 			var below := _unit_below()
 			if below:
@@ -1186,7 +1236,7 @@ func _physics_process(delta: float) -> void:
 			if wants_to_move:
 				_nudge_blockers(horizontal)
 		elif not is_on_wall():
-			global_position += velocity * delta
+			global_position += velocity * frame_delta
 	else:
 		velocity = Vector3.ZERO
 	_unstick(delta, intent.move)
@@ -1198,7 +1248,12 @@ func _physics_process(delta: float) -> void:
 	if face != Vector3.ZERO:
 		var target_yaw := atan2(-face.x, -face.z)
 		var rate := GameConfig.TURN_RATE_FAST if intent.turn_fast or (backing and face == horizontal) else TURN_RATE
-		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-rate * delta))
+		var yaw := rotation.y
+		if absf(angle_difference(yaw, target_yaw)) > TURN_DONE:
+			rotation.y = lerp_angle(yaw, target_yaw, 1.0 - exp(-rate * frame_delta))
+			_turning = true
+			_turn_to = target_yaw
+			_turn_rate = rate
 	if visual:
 		visual.set_locomotion_speed(horizontal_speed())
 		visual.set_work(intent.work_anim if intent.work_target else "")
@@ -1206,6 +1261,14 @@ func _physics_process(delta: float) -> void:
 		visual.set_stance(CHARGE_STANCE if order and order.kind == Command.Kind.CHARGE else "")
 	if intent.work_target and is_instance_valid(intent.work_target):
 		_do_work(intent.work_target, delta)
+	if controller is AIController and _glide_left <= 0.0:
+		var idle := _rest_time >= REST_DELAY and intent.attack == UnitIntent.AttackKind.NONE and intent.work_target == null and not combat.acting() and _make_way_left <= 0.0
+		var frame := Engine.get_physics_frames()
+		if frame != _crowd_frame:
+			_crowd_frame = frame
+			var crowd := get_tree().get_node_count_in_group("units")
+			_crowd_stride = CROWD_STRIDES[0] if crowd <= CROWD_SIZES[0] else (CROWD_STRIDES[1] if crowd <= CROWD_SIZES[1] else CROWD_STRIDES[2])
+		_stride = _crowd_stride + IDLE_STRIDE_EXTRA if idle else _crowd_stride
 
 
 func _perched(intent: UnitIntent, delta: float) -> void:
@@ -1615,6 +1678,8 @@ func _process(_delta: float) -> void:
 		if not _aim_cleared:
 			_aim_cleared = true
 			visual.set_aim(0.0, Quaternion.IDENTITY, true)
+		if direct == null and not remote_aim:
+			set_process(false)
 		return
 	_aim_cleared = false
 	var raised := direct.weapon_raised() if direct else _net_ready

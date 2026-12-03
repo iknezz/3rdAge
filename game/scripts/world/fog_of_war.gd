@@ -30,6 +30,11 @@ var _image: Image = null
 var _overlay_image: Image = null
 var _timer := 0.0
 var _hidden := {}
+const STAMP_SNAP := 2.0
+var _spans := PackedInt32Array()
+var _stamped := {}
+var _box := Rect2i()
+var _full_pass := true
 
 
 static func hides(point: Vector3) -> bool:
@@ -89,7 +94,18 @@ func _update() -> void:
 		return
 	var me := session.hero.player
 	var shared := Powers.current != null and Powers.current.shares_los(me)
+	var count := visible_cells.size()
+	if _fog_bytes.size() != count * 2:
+		_fog_bytes.resize(count * 2)
+		_overlay_bytes.resize(count * 4)
+		_overlay_bytes.fill(0)
+		_spans.resize(rows * (columns + 1))
+		_full_pass = true
 	visible_cells.fill(0)
+	_spans.fill(0)
+	_stamped.clear()
+	var before := _box
+	_box = Rect2i()
 	for node in get_tree().get_nodes_in_group("units"):
 		var unit := node as Unit
 		if unit and (unit.player == me or (unit.player > 0 and (shared or not GameConfig.is_enemy(me, unit.player)))) and unit.life != Unit.Life.DEAD:
@@ -101,21 +117,32 @@ func _update() -> void:
 	if Powers.current:
 		for entry: Dictionary in Powers.current.revealed_by(me):
 			_stamp(entry["point"], float(entry["radius"]))
-	for index in visible_cells.size():
-		if visible_cells[index] != 0:
-			explored_cells[index] = 1
 	var want := MatchSetup.fog_of_war and not revealed
-	var count := visible_cells.size()
-	if _fog_bytes.size() != count * 2:
-		_fog_bytes.resize(count * 2)
-		_overlay_bytes.resize(count * 4)
-		_overlay_bytes.fill(0)
-	for index in count:
-		var seen := visible_cells[index] != 0
-		var known := explored_cells[index] != 0
-		_fog_bytes[index * 2] = 255 if seen else 0
-		_fog_bytes[index * 2 + 1] = 255 if known else 0
-		_overlay_bytes[index * 4 + 3] = 0 if seen else (EXPLORED_OVERLAY if known else 255)
+	var area := before if before.has_area() else _box
+	if before.has_area() and _box.has_area():
+		area = before.merge(_box)
+	if _full_pass:
+		area = Rect2i(0, 0, columns, rows)
+	_full_pass = false
+	var wide := columns + 1
+	for row in range(area.position.y, area.end.y):
+		var open := 0
+		var cell := row * columns + area.position.x
+		var span := row * wide + area.position.x
+		for column in area.size.x:
+			open += _spans[span + column]
+			var index := cell + column
+			if open > 0:
+				visible_cells[index] = 1
+				explored_cells[index] = 1
+				_fog_bytes[index * 2] = 255
+				_fog_bytes[index * 2 + 1] = 255
+				_overlay_bytes[index * 4 + 3] = 0
+			else:
+				var known := explored_cells[index] != 0
+				_fog_bytes[index * 2] = 0
+				_fog_bytes[index * 2 + 1] = 255 if known else 0
+				_overlay_bytes[index * 4 + 3] = EXPLORED_OVERLAY if known else 255
 	_image.set_data(columns, rows, false, Image.FORMAT_RG8, _fog_bytes)
 	_overlay_image.set_data(columns, rows, false, Image.FORMAT_RGBA8, _overlay_bytes)
 	texture.update(_image)
@@ -125,6 +152,11 @@ func _update() -> void:
 		for material: ShaderMaterial in field.fog_materials():
 			material.set_shader_parameter("fog_enabled", 1.0 if active else 0.0)
 	_hide_objects(me)
+
+
+func forget() -> void:
+	explored_cells.fill(0)
+	_full_pass = true
 
 
 func adopt(material: ShaderMaterial) -> void:
@@ -140,6 +172,7 @@ func adopt(material: ShaderMaterial) -> void:
 func reveal() -> void:
 	revealed = true
 	explored_cells.fill(1)
+	_full_pass = true
 	_update()
 
 
@@ -148,13 +181,33 @@ func _stamp(point: Vector3, radius: float) -> void:
 	var cx := (point.x + half.x) / CELL
 	var cz := (point.z + half.y) / CELL
 	var reach := radius / CELL
+	var key := Vector3i(int(cx * STAMP_SNAP), int(cz * STAMP_SNAP), int(reach * STAMP_SNAP))
+	if _stamped.has(key):
+		return
+	_stamped[key] = true
 	var reach_squared := reach * reach
-	for row in range(maxi(0, int(cz - reach)), mini(rows, int(cz + reach) + 1)):
+	var wide := columns + 1
+	var first := maxi(0, int(cz - reach))
+	var last := mini(rows, int(cz + reach) + 1)
+	var left := columns
+	var right := -1
+	for row in range(first, last):
 		var dz := row + 0.5 - cz
-		for column in range(maxi(0, int(cx - reach)), mini(columns, int(cx + reach) + 1)):
-			var dx := column + 0.5 - cx
-			if dx * dx + dz * dz <= reach_squared:
-				visible_cells[row * columns + column] = 1
+		var room := reach_squared - dz * dz
+		if room < 0.0:
+			continue
+		var width := sqrt(room)
+		var low := maxi(0, ceili(cx - width - 0.5))
+		var high := mini(columns - 1, floori(cx + width - 0.5))
+		if low > high:
+			continue
+		_spans[row * wide + low] += 1
+		_spans[row * wide + high + 1] -= 1
+		left = mini(left, low)
+		right = maxi(right, high)
+	if right >= left and last > first:
+		var box := Rect2i(left, first, right - left + 1, last - first)
+		_box = _box.merge(box) if _box.has_area() else box
 
 
 func _friendly(me: int, owner: int) -> bool:

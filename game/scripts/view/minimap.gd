@@ -5,6 +5,7 @@ signal clicked(world_point: Vector3)
 
 const RESOLUTION := 160
 const REFRESH := 0.2
+const ALERT_REFRESH := 0.05
 const YAW_STEP := 0.003
 const UNIT_DOT := 2.0
 const UNIT_BACKING := 0.5
@@ -58,7 +59,7 @@ func _process(delta: float) -> void:
 	if absf(angle_difference(yaw, _yaw)) > YAW_STEP:
 		_yaw = yaw
 		_timer = 0.0
-	if _timer <= 0.0 or not alerts.is_empty():
+	if _timer <= 0.0 or (not alerts.is_empty() and _timer <= REFRESH - ALERT_REFRESH):
 		_timer = REFRESH
 		queue_redraw()
 

@@ -83,6 +83,14 @@ const ANIM_FAR := 150.0
 const ANIM_MID_STEP := 3
 const ANIM_FAR_STEP := 5
 const ANIM_HIDDEN_STEP := 6
+const ANIM_STEP_REFRESH := 8
+const ANIM_CROWD := 200
+const ANIM_NEAR_CROWD := 12.0
+const ANIM_NEAR_CROWD_STEP := 2
+var _anim_step_now := 1
+var _attach_parents: Dictionary = {}
+var _travel_shown := -1
+var _spare_simulators: Dictionary = {}
 const FRUSTUM_LIFT := 1.0
 var _stances_ready: Dictionary = {}
 var ring_hidden := false
@@ -177,6 +185,7 @@ func build(unit_name: String, selectors: Dictionary, owner_player := GameConfig.
 	sounds = UnitSounds.new()
 	sounds.name = "Sounds"
 	add_child(sounds)
+	sounds.set_process(false)
 	sounds.setup(self, manifest, _selectors)
 	var models: Dictionary = manifest.get("models", {})
 	if variant.is_empty() or variant.get("models", []).is_empty() or not models.has(variant["models"][0]):
@@ -277,8 +286,10 @@ func _build_travel() -> void:
 func _show_travel(on: bool) -> void:
 	if _travel == null:
 		return
-	_travel.visible = on
-	model.visible = not on
+	if _travel_shown != int(on):
+		_travel_shown = int(on)
+		_travel.visible = on
+		model.visible = not on
 	if not on:
 		return
 	var state := _loco_state if _travel_player.has_animation(_loco_state) else "idle"
@@ -337,6 +348,7 @@ func finish(walk_speed: float, run_speed: float) -> void:
 	_build_tree()
 	configure_locomotion(walk_speed, run_speed)
 	_refresh_attachments()
+	_watch_skeletons(self)
 
 
 func prepare_artillery() -> void:
@@ -782,7 +794,9 @@ func head_global_position() -> Vector3:
 func _process(frame_delta: float) -> void:
 	_anim_clock += frame_delta
 	_anim_frame += 1
-	var step := _anim_step()
+	if _anim_frame % ANIM_STEP_REFRESH == _anim_phase % ANIM_STEP_REFRESH or _anim_frame == 1:
+		_anim_step_now = _anim_step()
+	var step := _anim_step_now
 	if step > 1 and _anim_frame % step != _anim_phase % step:
 		return
 	var delta := _anim_clock
@@ -809,6 +823,7 @@ func _process(frame_delta: float) -> void:
 		tree.advance(delta)
 	if aim_offset:
 		_update_aim_offset()
+	sounds.advance(delta)
 	_refresh_attachments()
 	if _travel and _travel.visible:
 		_travel_player.advance(delta)
@@ -849,9 +864,14 @@ func _anim_step() -> int:
 	if not camera.is_position_in_frustum(global_position + Vector3.UP * FRUSTUM_LIFT):
 		return ANIM_HIDDEN_STEP
 	var distance := camera.global_position.distance_to(global_position)
-	if distance < ANIM_NEAR:
+	var crowded := get_tree().get_node_count_in_group("units") > ANIM_CROWD
+	if distance < (ANIM_NEAR_CROWD if crowded else ANIM_NEAR):
 		return 1
-	return ANIM_MID_STEP if distance < ANIM_FAR else ANIM_FAR_STEP
+	if distance < ANIM_NEAR:
+		return ANIM_NEAR_CROWD_STEP
+	if distance >= ANIM_FAR:
+		return ANIM_FAR_STEP
+	return ANIM_MID_STEP + 1 if crowded else ANIM_MID_STEP
 
 
 func _push_weapons(delta: float) -> void:
@@ -1011,7 +1031,54 @@ func _refresh_attachments() -> void:
 		return
 	_shown = keys.duplicate()
 	for key: String in _attachments:
-		(_attachments[key] as Node3D).visible = keys.has(key) or _body_keys.has(key)
+		var holder := _attachments[key] as Node3D
+		var on := keys.has(key) or _body_keys.has(key)
+		holder.visible = on
+		var home := _attach_parents.get(key) as Node
+		if home == null:
+			continue
+		if on and holder.get_parent() == null:
+			home.add_child(holder)
+		elif not on and holder.get_parent() == home:
+			home.remove_child(holder)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for holder: Variant in _attachments.values():
+			if is_instance_valid(holder) and (holder as Node).get_parent() == null and not (holder as Node).is_inside_tree():
+				(holder as Node).free()
+		for spare: Variant in _spare_simulators.values():
+			if is_instance_valid(spare) and (spare as Node).get_parent() == null:
+				(spare as Node).free()
+		_spare_simulators.clear()
+
+
+func _watch_skeletons(root: Node) -> void:
+	var found := root.find_children("*", "Skeleton3D", true, false)
+	if root is Skeleton3D:
+		found.append(root)
+	for bones: Skeleton3D in found:
+		var id := bones.get_instance_id()
+		if _spare_simulators.has(id):
+			continue
+		_spare_simulators[id] = null
+		bones.tree_entered.connect(_drop_simulator.bind(bones), CONNECT_DEFERRED)
+		_drop_simulator(bones)
+
+
+func _drop_simulator(bones: Skeleton3D) -> void:
+	if not is_instance_valid(bones) or not bones.is_inside_tree():
+		return
+	var id := bones.get_instance_id()
+	for child: Node in bones.get_children(true):
+		if child is PhysicalBoneSimulator3D and child.get_child_count(true) == 0:
+			var before: Variant = _spare_simulators.get(id)
+			bones.remove_child(child)
+			_spare_simulators[id] = child
+			if is_instance_valid(before) and before != child and (before as Node).get_parent() == null:
+				(before as Node).free()
+			return
 
 
 func visible_attachments() -> Array[String]:
@@ -1145,6 +1212,7 @@ func _attach(spec: Dictionary, target: Skeleton3D = null, definitions: Dictionar
 	holder.visible = false
 	_attachments[key] = holder
 	_attach_models[key] = []
+	var synced_before := _synced.size()
 	var on_head := target == null and to_bone >= 0 and _is_under(to_bone, head_bone)
 	for component: Dictionary in definition.get("components", {}).values():
 		var chosen := pick_variant(component.get("variants", []))
@@ -1160,6 +1228,10 @@ func _attach(spec: Dictionary, target: Skeleton3D = null, definitions: Dictionar
 					if target == null:
 						_attach_inner(node, chosen.get("attach", []), definition.get("attachments", {}))
 	_attach_particles(holder, definition, target == null and bool(spec.get("sync_anims", false)) and not (definition.get("anims", {}) as Dictionary).is_empty())
+	_watch_skeletons(holder)
+	if _synced.size() == synced_before:
+		_attach_parents[key] = bones
+		bones.remove_child(holder)
 	return keys
 
 

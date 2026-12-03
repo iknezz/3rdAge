@@ -117,7 +117,7 @@ func set_loop(anim_name: String, key: String, length: float) -> void:
 			_loop_tags.append([clampf(float(tag.get("time", 0.0)), 0.0, 0.999), str(tag["set"])])
 
 
-func _process(delta: float) -> void:
+func advance(delta: float) -> void:
 	if visual == null:
 		return
 	_grunt_cooldown = maxf(0.0, _grunt_cooldown - delta)

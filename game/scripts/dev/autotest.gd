@@ -1360,6 +1360,131 @@ const SCENARIOS := {
 		[0.0, "node_census", null],
 		[0.0, "quit", null],
 	],
+	"stress_follow": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[2.0, "perf_measure", "300 standing"],
+		[0.0, "stress_follow", "form"],
+		[4.0, "perf_measure", "following, leader still"],
+		[0.0, "stress_follow", "walk"],
+		[1.5, "perf_measure", "following, leader walks"],
+		[0.0, "perf_measure", "following, walks again"],
+		[0.0, "stress_follow", "report"],
+		[0.0, "stress_fight", null],
+		[2.0, "perf_measure", "one waypoint"],
+		[0.0, "quit", null],
+	],
+	"stress_rate": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[0.0, "stress_fight", null],
+		[12.0, "perf_measure", "fighting"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.5, "perf_measure", "no avoidance"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.5, "perf_measure", "fighting again"],
+		[0.0, "split_toggle", "simulators"],
+		[0.5, "perf_measure", "no bone simulators"],
+		[0.0, "perf_measure", "no bone simulators 2"],
+		[0.0, "stress_global", "fx"],
+		[2.0, "perf_measure", "and no shot effects"],
+		[0.0, "stress_global", "fx"],
+		[0.0, "split_toggle", "bars"],
+		[0.5, "perf_measure", "and no health bars"],
+		[0.0, "split_toggle", "bars"],
+		[0.0, "perf_process", "Minimap"],
+		[0.0, "perf_toggle", "fog"],
+		[0.5, "perf_measure", "and no minimap, fog"],
+		[0.0, "node_census", null],
+		[0.0, "quit", null],
+	],
+	"stress_static": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[3.0, "perf_measure", "standing"],
+		[0.0, "stress_toggle", "anim"],
+		[0.7, "perf_measure", "no animation trees"],
+		[0.0, "stress_toggle", "anim"],
+		[0.0, "stress_toggle", "process"],
+		[0.7, "perf_measure", "no UnitVisual process"],
+		[0.0, "stress_toggle", "process"],
+		[0.0, "stress_toggle", "hide"],
+		[0.7, "perf_measure", "units hidden"],
+		[0.0, "stress_toggle", "hide"],
+		[0.0, "split_toggle", "bars"],
+		[0.7, "perf_measure", "no health bars"],
+		[0.0, "split_toggle", "bars"],
+		[0.0, "perf_process", "Minimap"],
+		[0.7, "perf_measure", "no Minimap"],
+		[0.0, "perf_process", "Minimap"],
+		[0.0, "perf_toggle", "fog"],
+		[0.7, "perf_measure", "no fog of war"],
+		[0.0, "perf_toggle", "fog"],
+		[0.0, "perf_process", "Hud"],
+		[0.7, "perf_measure", "no Hud"],
+		[0.0, "perf_process", "Hud"],
+		[0.0, "perf_process", "Unit"],
+		[0.7, "perf_measure", "no Unit process"],
+		[0.0, "perf_process", "Unit"],
+		[0.0, "perf_toggle", "props"],
+		[0.7, "perf_measure", "no props"],
+		[0.0, "perf_toggle", "props"],
+		[0.0, "stress_toggle", "physics"],
+		[0.7, "perf_measure", "no unit physics"],
+		[0.0, "stress_toggle", "physics"],
+		[0.7, "perf_measure", "standing again"],
+		[0.0, "quit", null],
+	],
+	"stress_march": [
+		[1.0, "stress_spawn", 150],
+		[0.0, "tab", null],
+		[2.0, "stress_focus", null],
+		[0.0, "split_toggle", "immortal"],
+		[0.0, "stress_march", 130.0],
+		[3.0, "perf_measure", "marching"],
+		[0.0, "stress_toggle", "hide"],
+		[0.3, "perf_measure", "units hidden"],
+		[0.0, "stress_toggle", "hide"],
+		[0.0, "stress_toggle", "anim"],
+		[0.3, "perf_measure", "no animation trees"],
+		[0.0, "stress_toggle", "anim"],
+		[0.3, "perf_measure", "marching again"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.3, "perf_measure", "no avoidance"],
+		[0.0, "stress_toggle", "avoid"],
+		[0.0, "split_toggle", "bars"],
+		[0.3, "perf_measure", "no health bars"],
+		[0.0, "split_toggle", "bars"],
+		[0.0, "perf_process", "Minimap"],
+		[0.0, "perf_toggle", "fog"],
+		[0.3, "perf_measure", "no minimap, fog"],
+		[0.0, "perf_process", "Minimap"],
+		[0.0, "perf_toggle", "fog"],
+		[0.3, "perf_measure", "marching end"],
+		[0.0, "quit", null],
+	],
+	"fog_spans": [
+		[1.0, "stress_spawn", 150],
+		[2.0, "fog_spans", null],
+		[0.0, "stress_fight", null],
+		[4.0, "fog_spans", null],
+		[0.0, "quit", null],
+	],
+	"stress_hero": [
+		[1.5, "stress_hero", 200],
+		[4.0, "perf_measure", "hero still, squad formed"],
+		[0.0, "stress_hero_walk", Vector2(0, -1)],
+		[1.5, "perf_measure", "hero walks, squad follows"],
+		[0.0, "perf_measure", "hero walks, again"],
+		[0.0, "stress_hero_walk", Vector2.ZERO],
+		[2.0, "perf_measure", "hero stopped"],
+		[0.0, "quit", null],
+	],
 	"stress_split": [
 		[1.0, "stress_spawn", 150],
 		[0.0, "tab", null],
@@ -1715,6 +1840,72 @@ const FACTORY_MODES := {"Food": "Food", "Wood": "Wood", "Gold": "Normal"}
 var main: Node = null
 var out_dir := ""
 var scenario := ""
+var _clock: FrameClock = null
+const STRESS_SETTLE_TICKS := 1500
+
+
+class FrameClock:
+	extends Node
+	var idle_from := 0
+	var tick_from := 0
+	var idle_usec := 0
+	var tick_usec := 0
+	var ticks := 0
+	var tail: Node = null
+	var mark := 0
+	var mark_kind := ""
+	var gaps := {}
+	var peaks := {}
+
+	func _init() -> void:
+		process_priority = -100000
+		process_physics_priority = -100000
+		tail = FrameTail.new()
+		(tail as FrameTail).clock = self
+		RenderingServer.frame_pre_draw.connect(stamp.bind("draw"))
+		RenderingServer.frame_post_draw.connect(stamp.bind("after draw"))
+
+	func stamp(kind: String) -> void:
+		var now := Time.get_ticks_usec()
+		if mark_kind != "":
+			var key := "%s > %s" % [mark_kind, kind]
+			gaps[key] = gaps.get(key, 0) + now - mark
+			peaks[key] = maxi(peaks.get(key, 0), now - mark)
+		mark = now
+		mark_kind = kind
+
+	func _process(_delta: float) -> void:
+		idle_from = Time.get_ticks_usec()
+		stamp("process")
+
+	func _physics_process(_delta: float) -> void:
+		tick_from = Time.get_ticks_usec()
+		stamp("physics")
+
+	func reset() -> void:
+		idle_usec = 0
+		tick_usec = 0
+		ticks = 0
+		gaps.clear()
+		peaks.clear()
+
+
+class FrameTail:
+	extends Node
+	var clock: FrameClock = null
+
+	func _init() -> void:
+		process_priority = 100000
+		process_physics_priority = 100000
+
+	func _process(_delta: float) -> void:
+		clock.idle_usec += Time.get_ticks_usec() - clock.idle_from
+		clock.stamp("process end")
+
+	func _physics_process(_delta: float) -> void:
+		clock.tick_usec += Time.get_ticks_usec() - clock.tick_from
+		clock.ticks += 1
+		clock.stamp("physics end")
 
 
 func _ready() -> void:
@@ -2332,23 +2523,45 @@ func _run() -> void:
 							soldier.max_hp = 1.0e9
 							soldier.hp = 1.0e9
 			"perf_measure":
+				if _clock == null:
+					_clock = FrameClock.new()
+					get_tree().root.add_child(_clock)
+					get_tree().root.add_child(_clock.tail)
+					RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+					await get_tree().process_frame
 				var frames := 0
-				var started := Time.get_ticks_usec()
 				var worst := 0.0
+				await get_tree().process_frame
+				_clock.reset()
+				var started := Time.get_ticks_usec()
 				var last := started
+				var render_cpu := 0.0
+				var render_gpu := 0.0
+				var setup := 0.0
 				while frames < 120:
 					await get_tree().process_frame
+					var tracked: Variant = get_meta("stress_track") if has_meta("stress_track") else null
+					if is_instance_valid(tracked):
+						main.rig.focus_on(Vector3((tracked as Unit).global_position.x, 0.0, -60.0))
 					var now := Time.get_ticks_usec()
 					worst = maxf(worst, (now - last) / 1000.0)
 					last = now
 					frames += 1
+					render_cpu += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
+					render_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+					setup += RenderingServer.get_frame_setup_time_cpu()
 				var average := (Time.get_ticks_usec() - started) / 1000.0 / frames
-				var draws := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
-				var objects := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
-				var primitives := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
-				print("AUTOTEST perf %-22s fps %5.1f  frame %5.2f ms (worst %5.2f)  draws %5d  objects %5d  primitives %8d  process %5.2f ms  physics %5.2f ms  nodes %d" % [step[2],
-					1000.0 / average, average, worst, draws, objects, primitives, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
-					Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+				var gap_line := ""
+				for key: String in _clock.gaps:
+					gap_line += "  [%s] %.2f (peak %.1f)" % [key, _clock.gaps[key] / 1000.0 / frames, _clock.peaks[key] / 1000.0]
+				print("AUTOTEST phases, ms per frame:%s" % gap_line)
+				print("AUTOTEST render: viewport cpu %.2f ms, gpu %.2f ms, frame setup cpu %.2f ms" % [render_cpu / frames, render_gpu / frames, setup / frames])
+				var idle := _clock.idle_usec / 1000.0 / frames
+				var tick := _clock.tick_usec / 1000.0 / maxf(_clock.ticks, 1)
+				var per_frame := float(_clock.ticks) / frames
+				print("AUTOTEST perf %-26s fps %5.1f  frame %5.2f ms (worst %5.2f) = process scripts %5.2f + physics scripts %5.2f x %.2f ticks + engine %5.2f  draws %d  nodes %d" % [step[2],
+					1000.0 / average, average, worst, idle, tick, per_frame, average - idle - tick * per_frame,
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
 			"perf_toggle":
 				match str(step[2]):
 					"shadows":
@@ -2376,6 +2589,9 @@ func _run() -> void:
 				await _hero_powers_test()
 			"stress_spawn":
 				var per_side := int(step[2])
+				for arg in OS.get_cmdline_user_args():
+					if arg.begins_with("--stress="):
+						per_side = int(arg.trim_prefix("--stress="))
 				for side in 2:
 					var owner: int = GameConfig.LOCAL_PLAYER if side == 0 else GameConfig.ENEMY_PLAYER
 					for index in per_side:
@@ -2417,6 +2633,103 @@ func _run() -> void:
 					UnitVisual.shot_effects = not UnitVisual.shot_effects
 			"stress_focus":
 				main.rig.focus_on(Vector3(0, 0, -60))
+			"stress_hero":
+				var wanted := int(step[2])
+				for arg in OS.get_cmdline_user_args():
+					if arg.begins_with("--stress="):
+						wanted = int(arg.trim_prefix("--stress="))
+				var hero: Unit = main.hero
+				var back := hero.global_basis.z
+				var side := hero.global_basis.x
+				for index in wanted:
+					var at := hero.global_position + back * (3.0 + floori(index / 20.0) * 1.6) + side * ((index % 20 - 9.5) * 1.4)
+					var soldier: Unit = main.spawn("Musketeer", Vector3(at.x, 0.0, at.z), main._civ(GameConfig.LOCAL_PLAYER), GameConfig.LOCAL_PLAYER)
+					soldier.set_controller(AIController.new())
+				await _wait(0.5)
+				var started := Time.get_ticks_usec()
+				main.session.squad.issue(SquadOrders.Order.FOLLOW_ME)
+				print("AUTOTEST stress hero: %d units in the scene, Follow Me took %.1f ms, %s" % [get_tree().get_nodes_in_group("units").size(), (Time.get_ticks_usec() - started) / 1000.0, main.session.squad.status_text()])
+			"stress_hero_walk":
+				main.session.direct.scripted_move = step[2]
+			"fog_spans":
+				var fog: FogOfWar = main.fog
+				var started := Time.get_ticks_usec()
+				fog._update()
+				var took := Time.get_ticks_usec() - started
+				var me: int = main.session.hero.player
+				var expected := PackedByteArray()
+				expected.resize(fog.visible_cells.size())
+				var half := WorldMap.half_extents()
+				var sources: Array = []
+				for node in get_tree().get_nodes_in_group("units"):
+					var unit := node as Unit
+					if unit and (unit.player == me or (unit.player > 0 and not GameConfig.is_enemy(me, unit.player))) and unit.life != Unit.Life.DEAD:
+						sources.append([unit.global_position, unit.line_of_sight])
+				for node in get_tree().get_nodes_in_group("buildings"):
+					var building := node as Building
+					if building and (building.player == me or (building.player > 0 and not GameConfig.is_enemy(me, building.player))):
+						sources.append([building.global_position, FogOfWar.TOWN_CENTER_SIGHT if building.unit_name == "TownCenter" else FogOfWar.BUILDING_SIGHT + building.radius])
+				for source: Array in sources:
+					var cx: float = (source[0].x + half.x) / FogOfWar.CELL
+					var cz: float = (source[0].z + half.y) / FogOfWar.CELL
+					var reach: float = source[1] / FogOfWar.CELL
+					for row in range(maxi(0, int(cz - reach)), mini(fog.rows, int(cz + reach) + 1)):
+						for column in range(maxi(0, int(cx - reach)), mini(fog.columns, int(cx + reach) + 1)):
+							if (column + 0.5 - cx) * (column + 0.5 - cx) + (row + 0.5 - cz) * (row + 0.5 - cz) <= reach * reach:
+								expected[row * fog.columns + column] = 1
+				var seen := 0
+				var wrong := 0
+				var stale := 0
+				for index in expected.size():
+					seen += expected[index]
+					if expected[index] != fog.visible_cells[index]:
+						wrong += 1
+					if (fog._fog_bytes[index * 2] != 0) != (fog.visible_cells[index] != 0) or (fog._fog_bytes[index * 2 + 1] != 0) != (fog.explored_cells[index] != 0):
+						stale += 1
+				print("AUTOTEST fog spans: %d sources, grid %dx%d, %d cells visible, %d differ from the per-cell stamp, %d texture bytes out of step, update took %.2f ms" % [sources.size(), fog.columns, fog.rows, seen, wrong, stale, took / 1000.0])
+			"stress_march":
+				var tracked: Unit = null
+				for node in get_tree().get_nodes_in_group("units"):
+					var soldier := node as Unit
+					if soldier and soldier.unit_name == "Musketeer" and soldier.controller is AIController:
+						(soldier.controller as AIController).command(Command.move_to(soldier.global_position + Vector3(float(step[2]), 0.0, 0.0)))
+						if tracked == null and absf(soldier.global_position.x) < 1.0:
+							tracked = soldier
+				set_meta("stress_track", tracked)
+			"stress_follow":
+				var mine := _units_named("Musketeer", GameConfig.LOCAL_PLAYER).filter(func(unit: Unit) -> bool: return unit.controller is AIController)
+				match str(step[2]):
+					"form":
+						var leader: Unit = main.spawn("Musketeer", Vector3(-20.0, 0.0, -76.0), main._civ(GameConfig.LOCAL_PLAYER), GameConfig.LOCAL_PLAYER)
+						leader.set_controller(AIController.new())
+						leader.rotation.y = -PI / 2.0
+						leader.set_meta("stress_leader", true)
+						var local := Formation.local_slots(mine.size(), 15, GameConfig.FORMATION_SPACING, GameConfig.FOLLOW_FIRST_ROW)
+						for index in mine.size():
+							((mine[index] as Unit).controller as AIController).command(Command.follow(leader, local[index], true))
+						print("AUTOTEST stress follow: %d units follow one leader" % mine.size())
+					"walk":
+						for unit: Unit in mine:
+							if unit.has_meta("stress_leader"):
+								(unit.controller as AIController).command(Command.move_to(unit.global_position + Vector3(45.0, 0.0, 0.0)))
+						set_meta("stress_walk_tick", Engine.get_physics_frames())
+					"report":
+						while Engine.get_physics_frames() - int(get_meta("stress_walk_tick", 0)) < STRESS_SETTLE_TICKS:
+							await get_tree().physics_frame
+						var worst := 0.0
+						var total := 0.0
+						var count := 0
+						for unit: Unit in mine:
+							var order := (unit.controller as AIController).current()
+							if order == null or order.kind != Command.Kind.FOLLOW:
+								continue
+							var leader := order.target as Unit
+							var slot := leader.global_position + Basis(Vector3.UP, leader.global_rotation.y) * order.offset
+							var gap := Vector2(slot.x - unit.global_position.x, slot.z - unit.global_position.z).length()
+							worst = maxf(worst, gap)
+							total += gap
+							count += 1
+						print("AUTOTEST stress follow: %d followers, slot gap mean %.2f m, worst %.2f m" % [count, total / maxf(count, 1), worst])
 			"stress_fight":
 				for node in get_tree().get_nodes_in_group("units"):
 					var soldier := node as Unit
