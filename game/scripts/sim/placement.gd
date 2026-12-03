@@ -2,6 +2,7 @@ class_name Placement
 extends RefCounted
 
 const WALL_TYPE := "abstractwall"
+const DOCK_TYPE := "abstractdock"
 const WALL_CHECK_SHRINK := 0.9
 const CHECK_HEIGHT := 2.0
 const CHECK_LIFT := 0.3
@@ -42,6 +43,8 @@ static func settled_height(unit_name: String, point: Vector3, yaw: float) -> flo
 
 
 static func is_water_building(unit_name: String) -> bool:
+	if Techs.types_of(unit_name).has(DOCK_TYPE):
+		return true
 	for civ: String in AssetCache.manifest.get("civs", {}):
 		for entry: Dictionary in AssetCache.manifest["civs"][civ].get("buildings", []):
 			if str(entry.get("name", "")) == unit_name:

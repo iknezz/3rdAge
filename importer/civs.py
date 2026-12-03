@@ -13,6 +13,7 @@ MAX_CHAIN = 40
 CHAIN_DEPTH = 12
 WALL_ENTRY = "WallStraight5"
 WATER_BUILDINGS = ["Dock"]
+DOCK_TYPE = "AbstractDock"
 SKIPPED_UNITS = ["Sheep", "xpPetard"]
 
 
@@ -80,7 +81,7 @@ def civ_content(catalog, civs):
                     entry["wall"] = True
                 elif any(kind in types for kind in SPECIAL_BUILDINGS):
                     continue
-                if entry["name"] in WATER_BUILDINGS:
+                if entry["name"] in WATER_BUILDINGS or DOCK_TYPE in types:
                     entry["water"] = True
                 buildings.append(entry)
             else:

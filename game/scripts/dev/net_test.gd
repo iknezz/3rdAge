@@ -84,16 +84,35 @@ func _host() -> void:
 			if ai and ai.current() and ai.current().kind == Command.Kind.MOVE_TO:
 				moved += 1
 	print("NET host: player 2 musketeers with a move order: %d" % moved)
+	_crate_report("at start")
 	if remote_hero:
 		(main.get("rig") as CameraRig).focus_on(remote_hero.global_position)
 	await _shot("net_host")
 	await _wait(45.0)
+	_crate_report("after 45 s")
 	var houses: Array = []
 	for node in get_tree().get_nodes_in_group("buildings"):
 		var building := node as Building
 		if building and building.player == 2:
 			houses.append("%s %d%%" % [building.unit_name, floori(building.percent())])
 	print("NET host: player 2 (%s) buildings %s; Gangsaw active %s" % [Techs.civ_of(2), ", ".join(houses), Techs.is_active(2, "Gangsaw")])
+
+
+func _crate_report(label: String) -> void:
+	for player: int in MatchSetup.players():
+		var orders: Array = []
+		for node in get_tree().get_nodes_in_group("units"):
+			var unit := node as Unit
+			var ai := unit.controller as AIController if unit else null
+			if unit and ai and unit.player == player and not unit.is_hero and unit.can_gather():
+				var order := ai.current()
+				orders.append("%s %s x%d" % [unit.unit_name, Command.Kind.keys()[order.kind] if order else "idle", ai.queue.size()])
+		var crates := 0
+		for node in get_tree().get_nodes_in_group("resources"):
+			var site := node as ResourceSite
+			if site and site.types.has("AbstractResourceCrate"):
+				crates += 1
+		print("NET host crates %s: player %d (%s) gatherers [%s]; crates left on map %d; stock food %d wood %d coin %d" % [label, player, str(MatchSetup.slot_of(player).get("kind")), ", ".join(orders), crates, Economy.amount(player, "Food"), Economy.amount(player, "Wood"), Economy.amount(player, "Gold")])
 
 
 func _migration() -> void:

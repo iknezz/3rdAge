@@ -4430,3 +4430,28 @@ scripts/dev/autotest.gd
     moved, how many are closer than the clearance and which touch water (centre plus 16 points on the
     footprint), then builds a trading post on the first wet or far-moved one and takes a picture from
     above. 16 random maps: none touch water (New England had one, 4 of 17 points wet, before).
+
+Ports are recognised by unit type
+=================================
+The Japanese, Chinese and Indian port is the proto YPDockAsian. Water buildings were found by the name
+"Dock" only, so that port was checked as a land building and every shore spot was refused with "too close
+to the water". Both protos carry the unit type AbstractDock.
+
+scripts/sim/placement.gd
+  DOCK_TYPE: "abstractdock", the unit type (lower case, as Techs.types_of stores it) every port has.
+  is_water_building(unit_name): true when the unit has DOCK_TYPE; otherwise the manifest's "water" flag and
+    the name "Dock" as before. The type is asked first so an asset cache made by an older importer, whose
+    manifest has no "water" flag on YPDockAsian, works without a new importer run.
+importer/civs.py
+  DOCK_TYPE: "AbstractDock". civ_content() sets "water" on every building with that unit type, besides the
+    names in WATER_BUILDINGS.
+scripts/dev/autotest.gd
+  port_shore (--civ=<civ>): walks the whole map in 4 m steps and counts the points where Placement.problem
+    accepts each port building of the local player's civ (every building is_water_building recognises) and
+    the standard "Dock", then builds each port on its first valid point. Japanese on the default map:
+    YPDockAsian 520 points, Dock 520 points (0 for YPDockAsian before).
+scripts/dev/net_test.gd
+  _crate_report(label): host side of the LAN test. For every player prints the current order and queue
+    length of each gather-capable unit, how many starting crates are still on the map and the player's
+    stock. Called 9 s after the match starts ("at start") and 45 s later ("after 45 s"), so the log shows
+    whether a remote player's villagers were sent to the starting crates and whether they got collected.

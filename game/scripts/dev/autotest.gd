@@ -576,6 +576,10 @@ const SCENARIOS := {
 		[2.0, "naval_overlap", null],
 		[0.0, "quit", null],
 	],
+	"port_shore": [
+		[1.0, "port_shore", null],
+		[0.0, "quit", null],
+	],
 	"ai_navy": [
 		[1.0, "ai_navy_setup", null],
 		[0.0, "speed", 10.0],
@@ -3477,6 +3481,29 @@ func _run() -> void:
 				print("AUTOTEST naval runner yaw %.0f speed %.2f; bow water %s; move %s; path %d" % [rad_to_deg(runner.rotation.y), runner._ship_speed, WaterGrid.current.navigable(probe), str(intent.move.snapped(Vector3.ONE * 0.01)), (WaterGrid.current._path.get(runner.get_instance_id(), {}).get("points", []) as Array).size()])
 			"look_up":
 				main.session.direct.aim_pitch = step[2]
+			"port_shore":
+				var player: int = GameConfig.LOCAL_PLAYER
+				var ports: Array = Economy.buildings_for(player).filter(func(name: String) -> bool: return Placement.is_water_building(name))
+				var half := WorldMap.half_extents()
+				var counts := {}
+				var first := {}
+				var x := -half.x
+				while x <= half.x:
+					var z := -half.y
+					while z <= half.y:
+						var point := Vector3(x, WorldMap.height(x, z), z)
+						for name: String in ports + ["Dock"]:
+							if Placement.problem(main, name, point, 0.0, player, false) == "":
+								counts[name] = int(counts.get(name, 0)) + 1
+								if not first.has(name):
+									first[name] = point
+						z += 4.0
+					x += 4.0
+				var built: Array[String] = []
+				for name: String in ports:
+					var placed: Building = main.place_building(name, first[name], player, true, 0.0) if first.has(name) else null
+					built.append("%s %s" % [name, str(placed.global_position.snapped(Vector3.ONE)) if placed else "not placed"])
+				print("AUTOTEST port shore: civ %s, water cells %d, port buildings %s, shore spots %s, built %s" % [Techs.civ_of(player), WaterGrid.current.open_cells if WaterGrid.current else 0, str(ports), str(counts), ", ".join(built)])
 			"ai_navy_setup":
 				var bot: int = GameConfig.ENEMY_PLAYER
 				for kind: String in ["Wood", "Food", "Gold"]:
