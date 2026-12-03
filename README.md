@@ -23,13 +23,13 @@
 > 3rdAge ships **no game assets**. It reads the models, textures, animations, effects and sounds from **your own installed copy of Age of Empires III: Complete Collection (2007 / legacy)** and converts them into a local cache on your PC. Without that installation, 3rdAge does not run.
 
 > [!TIP]
-> **🆕 New in v0.2.18**
+> **🆕 New in v0.2.19**
+> - ⚡ **Big armies at 60 fps and more:** a squad of 310 units following the hero runs at about 95-105 fps (13-15 before), 300 units fighting at about 65-75 fps (18 before)
+>
+> **Since v0.2.18**
 > - ⚓ **Asian port on the shore:** the Japanese, Chinese and Indians can build their port at the water's edge, like the Dock of the other nations
 >
-> **Since v0.2.17**
-> - 🎩 **Hats stay on in first person**, ⏹️ **Stop all** for a building's whole queue and 🌊 **Trading Post sites that stay dry**
->
-> Full notes: **[v0.2.18 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.18)** · Updating from v0.2.17? No importer run needed.
+> Full notes: **[v0.2.19 release](https://github.com/iknezz/3rdAge/releases/tag/v0.2.19)** · Updating from v0.2.18? No importer run needed.
 
 ## ✨ Highlights
 
@@ -48,7 +48,7 @@
 | 🔥 **AoE3's own visuals** | The original particle effects, impact sounds, burning and collapsing buildings, sinking wrecks, turning windmills and billowing sails. |
 | 🗺️ **Maps galore** | The campaign maps, AoE3's random maps generated from their own scripts, and your own maps from two images, with natural rock cliffs and steep hills. |
 | 🌦️ **A living world** | Day and night with sun, moon and stars, random weather with mist on rainy, snowy and some foggy nights, wandering wild game that flees when shot, fog of war, chat and the classic cheat codes. |
-| ⚡ **Big battles** | Hundreds of units at once: 300 fighting units run at about 26 fps in the RTS view, and shaders are prepared while the match loads. |
+| ⚡ **Big battles** | Hundreds of units at once: 300 fighting units run at about 65-75 fps in the RTS view and a squad of 300 follows the hero at about 100 fps, and shaders are prepared while the match loads. |
 
 See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
 
