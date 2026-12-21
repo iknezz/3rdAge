@@ -32,10 +32,16 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	AoeParticles.reset()
+	_forget()
+
+
+func _forget() -> void:
 	for template: Node in _templates.values():
 		if template:
 			template.free()
-	_templates.clear()
+	for cached: Dictionary in [_templates, _animations, _clip_rests, _textures, _mipmapped, _stand_ins, _texture_stems,
+			_units, _sounds, _soundsets, _cutout_checked, _alpha_tested]:
+		cached.clear()
 
 
 static func importer_path() -> String:
@@ -52,9 +58,12 @@ func importer_hint(clean := false) -> String:
 
 
 func reload() -> bool:
+	var had_manifest := not manifest.is_empty()
 	manifest = {}
 	error = ""
 	needs_clean = false
+	if had_manifest:
+		_forget()
 	_soundsets.clear()
 	var path := cache_path(MANIFEST)
 	if not FileAccess.file_exists(path):

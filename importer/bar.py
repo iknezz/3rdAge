@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
+import alz4
 from locate import FROZEN, HOME, WORK, find_install
 
 REPO = HOME
@@ -18,8 +19,11 @@ DEFAULT_EXTRACT_DIR = WORK / "extracted" if FROZEN else REPO / "extracted"
 HEADER = struct.Struct("<4sII264sIIII")
 HEADER_MAGIC = b"ESPN"
 HEADER_MARKER = 0x44332211
-SUPPORTED_VERSIONS = {2}
+SUPPORTED_VERSIONS = {2, 6}
 ENTRY_FIXED = struct.Struct("<III8HI")
+HEADER_V6 = struct.Struct("<4sII264sIIIQ")
+ENTRY_V6 = struct.Struct("<QIIII")
+COMPRESSED_FLAG = 1
 UINT32 = struct.Struct("<I")
 
 LOAD_ORDER = [
@@ -100,6 +104,7 @@ class BarEntry:
     size: int
     size2: int
     timestamp: datetime | None
+    flag: int = 0
 
     @property
     def key(self):
@@ -128,6 +133,12 @@ class BarArchive:
                 raise BarError(f"{self.label}: bad magic {magic!r}")
             if version not in SUPPORTED_VERSIONS:
                 raise BarError(f"{self.label}: unsupported BAR version {version}")
+            if version == 6:
+                handle.seek(0)
+                raw = handle.read(HEADER_V6.size)
+                if len(raw) < HEADER_V6.size:
+                    raise BarError(f"{self.label}: file is shorter than the {HEADER_V6.size}-byte header")
+                magic, version, marker, padding, checksum, count, unknown, table_offset = HEADER_V6.unpack(raw)
             if not HEADER.size <= table_offset <= self.file_size:
                 raise BarError(f"{self.label}: table offset {table_offset} outside the file")
             handle.seek(table_offset)
@@ -156,6 +167,13 @@ class BarArchive:
         root = take(root_chars * 2).decode("utf-16-le")
         table_count = UINT32.unpack(take(4))[0]
         entries = []
+        if self.version == 6:
+            for index in range(count):
+                offset, size, stored, padded, name_chars = ENTRY_V6.unpack(take(ENTRY_V6.size))
+                name = take(name_chars * 2).decode("utf-16-le")
+                flag = UINT32.unpack(take(4))[0]
+                entries.append(BarEntry(self, index, name, virtual_path(root, name), offset, stored, size, None, flag))
+            return root, table_count, entries, len(table) - position
         for index in range(count):
             offset, size, size2, *rest = ENTRY_FIXED.unpack(take(ENTRY_FIXED.size))
             stamp, name_chars = rest[:8], rest[8]
@@ -177,6 +195,11 @@ class BarArchive:
         data = handle.read(size)
         if len(data) != size:
             raise BarError(f"{self.label}: {entry.path} ends past the end of the archive")
+        if limit is None and entry.flag == COMPRESSED_FLAG and alz4.is_alz4(data):
+            try:
+                return alz4.decompress(data)
+            except alz4.Alz4Error as error:
+                raise BarError(f"{self.label}: {entry.path}: {error}") from None
         return data
 
     def close(self):

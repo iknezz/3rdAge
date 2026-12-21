@@ -2,6 +2,7 @@ class_name MenuShots
 extends Node
 
 const LOBBY_ONLY := "--menu-lobby"
+const SETUP_ONLY := "--menu-setup"
 const PREVIEW_TRIES := 100
 
 var out_dir := ""
@@ -12,6 +13,10 @@ var menu: Control = null
 func _ready() -> void:
 	if OS.get_cmdline_user_args().has(LOBBY_ONLY):
 		await _lobby_shots()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has(SETUP_ONLY):
+		await _setup_shots()
 		get_tree().quit()
 		return
 	await _wait(1.5)
@@ -210,3 +215,28 @@ func _wait(seconds: float) -> void:
 func _shot(label: String) -> void:
 	get_viewport().get_texture().get_image().save_png(out_dir.path_join(label + ".png"))
 	print("MENU %s" % label)
+
+
+func _setup_shots() -> void:
+	await _wait(1.0)
+	var options := OptionsMenu.new()
+	menu.add_child(options)
+	var tabs := options.find_children("*", "TabContainer", true, false)
+	(tabs[0] as TabContainer).current_tab = 2
+	await _wait(0.5)
+	_shot("menu_12_game_data")
+	options.close()
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.08, 0.07, 0.06)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(backdrop)
+	var holder := CenterContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(holder)
+	var setup := InstallSetup.new()
+	setup.legacy_path = "E:/Games/Age of Empires III"
+	setup.de_path = "D:/Steam/steamapps/common/AoE3DE"
+	setup.models = "de"
+	holder.add_child(setup)
+	await _wait(0.4)
+	_shot("menu_13_setup")

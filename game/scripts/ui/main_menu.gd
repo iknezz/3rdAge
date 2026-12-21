@@ -281,7 +281,13 @@ func _open_lobby(lan := false) -> void:
 
 
 func _open_options() -> void:
-	add_child(OptionsMenu.new())
+	var options := OptionsMenu.new()
+	options.can_rebuild = AssetCache.importer_path() != ""
+	options.rebuild_requested.connect(func(arguments: PackedStringArray) -> void:
+		for child in get_children():
+			child.queue_free()
+		_import_screen(arguments))
+	add_child(options)
 
 
 func _open_empire() -> void:
@@ -304,14 +310,23 @@ func _launch() -> void:
 
 
 func _missing_cache() -> void:
+	_import_screen()
+
+
+func _import_screen(arguments := PackedStringArray()) -> void:
+	theme = null
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var shade := ColorRect.new()
+	shade.color = Color(0.08, 0.07, 0.06)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(shade)
 	var column := VBoxContainer.new()
 	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_theme_constant_override("separation", 18)
 	add_child(column)
 	var label := Label.new()
-	label.text = "3rdAge\n\n" + AssetCache.error
+	label.text = "3rdAge\n\n" + AssetCache.error if not AssetCache.is_ready() else "3rdAge"
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", 20)
@@ -319,32 +334,33 @@ func _missing_cache() -> void:
 	var importer := AssetCache.importer_path()
 	if importer == "":
 		return
-	var button := Button.new()
-	button.text = "Build the asset cache"
-	button.custom_minimum_size = Vector2(320, 48)
-	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	button.add_theme_font_size_override("font_size", 20)
-	column.add_child(button)
-	button.pressed.connect(func() -> void:
-		var arguments := PackedStringArray(["--clean"] if AssetCache.needs_clean else [])
+	var center := CenterContainer.new()
+	column.add_child(center)
+	var setup := InstallSetup.new()
+	center.add_child(setup)
+	setup.build_requested.connect(func(chosen: PackedStringArray) -> void:
+		var full := PackedStringArray(["--clean"] if AssetCache.needs_clean else [])
+		full.append_array(chosen)
 		if OS.get_cmdline_user_args().has(BUILD_CACHE_ARGUMENT):
-			arguments.append("--no-pause")
-		var pid := OS.create_process(importer, arguments, true)
+			full.append("--no-pause")
+		var pid := OS.create_process(importer, full, true)
 		if pid <= 0:
 			label.text = "3rdAge\n\nCould not start %s." % importer
 			return
-		button.disabled = true
+		setup.set_busy(true)
 		label.text = "3rdAge\n\nBuilding the asset cache from your Age of Empires III install.\nFollow the importer window; the first run takes a few minutes.\nThe menu opens by itself when it is done."
-		_watch_importer(pid, label, button))
-	if OS.get_cmdline_user_args().has(BUILD_CACHE_ARGUMENT):
-		button.pressed.emit()
+		_watch_importer(pid, label, setup))
+	if not arguments.is_empty():
+		setup.build_requested.emit(arguments)
+	elif OS.get_cmdline_user_args().has(BUILD_CACHE_ARGUMENT):
+		setup.press()
 
 
-func _watch_importer(pid: int, label: Label, button: Button) -> void:
+func _watch_importer(pid: int, label: Label, setup: InstallSetup) -> void:
 	while OS.is_process_running(pid):
 		await get_tree().create_timer(1.0).timeout
 	if AssetCache.reload():
 		get_tree().reload_current_scene()
 		return
 	label.text = "3rdAge\n\n" + AssetCache.error
-	button.disabled = false
+	setup.set_busy(false)

@@ -23,12 +23,13 @@ FORMATS = {
     1: "bgra",
     3: "palette8",
     4: "dxt1",
+    5: "dxt1a",
     7: "grey8",
     8: "dxt3",
     9: "dxt5",
 }
-BCN_TYPES = {"dxt1": 1, "dxt3": 2, "dxt5": 3}
-BLOCK_BYTES = {"dxt1": 8, "dxt3": 16, "dxt5": 16}
+BCN_TYPES = {"dxt1": 1, "dxt1a": 1, "dxt3": 2, "dxt5": 3}
+BLOCK_BYTES = {"dxt1": 8, "dxt1a": 8, "dxt3": 16, "dxt5": 16}
 PIXEL_BYTES = {"bgra": 4, "palette8": 1, "grey8": 1}
 ALPHA_TYPES = {0: "none", 1: "player_color", 4: "transparency", 8: "blend"}
 USAGE_CUBE = 0x08
@@ -120,8 +121,10 @@ def parse(data):
         expected = info.expected_length(level)
         for face in range(info.faces):
             length = info.mip(level, face)[1]
-            if length < expected:
+            if length < expected and level == 0:
                 raise DdtError(f"mip {level} face {face}: {length} bytes, needs {expected}")
+            if length < expected:
+                info.warnings.append(f"mip {level} face {face}: {length} bytes, needs {expected}")
             if length > expected:
                 info.warnings.append(f"mip {level} face {face}: {length} bytes, {expected} needed")
     return info

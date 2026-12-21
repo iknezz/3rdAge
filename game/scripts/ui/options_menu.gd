@@ -2,6 +2,7 @@ class_name OptionsMenu
 extends Control
 
 signal closed
+signal rebuild_requested(arguments: PackedStringArray)
 
 const WIDTH := 640.0
 const HEIGHT := 520.0
@@ -18,6 +19,7 @@ const ACTION_LABELS := [
 ]
 const FIXED := [["Attack", "Left mouse button"], ["Aim", "Right mouse button (hold)"], ["Look", "Mouse"], ["Camera distance / RTS zoom", "Mouse wheel"]]
 
+var can_rebuild := false
 var _name_edit: LineEdit = null
 var _capture: Array = []
 var _key_buttons := {}
@@ -48,6 +50,7 @@ func _ready() -> void:
 	column.add_child(tabs)
 	tabs.add_child(_general_tab())
 	tabs.add_child(_controls_tab())
+	tabs.add_child(_game_data_tab())
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	buttons.add_theme_constant_override("separation", 16)
@@ -195,10 +198,28 @@ func _unhandled_input(event: InputEvent) -> void:
 		close()
 
 
+func _game_data_tab() -> Control:
+	var box := MarginContainer.new()
+	box.name = "Game data"
+	box.add_theme_constant_override("margin_top", 12)
+	var setup := InstallSetup.new()
+	setup.button_text = "Rebuild the asset cache"
+	setup.can_build = can_rebuild
+	setup.blocked_reason = "Rebuild from the main menu." if AssetCache.importer_path() != "" else "Rebuild with: python importer/main.py --models de (or legacy)"
+	setup.build_requested.connect(func(arguments: PackedStringArray) -> void:
+		Settings.save()
+		rebuild_requested.emit(arguments)
+		queue_free())
+	box.add_child(setup)
+	return box
+
+
 func _defaults(tab: int) -> void:
 	if tab == 1:
 		Settings.reset_bindings()
 		_refresh_keys()
+		return
+	if tab == 2:
 		return
 	var player_name := str(Settings.get_value("player_name"))
 	Settings.values = Settings.DEFAULTS.duplicate()
@@ -207,6 +228,8 @@ func _defaults(tab: int) -> void:
 	var parent := get_parent()
 	var replacement := OptionsMenu.new()
 	replacement.process_mode = process_mode
+	replacement.can_rebuild = can_rebuild
+	replacement.rebuild_requested.connect(func(arguments: PackedStringArray) -> void: rebuild_requested.emit(arguments))
 	replacement.closed.connect(func() -> void: closed.emit())
 	parent.add_child(replacement)
 	queue_free()

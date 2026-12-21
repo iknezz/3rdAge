@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 import ddt
+import granny7
 from bar import DEFAULT_EXTRACT_DIR, OUT_DIR, ArchiveSet, BarError, is_safe
 from granny import build
 from locate import find_install
@@ -37,6 +38,31 @@ class GrannyError(Exception):
 
 SHEAR_TOLERANCE = 1e-3
 REFERENCE_UNITS = 0.615157485
+DE_MARK = "$de"
+BIPED_PREFIX = "bip01_"
+BIPED_ROOT = "Bip01"
+PELVIS_SUFFIX = "_pelvis"
+DE_TEXTURE_SIZE = 512
+BASE_COLOR_SUFFIX = "_basecolor.ddt"
+DETAILS_SUFFIX = "_Details.ddt"
+DE_MATERIAL_SUFFIX = ".material.xmb"
+DE_PREFIXES = ("art/units/", "art/buildings/")
+DE_TWO_SIDED_WORDS = ("doublesided", "speedtree")
+DE_CUTOUT_WORDS = ("cutout", "speedtree")
+RIG_SHIFT_LIMIT = 0.03
+RIG_TURN_LIMIT = 3.0
+RIG_SCALE_LIMIT = 0.03
+RIG_MISSING_LIMIT = 2
+UPRIGHT_TURNS = {
+    "none": np.eye(3),
+    "z_up": np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]]),
+    "z_down": np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]]),
+}
+UPRIGHT_GAIN = 0.5
+SIZE_RATIO_LIMIT = 1.6
+CENTER_SHIFT_LIMIT = 0.25
+CUTOUT_HOLE_ALPHA = 128
+CUTOUT_TEAM_ALPHA = 8
 SANE_TRANSLATION = 500.0
 IDENTITY_QUATERNION = (0.0, 0.0, 0.0, 1.0)
 MIN_AXIS = 1e-8
@@ -152,6 +178,7 @@ class Primitive:
     material_name: str = ""
     two_sided: bool = False
     opacity_map: bool = False
+    cutout: bool = False
 
 
 ALPHATEST_WORD = "alphatest"
@@ -173,6 +200,7 @@ MAX_HOLE_SHARE = 0.95
 GRADED_SHARE = 0.35
 DARK_HOLES = 0.5
 ANIMAL_WORDS = ("horse", "donkey", "ox", "cow")
+PACKED_NORMAL_SCALE = {13: 127.0, 17: 32767.0}
 SAMPLE_POINTS = ((1 / 3, 1 / 3, 1 / 3), (0.6, 0.2, 0.2), (0.2, 0.6, 0.2), (0.2, 0.2, 0.6))
 DENSE_STEPS = 6
 DENSE_POINTS = tuple((a / DENSE_STEPS, b / DENSE_STEPS, (DENSE_STEPS - a - b) / DENSE_STEPS)
@@ -261,7 +289,63 @@ def resolve(document):
     return document
 
 
+def is_de_model(entry):
+    return granny7.is_granny7(entry.archive.read(entry, 16))
+
+
+def bone_key(name):
+    return (name or "").replace("_", " ").lower()
+
+
+def biped_alias(names):
+    for name in names:
+        if name and name.lower().endswith(PELVIS_SUFFIX):
+            prefix = name[:-len(PELVIS_SUFFIX)]
+            if prefix.lower() != BIPED_PREFIX.rstrip("_") and prefix in names:
+                return prefix
+    return None
+
+
+def adopt_legacy_names(document, legacy_names=()):
+    legacy = {bone_key(name): name for name in legacy_names}
+    info = document.get("file_info") or {}
+    alias = biped_alias({bone.get("Name") for skeleton in info.get("Skeletons") or [] for bone in skeleton.get("Bones") or []})
+
+    def renamed(name):
+        if not name:
+            return name
+        if alias and bone_key(name) not in legacy:
+            if name == alias:
+                name = BIPED_ROOT
+            elif name.startswith(alias + "_"):
+                name = BIPED_PREFIX + name[len(alias) + 1:]
+        if bone_key(name) in legacy:
+            return legacy[bone_key(name)]
+        if name.lower().startswith(BIPED_PREFIX):
+            return name.replace("_", " ")
+        return name
+
+    for skeleton in info.get("Skeletons") or []:
+        for bone in skeleton.get("Bones") or []:
+            bone["Name"] = renamed(bone.get("Name"))
+    for mesh in info.get("Meshes") or []:
+        for binding in mesh.get("BoneBindings") or []:
+            binding["BoneName"] = renamed(binding.get("BoneName"))
+    return document
+
+
+def dump_de(entry, legacy_names=()):
+    try:
+        document = granny7.read_document(entry.read())
+    except granny7.Granny7Error as error:
+        raise GrannyError(f"{entry.path}: {error}") from None
+    document[DE_MARK] = True
+    return adopt_legacy_names(document, legacy_names)
+
+
 def dump(root, entry):
+    if is_de_model(entry):
+        return dump_de(entry)
     source = stage(entry)
     target = source.with_suffix(".dump.json")
     run_helper(root, "dump", source, target)
@@ -466,6 +550,8 @@ def coloured_under_mask(mesh, primitive, png_path):
 
 
 def false_mask(mesh, primitive, texture):
+    if texture is not None and texture.get("de"):
+        return False
     if mesh is None or texture is None or texture.get("alpha") != "player_color" or team_material(primitive.material_name):
         return False
     return coloured_under_mask(mesh, primitive, texture.get("png_path"))
@@ -488,6 +574,8 @@ def wants_alpha_test(source_path, mesh, primitive, texture):
     name = primitive.material_name.lower()
     if texture is None:
         return False
+    if texture.get("de"):
+        return primitive.cutout
     if not team_material(name) and (ALPHATEST_WORD in name or name.strip() in ALPHA_NAMES):
         return True
     if primitive.two_sided and primitive.opacity_map and not team_material(name):
@@ -525,7 +613,11 @@ def read_mesh(mesh, bone_lookup, conversion):
     else:
         if not len(rows):
             return None
-        normals, _ = column(layout, rows, "Normal")
+        normals, normal_type = column(layout, rows, "Normal")
+        if normals is not None and normals.ndim == 2 and normals.shape[1] > 3:
+            normals = normals[:, :3]
+        if normals is not None and normal_type in PACKED_NORMAL_SCALE:
+            normals = normals / PACKED_NORMAL_SCALE[normal_type]
         uvs, _ = column(layout, rows, "TextureCoordinates0")
         weights, weight_type = column(layout, rows, "BoneWeights")
         palette_indices, _ = column(layout, rows, "BoneIndices")
@@ -586,7 +678,7 @@ def read_model(document, model_index=0):
     model = models[model_index]
     skeleton = model["Skeleton"]
     art = info.get("ArtToolInfo") or {}
-    conversion = Conversion.from_art_tool(art, REFERENCE_UNITS)
+    conversion = Conversion.from_art_tool(art, None if document.get(DE_MARK) else REFERENCE_UNITS)
     bones = []
     sheared = []
     for bone in skeleton["Bones"]:
@@ -594,6 +686,8 @@ def read_model(document, model_index=0):
         inverse = conversion.inverse_bind(bone["InverseWorldTransform"])
         bones.append(Bone(bone["Name"], bone["ParentIndex"], translation, rotation, scale, inverse))
         sheared.append(slanted)
+    if document.get(DE_MARK):
+        fold_placement(bones, model.get("InitialPlacement"), conversion)
     rebind_sheared(bones, sheared)
     lookup = {bone.name: index for index, bone in enumerate(bones)}
     meshes = [mesh for mesh in (read_mesh(binding["Mesh"], lookup, conversion) for binding in model.get("MeshBindings") or []
@@ -602,6 +696,63 @@ def read_model(document, model_index=0):
         raise GrannyError(f"{model.get('Name')}: no mesh with a readable vertex format")
     basis = {key: art.get(key) for key in ("RightVector", "UpVector", "BackVector", "Origin")}
     return Model(model["Name"], info.get("FromFileName") or "", bones, meshes, art.get("UnitsPerMeter"), basis)
+
+
+def decompose(matrix):
+    scale = np.linalg.norm(matrix[:3, :3], axis=0)
+    turn = matrix[:3, :3] / np.where(scale > MIN_AXIS, scale, 1.0)
+    if np.linalg.det(turn) < 0:
+        scale[0] = -scale[0]
+        turn[:, 0] = -turn[:, 0]
+    return matrix[:3, 3].copy(), matrix_to_quaternion(turn), scale
+
+
+def fold_placement(bones, placement, conversion):
+    if not placement or not placement.get("flags"):
+        return
+    translation, rotation, scale, _ = rest_transform(placement, conversion)
+    frame = compose(translation, rotation, scale)
+    for bone in bones:
+        if bone.parent < 0:
+            bone.translation, bone.rotation, bone.scale = decompose(frame @ compose(bone.translation, bone.rotation, bone.scale))
+
+
+def turn_model(model, turn):
+    frame = np.eye(4)
+    frame[:3, :3] = turn
+    undo = np.linalg.inv(frame)
+    for mesh in model.meshes:
+        mesh.positions = mesh.positions @ turn.T
+        if mesh.normals is not None:
+            mesh.normals = mesh.normals @ turn.T
+    for bone in model.bones:
+        inverse = np.asarray(bone.inverse_bind, dtype=np.float64).reshape(4, 4).T @ undo
+        bone.inverse_bind = inverse.T.reshape(16)
+        if bone.parent < 0:
+            bone.translation, bone.rotation, bone.scale = decompose(frame @ compose(bone.translation, bone.rotation, bone.scale))
+
+
+def model_bounds(model):
+    points = [mesh.positions for mesh in model.meshes if mesh.positions is not None and len(mesh.positions)]
+    if not points:
+        return None
+    stacked = np.vstack(points)
+    return stacked.min(axis=0), stacked.max(axis=0)
+
+
+def upright_turn(legacy, de):
+    target, own = model_bounds(legacy), model_bounds(de)
+    if target is None or own is None:
+        return "none"
+    size = float(np.max(target[1] - target[0])) or 1.0
+
+    def miss(turn):
+        corners = np.array([[x, y, z] for x in (own[0][0], own[1][0]) for y in (own[0][1], own[1][1]) for z in (own[0][2], own[1][2])]) @ turn.T
+        return (np.abs(corners.min(axis=0) - target[0]).sum() + np.abs(corners.max(axis=0) - target[1]).sum()) / size
+
+    misses = {name: miss(turn) for name, turn in UPRIGHT_TURNS.items()}
+    best = min(misses, key=misses.get)
+    return best if best != "none" and misses[best] < misses["none"] * UPRIGHT_GAIN else "none"
 
 
 def rebind_sheared(bones, sheared):
@@ -640,9 +791,13 @@ LOW_DETAIL_PREFIX = "lp_"
 
 def texture_archive_path(source):
     text = source.replace("\\", "/")
-    marker = text.lower().find("/art/")
-    relative = text[marker + 5:] if marker >= 0 else text.rsplit("/", 1)[-1]
-    return "art/" + relative
+    if text.lower().startswith("art/"):
+        return text
+    for word in ("/art/", "/production/"):
+        marker = text.lower().find(word)
+        if marker >= 0:
+            return "art/" + text[marker + len(word):]
+    return "art/" + text.rsplit("/", 1)[-1]
 
 
 def find_texture(archive_set, source):
@@ -820,6 +975,223 @@ def preview_textures(archive_set, out_dir):
     return texture_for
 
 
+def de_level(info, size):
+    level = 0
+    while level + 1 < info.mip_count and max(info.level_size(level)) > size:
+        level += 1
+    return level
+
+
+def details_entry(archive_set, entry):
+    if not entry.path.lower().endswith(BASE_COLOR_SUFFIX):
+        return None
+    return archive_set.get(entry.path[:-len(BASE_COLOR_SUFFIX)] + DETAILS_SUFFIX)
+
+
+def bake_de_texture(archive_set, entry, size=DE_TEXTURE_SIZE, cutout=False):
+    from PIL import Image
+    data = entry.read()
+    _, image = ddt.decode(data, de_level(ddt.parse(data), size))
+    image = image.convert("RGBA")
+    pixels = np.array(image)
+    holes = pixels[:, :, 3] < CUTOUT_HOLE_ALPHA if cutout else np.zeros(pixels.shape[:2], dtype=bool)
+    details = details_entry(archive_set, entry)
+    if details is not None:
+        details_data = details.read()
+        _, mask = ddt.decode(details_data, de_level(ddt.parse(details_data), size))
+        red = mask.convert("RGB").getchannel("R")
+        if red.size != image.size:
+            red = red.resize(image.size, Image.BILINEAR)
+        alpha = 255 - np.array(red, dtype=np.uint8)
+        if holes.any():
+            alpha = np.where(holes, 0, np.maximum(alpha, CUTOUT_TEAM_ALPHA)).astype(np.uint8)
+        pixels[:, :, 3] = alpha
+        return Image.fromarray(pixels, "RGBA"), "player_color"
+    if holes.any():
+        pixels[:, :, 3] = np.where(holes, 0, 255).astype(np.uint8)
+        return Image.fromarray(pixels, "RGBA"), "transparency"
+    return Image.fromarray(pixels[:, :, :3], "RGB"), "none"
+
+
+def de_material_path(model_path):
+    stem = model_path[:-4] if model_path.lower().endswith(".gr2") else model_path
+    return stem + DE_MATERIAL_SUFFIX
+
+
+def de_materials(archive_set, model_path):
+    import xmb
+    entry = archive_set.get(de_material_path(model_path))
+    if entry is None:
+        return {}
+    document = xmb.decode(entry.read())
+    root = document.root if hasattr(document, "root") else document
+    materials = {}
+    for submaterial in root.findall("submaterial"):
+        definition = submaterial.find("materialdef")
+        textures = {}
+        for texture in submaterial.iter("texture"):
+            override = texture.get("override")
+            if texture.get("name") and override:
+                textures[texture.get("name").lower()] = "art/" + override.replace("\\", "/") + ".ddt"
+        materials[(submaterial.get("name") or "").lower()] = {
+            "definition": (definition.get("name") if definition is not None else "") or "",
+            "textures": textures,
+        }
+    return materials
+
+
+def apply_de_materials(model, materials):
+    matched = 0
+    only = next(iter(materials.values())) if len(materials) == 1 else None
+    cutouts = set()
+    for mesh in model.meshes:
+        for primitive in mesh.primitives:
+            entry = materials.get(primitive.material_name.lower()) or only
+            if entry is None:
+                continue
+            base = entry["textures"].get("basecolor")
+            if base:
+                primitive.material = base
+                matched += 1
+            kind = entry["definition"].lower()
+            primitive.two_sided = any(word in kind for word in DE_TWO_SIDED_WORDS)
+            primitive.cutout = any(word in kind for word in DE_CUTOUT_WORDS)
+            if primitive.cutout and primitive.material:
+                cutouts.add(primitive.material)
+    return matched, cutouts
+
+
+def bind_world(bone):
+    return np.linalg.inv(np.asarray(bone.inverse_bind, dtype=np.float64).reshape(4, 4).T)
+
+
+def turn_between(a, b):
+    def rotation(matrix):
+        u, _, vt = np.linalg.svd(matrix[:3, :3])
+        return u @ vt
+    relative = rotation(a).T @ rotation(b)
+    return float(np.degrees(np.arccos(np.clip((np.trace(relative) - 1.0) / 2.0, -1.0, 1.0))))
+
+
+def skin_bones(model):
+    bound = set()
+    for mesh in model.meshes:
+        bound.update(int(joint) for joint in np.unique(mesh.joints[mesh.weights > 0]))
+    return bound
+
+
+def anchor_bones(legacy, de):
+    legacy_roots = {bone_key(bone.name): index for index, bone in enumerate(legacy.bones) if bone.parent < 0}
+    for index, bone in enumerate(de.bones):
+        if bone.parent < 0 and bone_key(bone.name) in legacy_roots:
+            return legacy_roots[bone_key(bone.name)], index
+    return None, None
+
+
+def rest_worlds(model):
+    worlds = [None] * len(model.bones)
+
+    def world(index):
+        if worlds[index] is None:
+            bone = model.bones[index]
+            local = compose(bone.translation, bone.rotation, bone.scale)
+            worlds[index] = local if bone.parent < 0 else world(bone.parent) @ local
+        return worlds[index]
+
+    for index in range(len(model.bones)):
+        world(index)
+    return worlds
+
+
+def posed_points(model):
+    worlds = rest_worlds(model)
+    skins = np.array([worlds[index] @ np.asarray(bone.inverse_bind, dtype=np.float64).reshape(4, 4).T
+                      for index, bone in enumerate(model.bones)]) if model.bones else np.zeros((0, 4, 4))
+    points = []
+    for mesh in model.meshes:
+        if mesh.positions is None or not len(mesh.positions):
+            continue
+        positions = np.asarray(mesh.positions, dtype=np.float64)
+        if mesh.joints is None or mesh.weights is None or not len(skins):
+            points.append(positions)
+            continue
+        joints = np.clip(np.asarray(mesh.joints, dtype=np.int64), 0, len(skins) - 1)
+        weights = np.asarray(mesh.weights, dtype=np.float64)
+        blended = np.einsum("vk,vkij->vij", weights, skins[joints])
+        points.append(np.einsum("vij,vj->vi", blended[:, :3, :3], positions) + blended[:, :3, 3])
+    return np.vstack(points) if points else None
+
+
+def local_bounds(model, bone_index, points=None):
+    points = posed_points(model) if points is None else points
+    if points is None:
+        return None
+    if bone_index is not None:
+        frame = np.linalg.inv(rest_worlds(model)[bone_index])
+        points = points @ frame[:3, :3].T + frame[:3, 3]
+    return points.min(axis=0), points.max(axis=0)
+
+
+def footprint_gap(target, own):
+    if target is None or own is None:
+        return None
+    size_a, size_b = target[1] - target[0], own[1] - own[0]
+    reach = float(max(size_a.max(), size_b.max(), MIN_AXIS))
+    floor = reach * 0.1
+    ratio = float(np.max(np.maximum(size_a + floor, size_b + floor) / np.minimum(size_a + floor, size_b + floor)))
+    if ratio > SIZE_RATIO_LIMIT:
+        return f"size changed: {ratio:.2f} times"
+    shift = float(np.abs((target[0] + target[1]) / 2 - (own[0] + own[1]) / 2).max()) / reach
+    if shift > CENTER_SHIFT_LIMIT:
+        return f"moved: by {shift:.2f} of its size"
+    return None
+
+
+def same_footprint(legacy, de):
+    legacy_points, de_points = posed_points(legacy), posed_points(de)
+    in_model = footprint_gap(local_bounds(legacy, None, legacy_points), local_bounds(de, None, de_points))
+    if in_model is None:
+        return True, ""
+    legacy_anchor, de_anchor = anchor_bones(legacy, de)
+    if legacy_anchor is not None and footprint_gap(local_bounds(legacy, legacy_anchor, legacy_points),
+                                                   local_bounds(de, de_anchor, de_points)) is None:
+        return True, ""
+    return False, in_model
+
+
+def de_rig_fits(legacy, de, animated_names=None):
+    fits, reason = same_footprint(legacy, de)
+    if not fits:
+        return False, reason
+    animated = {bone_key(name) for name in animated_names} if animated_names is not None else None
+    legacy_bones = {bone_key(bone.name): bone for bone in legacy.bones}
+    de_bones = {bone_key(bone.name): bone for bone in de.bones}
+    driven = {bone_key(legacy.bones[index].name) for index in skin_bones(legacy)}
+    if animated is not None:
+        driven &= animated
+    missing = sorted(key for key in driven if key not in de_bones)
+    if driven and len(missing) > max(RIG_MISSING_LIMIT, len(driven) // 10):
+        return False, f"DE lacks animated bones: {len(missing)} of {len(driven)} ({', '.join(missing[:3])}...)"
+    shift = turn = stretch = 0.0
+    compared = 0
+    for index in skin_bones(de):
+        key = bone_key(de.bones[index].name)
+        if key not in legacy_bones or (animated is not None and key not in animated):
+            continue
+        a, b = bind_world(legacy_bones[key]), bind_world(de.bones[index])
+        shift = max(shift, float(np.abs(a[:3, 3] - b[:3, 3]).max()))
+        turn = max(turn, turn_between(a, b))
+        stretch = max(stretch, float(np.abs(np.linalg.norm(a[:3, :3], axis=0) - np.linalg.norm(b[:3, :3], axis=0)).max()))
+        compared += 1
+    if shift > RIG_SHIFT_LIMIT:
+        return False, f"bind pose moved: up to {shift:.3f}"
+    if turn > RIG_TURN_LIMIT:
+        return False, f"bind pose turned: up to {turn:.1f} degrees"
+    if stretch > RIG_SCALE_LIMIT:
+        return False, f"bind pose scaled: by up to {stretch:.2f}"
+    return True, f"{compared} animated bones match (shift {shift:.3f}, turn {turn:.1f})"
+
+
 def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=None, textures=None):
     source = primitive.material
     textures = {} if textures is None else textures
@@ -829,7 +1201,8 @@ def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=
     alpha_test = bool(mesh is not None and wants_alpha_test(source_path, mesh, primitive, texture))
     team = team_material(primitive.material_name)
     unmasked = false_mask(mesh, primitive, texture)
-    key = (source, alpha_test, team, unmasked)
+    two_sided = bool(texture is not None and texture.get("de") and primitive.two_sided)
+    key = (source, alpha_test, team, unmasked, two_sided)
     if key in cache:
         return cache[key]
     material = {"name": Path(texture_archive_path(source)).stem if source else "untextured",
@@ -841,6 +1214,11 @@ def add_material(builder, primitive, texture_for, cache, mesh=None, source_path=
         material["extras"] = {"aoe3_texture": texture["name"], "aoe3_alpha": texture["alpha"],
                               "aoe3_material": primitive.material_name, "aoe3_alphatest": alpha_test, "aoe3_team": team,
                               "aoe3_unmasked": unmasked}
+        if texture.get("de"):
+            material["extras"]["aoe3_de"] = True
+            material["extras"]["aoe3_two_sided"] = two_sided
+        if two_sided:
+            material["doubleSided"] = True
     elif source:
         material["extras"] = {"aoe3_texture_missing": source}
     builder.doc["materials"].append(material)

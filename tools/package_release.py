@@ -27,16 +27,20 @@ own installed copy and converts them into a cache on your PC.
 You need
 --------
 - Age of Empires III: Complete Collection (legacy edition), installed.
+- Optional: Age of Empires III: Definitive Edition, installed, for its unit and
+  building models (everything else still comes from the legacy edition).
 - Windows 10 or 11, 64-bit.
 
 Start
 -----
 1. Extract this folder anywhere.
-2. Start 3rdAge.exe. The first time it says that no asset cache exists: press
-   "Build the asset cache". The importer opens in its own window, finds your
-   Age of Empires III install (or asks for its folder) and converts everything.
+2. Start 3rdAge.exe. The first time it shows the setup: the Age of Empires III
+   install it found (and the Definitive Edition, if you have it), and the choice
+   of Legacy or Definitive Edition unit and building models. Press "Build the
+   asset cache". The importer opens in its own window and converts everything.
    The first run takes a few minutes; the menu opens by itself when it is done.
-   You can also run Importer\\{importer}.exe yourself.
+   Switch models later under Options > Game data. You can also run
+   Importer\\{importer}.exe yourself (--models de for the DE models).
 3. Play.
 
 Windows may warn that the program is from an unknown publisher (the files are not

@@ -1,4 +1,5 @@
 import argparse
+import contextlib
 import hashlib
 import json
 import xml.etree.ElementTree as ET
@@ -32,7 +33,7 @@ import units
 import xmb
 from bar import OUT_DIR, ArchiveSet, BarError
 from inventory import read_pe
-from locate import detect_content, find_install, registry_info
+from locate import de_game_folder, detect_content, find_de_install, find_install, registry_info
 
 IMPORTER_VERSION = "0.1.1"
 CACHE_LAYOUT = 1
@@ -42,6 +43,11 @@ SKIN_VERSION = 1
 GENERATOR_PALETTE = (locate.BUNDLE if locate.FROZEN else Path(__file__).resolve().parent.parent) / "World Generator" / "palette.json"
 UNITS_VERSION = 3
 CLIP_VERSION = 2
+DE_MODEL_VERSION = 3
+DE_TEXTURE_VERSION = 1
+MODEL_SOURCES = ("legacy", "de")
+DE_ARCHIVE_STEMS = ("art", "arttextures")
+DE_ARCHIVE_PREFIXES = ("artunits", "artbuildings", "arthomecity", "artobjects")
 NO_ANIMATION = "animation index out of range"
 OPTIONAL_MODEL_WORD = "deathmodel"
 GODOT_PROJECT_NAME = "3rdAge"
@@ -156,10 +162,19 @@ class Cache:
             self.files[relative] = self.previous[relative]
 
 
+def de_archives(de_root):
+    art = de_game_folder(de_root) / "Art"
+    return [str(path) for path in sorted(art.glob("*.bar"))
+            if path.stem.lower() in DE_ARCHIVE_STEMS or path.stem.lower().startswith(DE_ARCHIVE_PREFIXES)]
+
+
 class Importer:
-    def __init__(self, root, archive_set, cache, lod, fps, previous):
+    def __init__(self, root, archive_set, cache, lod, fps, previous, de_set=None):
         self.root = root
         self.archive_set = archive_set
+        self.de_set = de_set
+        self.de_rejected = Counter()
+        self.animated = {}
         self.cache = cache
         self.lod = lod
         self.fps = fps
@@ -228,6 +243,78 @@ class Importer:
         self.sounds[art_path.lower()] = relative
         return relative
 
+    def de_source(self, entry):
+        return [f"de:{entry.archive.label}:{entry.path}", sha1_bytes(entry.archive.read(entry, entry.size))]
+
+    def de_entry(self, art_path):
+        if self.de_set is None or not art_path.replace("\\", "/").lower().startswith(gr2.DE_PREFIXES):
+            return None
+        entry = self.de_set.get(art_path)
+        if entry is None or not gr2.is_de_model(entry):
+            return None
+        return entry
+
+    def de_texture(self, entry, cutout):
+        key = (entry.key, cutout)
+        if key in self.textures:
+            return self.textures[key]
+        relative = cache_path(entry.path, "textures/de", "_cutout.png" if cutout else ".png")
+        details = gr2.details_entry(self.de_set, entry)
+        sources = [self.de_source(entry)] + ([self.de_source(details)] if details is not None else [])
+        fingerprint = Cache.fingerprint("de texture", sources, {"size": gr2.DE_TEXTURE_SIZE, "cutout": cutout, "version": DE_TEXTURE_VERSION})
+        meta = self.cache.reusable([relative], fingerprint)
+        if meta is not None:
+            self.cache.keep([relative])
+            self.cache.stats["DE texture skipped"] += 1
+        else:
+            image, alpha = gr2.bake_de_texture(self.de_set, entry, gr2.DE_TEXTURE_SIZE, cutout)
+            target = self.cache.path(relative)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            image.save(target, "PNG", compress_level=6)
+            meta = {"source": entry.path, "width": image.width, "height": image.height, "alpha": alpha, "png_mode": image.mode,
+                    "cutout": cutout, "details": details.path if details is not None else None}
+            self.cache.record([relative], fingerprint, sources, meta)
+            self.cache.stats["DE texture converted"] += 1
+            log.info("texture  %s (DE %dx%d, alpha %s)", relative, image.width, image.height, alpha)
+        self.textures[key] = {"png": relative, **meta}
+        return self.textures[key]
+
+    def note_animated(self, jobs):
+        def names(anim_path):
+            anim_entry, anim_source = self.source(anim_path)
+            if anim_entry is None:
+                return set()
+            try:
+                return set(self.tracks_of(anim_entry, anim_source))
+            except gr2.GrannyError:
+                return set()
+
+        body = set().union(*(names(anim_path) for anim_path in jobs["anims"])) if jobs["anims"] else set()
+        for art_path in jobs["body_models"]:
+            self.animated.setdefault(art_path, set()).update(body)
+        for anim_path, models in jobs.get("attachment_anims", {}).items():
+            tracks = names(anim_path)
+            for art_path in models:
+                self.animated.setdefault(art_path, set()).update(tracks)
+
+    def de_model(self, art_path, de_entry, legacy):
+        try:
+            model = gr2.read_model(gr2.dump_de(de_entry, [bone.name for bone in legacy.bones]))
+        except Exception as error:
+            return None, f"unreadable: {type(error).__name__} {error}"
+        turn = gr2.upright_turn(legacy, model)
+        if turn != "none":
+            gr2.turn_model(model, gr2.UPRIGHT_TURNS[turn])
+        fits, reason = gr2.de_rig_fits(legacy, model, self.animated.get(art_path, set()))
+        if not fits:
+            return None, reason
+        _, cutouts = gr2.apply_de_materials(model, gr2.de_materials(self.de_set, art_path))
+        for mesh in model.meshes:
+            for primitive in mesh.primitives:
+                if primitive.material and gr2.find_texture(self.de_set, primitive.material) is None:
+                    return None, f"texture missing: {primitive.material}"
+        return model, reason + (f", turned {turn}" if turn != "none" else "")
+
     def load_model(self, art_path):
         if art_path not in self.loaded_models:
             entry = self.archive_set.get(art_path)
@@ -246,7 +333,13 @@ class Importer:
         options = {"materials": MATERIAL_VERSION, "skin": SKIN_VERSION, "units": UNITS_VERSION}
         if art_path.replace("\\", "/").lower().startswith(gr2.WHEEL_PREFIXES):
             options["wheels"] = WHEEL_VERSION
-        fingerprint = Cache.fingerprint("model", [source], options)
+        inputs = [source]
+        de_entry = self.de_entry(art_path)
+        if de_entry is not None:
+            material_entry = self.de_set.get(gr2.de_material_path(art_path))
+            inputs += [self.de_source(de_entry), self.de_source(material_entry) if material_entry is not None else None]
+            options.update({"de": DE_MODEL_VERSION, "de_textures": DE_TEXTURE_VERSION, "animated": sorted(self.animated.get(art_path, ()))})
+        fingerprint = Cache.fingerprint("model", inputs, options)
         meta = self.cache.reusable(parts, fingerprint)
         if meta is not None:
             self.cache.keep(parts)
@@ -254,11 +347,36 @@ class Importer:
                 texture_entry = self.archive_set.get(texture_source)
                 if texture_entry is not None:
                     self.texture(texture_entry)
+            for texture_source, cutout in meta.get("de_textures", []):
+                texture_entry = self.de_set.get(texture_source) if self.de_set is not None else None
+                if texture_entry is not None:
+                    self.de_texture(texture_entry, cutout)
+            if meta.get("de_rejected"):
+                self.de_rejected[meta["de_rejected"].split(":")[0]] += 1
             self.cache.stats["model skipped"] += 1
         else:
             _, model = self.load_model(art_path)
+            legacy_bones = [bone.name for bone in model.bones]
+            de_model, de_reason = self.de_model(art_path, de_entry, model) if de_entry is not None else (None, None)
+            if de_model is not None:
+                model = de_model
+            elif de_reason:
+                self.de_rejected[de_reason.split(":")[0]] += 1
             used = []
+            de_used = []
             model_dir = posixpath.dirname(relative)
+            cutouts = {primitive.material for mesh in model.meshes for primitive in mesh.primitives if primitive.cutout}
+
+            def de_texture_for(artist_path):
+                texture_entry = gr2.find_texture(self.de_set, artist_path)
+                if texture_entry is None:
+                    log.warning("DE texture not found for %s: %s", art_path, artist_path)
+                    return None
+                cutout = artist_path in cutouts
+                texture = self.de_texture(texture_entry, cutout)
+                de_used.append((texture_entry.path, cutout))
+                return {"uri": posixpath.relpath(texture["png"], model_dir), "name": texture_entry.path,
+                        "alpha": texture["alpha"], "png_path": str(self.cache.path(texture["png"])), "de": True}
 
             def texture_for(artist_path):
                 texture_entry = gr2.find_texture(self.archive_set, artist_path)
@@ -270,7 +388,8 @@ class Importer:
                 return {"uri": posixpath.relpath(texture["png"], model_dir), "name": texture_entry.path,
                         "alpha": texture["alpha"], "png_path": str(self.cache.path(texture["png"]))}
 
-            gr2.write_gltf(model, [], self.cache.path(relative), texture_for, source_path=art_path)
+            gr2.write_gltf(model, [], self.cache.path(relative), de_texture_for if de_model is not None else texture_for,
+                           source_path=art_path)
             meta = {
                 "source": art_path,
                 "rig": gr2.rig_id(model),
@@ -278,17 +397,26 @@ class Importer:
                 "vertices": sum(len(mesh.positions) for mesh in model.meshes),
                 "triangles": sum(len(p.indices) for mesh in model.meshes for p in mesh.primitives) // 3,
                 "texture_sources": sorted(set(used)),
-                "textures": sorted({self.textures[self.archive_set.get(t).key]["png"] for t in used}),
+                "textures": sorted({self.textures[self.archive_set.get(t).key]["png"] for t in used}
+                                   | {self.textures[(self.de_set.get(t).key, c)]["png"] for t, c in de_used}),
                 "units_per_meter_declared": model.units_per_meter,
             }
+            if de_entry is not None:
+                meta["model_source"] = "de" if de_model is not None else "legacy"
+                meta["sampler_bones"] = legacy_bones
+                meta["de_textures"] = sorted({(t, c) for t, c in de_used})
+                meta["de_rejected" if de_model is None else "de_fit"] = de_reason
             self.cache.record(parts, fingerprint, [source], meta)
-            self.cache.stats["model converted"] += 1
-            log.info("model    %s (%d bones, %d triangles, rig %s)", relative, len(meta["bones"]), meta["triangles"], meta["rig"])
+            self.cache.stats["DE model" if de_model is not None else "model converted"] += 1
+            log.info("model    %s (%s%d bones, %d triangles, rig %s)", relative, "DE, " if de_model is not None else "",
+                     len(meta["bones"]), meta["triangles"], meta["rig"])
+            if de_entry is not None and de_model is None:
+                log.info("         legacy kept: DE %s", de_reason)
         self.models[art_path] = {"gltf": relative, **meta}
         return self.models[art_path]
 
     def tracks_of(self, anim_entry, anim_source):
-        names = self.known_tracks.get(anim_source[1])
+        names = self.track_names.get(anim_source[1]) or self.known_tracks.get(anim_source[1])
         if names is None:
             info = gr2.tracks(self.root, anim_entry)
             names = sorted({track for group in info["track_groups"] for track in group["tracks"]})
@@ -304,7 +432,7 @@ class Importer:
             self.clips[anim_path] = None
             return None
         track_names = set(self.tracks_of(anim_entry, anim_source))
-        sampler = min(candidates, key=lambda path: (-len(track_names & set(self.models[path]["bones"])), path))
+        sampler = min(candidates, key=lambda path: (-len(track_names & set(self.models[path].get("sampler_bones") or self.models[path]["bones"])), path))
         model_entry, model_source = self.source(sampler)
         relative = cache_path(anim_path, "anims", ".gltf")
         parts = [relative, relative[:-5] + ".bin"]
@@ -341,6 +469,8 @@ class Importer:
         log.info("unit     %s: %d body models, %d attachment models, %d clip files",
                  manifest["unit"], len(jobs["body_models"]), len(jobs["attachment_models"]), len(jobs["anims"]))
         attachment_set = set(jobs["attachment_models"])
+        if self.de_set is not None:
+            self.note_animated(jobs)
         for art_path in jobs["body_models"] + jobs["attachment_models"]:
             if OPTIONAL_MODEL_WORD in art_path.lower() or art_path in attachment_set:
                 try:
@@ -828,6 +958,25 @@ def ask_install():
         print(f"No age3.exe in {answer}.")
 
 
+def detect(args):
+    root = find_install(args.install)
+    de_root = find_de_install(args.de_install)
+    print(json.dumps({"legacy": str(root) if root else None, "de": str(de_root) if de_root else None}))
+    return 0
+
+
+def model_choice(args, previous):
+    options = previous.get("options") or {}
+    models = args.models or options.get("models") or "legacy"
+    if models != "de":
+        return "legacy", None
+    de_root = find_de_install(args.de_install or options.get("de_install"))
+    if de_root is None:
+        log.warning("Age of Empires III: Definitive Edition was not found: using the legacy models")
+        return "legacy", None
+    return "de", de_root
+
+
 def run(args):
     root = find_install(args.install) or ask_install()
     if root is None:
@@ -850,8 +999,10 @@ def run(args):
     manifest_path = cache_dir / "manifest.json"
     previous = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else {}
     cache = Cache(cache_dir, previous)
-    with ArchiveSet(root) as archive_set:
-        importer = Importer(root, archive_set, cache, args.lod, args.fps, previous)
+    model_source, de_root = model_choice(args, previous)
+    log.info("models   %s%s", model_source, f" from {de_root}" if de_root else "")
+    with ArchiveSet(root) as archive_set, (ArchiveSet(de_game_folder(de_root), include=de_archives(de_root)) if de_root else contextlib.nullcontext()) as de_set:
+        importer = Importer(root, archive_set, cache, args.lod, args.fps, previous, de_set)
         catalog = units.Catalog(units.Sources(root, archive_set))
         cultures = units.civ_cultures(catalog.sources)
         maps = read_maps(root, args.maps) if args.maps else {}
@@ -995,7 +1146,10 @@ def run(args):
         "aoe3": aoe3_info(root),
         "options": {"lod": args.lod, "fps": args.fps, "units": args.units, "textures": args.textures, "music": args.music,
                     "sounds": args.sounds, "maps": args.maps, "map_objects": args.map_objects, "random_maps": args.random_maps,
-                    "random_players": args.random_players, "random_seed": args.random_seed},
+                    "random_players": args.random_players, "random_seed": args.random_seed,
+                    "models": model_source, "de_install": str(de_root) if de_root else None},
+        "model_sources": dict(Counter(meta.get("model_source", "legacy") for meta in importer.models.values() if meta)),
+        "de_rejected": dict(importer.de_rejected.most_common()),
         "units": unit_files,
         "cultures": cultures,
         "textures": sorted(set(extra)),
@@ -1055,12 +1209,17 @@ def build_parser():
     parser.add_argument("--clean", action="store_true")
     parser.add_argument("--verbose", "-v", action="store_true")
     parser.add_argument("--no-pause", dest="pause", action="store_false")
+    parser.add_argument("--models", choices=MODEL_SOURCES)
+    parser.add_argument("--de-install")
+    parser.add_argument("--detect", action="store_true")
     return parser
 
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
+    if args.detect:
+        return detect(args)
     try:
         code = run(args)
     except (BarError, gr2.GrannyError) as error:

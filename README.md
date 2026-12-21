@@ -55,6 +55,7 @@ See [3rdAge.md](3rdAge.md) for the full project brief and milestone status.
 ## 📋 Requirements
 
 - 🏛️ **Age of Empires III: Complete Collection** (legacy), installed
+- ✨ Optional: **Age of Empires III: Definitive Edition**, installed, if you want its unit and building models (everything else still comes from the legacy game)
 
 That is all for the standalone package. To run from source you also need:
 
@@ -67,7 +68,7 @@ That is all for the standalone package. To run from source you also need:
 ### 📦 Standalone (no Python, no Godot)
 
 1. Download **3rdAge-vX.Y.Z-windows.zip** from the [Releases page](https://github.com/iknezz/3rdAge/releases) and extract it anywhere. It holds the game, the importer and no Age of Empires III files.
-2. Start **3rdAge.exe** and press **Build the asset cache**: the importer finds your Age of Empires III install (or asks for its folder) and converts it, a few minutes the first time. The menu opens by itself when it is done.
+2. Start **3rdAge.exe**. The setup screen shows the Age of Empires III install it found (and the Definitive Edition, if you have it) and lets you pick **Legacy** or **Definitive Edition** unit and building models. Press **Build the asset cache**: the importer converts your install, a few minutes the first time. The menu opens by itself when it is done. You can switch models later under **Options › Game data**.
 3. Play. Windows may say the program is from an unknown publisher: choose **More info › Run anyway**.
 
 ### 🛠️ From source
@@ -285,9 +286,13 @@ It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAg
 | `--units` | Pick units by their AoE3 name |
 | `--maps` | Pick scenarios (default: all campaign scenarios) |
 | `--random-maps` | Pick random-map scripts (default: every RM3 map); `--no-random-maps` skips them, `--random-players 2-8` and `--random-seed` change the generated layout |
+| `--models legacy` / `--models de` | Unit and building models from the legacy game (default) or from the Definitive Edition; the choice is remembered for later runs |
+| `--de-install` | The Definitive Edition folder, if it is not found in your Steam libraries |
 | `--no-music` / `--no-sounds` | Leave out the soundtrack or the sound effects and voices |
 | `--clean` | Start over |
 | `-v` | Show every step |
+
+With `--models de` every unit and building model is taken from the Definitive Edition when it fits the legacy animations: the same skeleton in the same pose, the same size and place, and all its textures present. The rest stays legacy, for example the DE horses and many animals (new skeletons) and a few files in a compression the importer cannot read; `importer/out/import.log` says why for each one ("legacy kept"), and the manifest counts them. Rules, maps, animations, sounds and the interface always come from the legacy game.
 
 The cache layout is described in [docs/cache.md](docs/cache.md).
 

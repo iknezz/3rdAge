@@ -48,6 +48,12 @@ find_install(explicit)
     An explicit folder wins and must be valid. Otherwise tries, in order: AOE3_DIR environment variable,
     registry, Steam, ancestors. Returns the first valid folder or None.
 
+DE_STEAM_DIRS / DE_MARKERS / is_de_install(path) / find_de_install(explicit) / de_game_folder(root)
+    Age of Empires III: Definitive Edition, used only for its unit and building models (--models de). A DE
+    install is the folder with AoE3DE_s.exe; its art sits in Game/Art (ArtUnits.bar, ArtBuildings.bar).
+    An explicit folder wins (the Game folder itself is accepted too), then the AOE3DE_DIR environment
+    variable, then steamapps/common/AoE3DE in every Steam library.
+
 detect_content(root)
     For each product, which marker files exist and whether all of them do.
 
@@ -144,7 +150,9 @@ main()
 
 bar.py
 ======
-Reader for legacy (version 2) BAR archives, plus a merged view of all archives in game load order.
+Reader for legacy (version 2) and Definitive Edition (version 6) BAR archives, plus a merged view of all
+archives in game load order. DE archives are only read for unit and building models and their textures
+(DE models on legacy rules); point ArchiveSet at the DE install's Game folder for them.
 Format details: docs/formats.md sections 2.1–2.4. Other importer modules import ArchiveSet and read files
 straight from the archives; extracting to disk is only for looking at files by hand.
 
@@ -168,8 +176,15 @@ still in load order. Glob patterns match the lower-cased virtual path; "*" also 
 
 HEADER / HEADER_MAGIC / HEADER_MARKER / SUPPORTED_VERSIONS
     292-byte v2 header: magic, version, marker, 264 zero bytes, checksum, entry count, table offset, unknown.
-    Only version 2 (AoE3 2005–2007) is accepted. DE archives (version 4+, 64-bit offsets) are rejected
-    with a clear error instead of being misread.
+    Versions 2 (AoE3 2005–2007) and 6 (Definitive Edition) are accepted; anything else is rejected with a
+    clear error instead of being misread.
+
+HEADER_V6 / ENTRY_V6 / COMPRESSED_FLAG
+    296-byte v6 header: same start as v2, then checksum, entry count, a zero word and a 64-bit table
+    offset at byte 288. A v6 table entry: 64-bit offset, original size, stored size, stored size padded to
+    the archive's alignment, name length, the UTF-16 name, then a flag word: 0 stored as is, 1 compressed
+    (alz4), 2 DE's encrypted sounds. All 42 DE archives (122,654 entries) parse with no bytes left over.
+    v6 entries have no timestamp; size is the stored size and size2 the original size.
 
 ENTRY_FIXED
     The fixed 32-byte part of a table entry: offset, size, size2, SYSTEMTIME (8 x uint16), name length.
@@ -209,12 +224,16 @@ extension(path)
 
 BarEntry
     One table entry. path is the virtual path, key its lower-case lookup form. read() returns the bytes.
+    flag is the v6 entry flag (always 0 for v2 archives).
     eq=False because two entries with identical fields in different archives are still different entries.
 
 BarArchive(path, label)
     Parses the header and the whole file table at construction (reads the table in one go, then walks it).
     The data is read lazily: one file handle per archive, opened on first read() and kept open until close().
     read(entry, limit) reads the entry's bytes, or only the first `limit` bytes (used for magic checks).
+    A whole read of a v6 entry flagged compressed whose bytes start with "alz4" returns the unpacked bytes;
+    a limited read always returns the stored bytes. Sound.bar entries (flag 2) are encrypted by the
+    publisher and are never decrypted: legacy sounds and music are used.
     table_leftover counts bytes after the last entry; it is 0 in every real archive.
 
 discover_archives(root)
@@ -255,6 +274,68 @@ cmd_verify / cmd_stats / cmd_list / cmd_extract / cmd_diff
 
 build_parser() / COMMANDS / main(argv)
     Argument parsing and dispatch. main returns 1 if the install is not found or an archive cannot be read.
+
+
+alz4.py
+=======
+The Definitive Edition's entry compression: "alz4", original size, packed size, version (1), then one raw
+LZ4 block (no LZ4 frame). Pure Python so the packaged importer needs no extra library; the biggest DE
+data file (protoy.xml.XMB, 11.5 MB unpacked) takes about half a second.
+
+lz4_block(source, size)
+    Standard LZ4 block decoding: each sequence is a token (high nibble literal length, low nibble match
+    length - 4, 15 meaning "more length bytes follow, 255 = keep going"), the literals, then a 16-bit match
+    offset back into the output. Overlapping matches (offset shorter than the length) repeat the pattern.
+    The result must be exactly the size the header promises.
+
+is_alz4(data) / decompress(data)
+    Magic test, and header check plus unpacking. Alz4Error for a wrong magic, an unknown version, a packed
+    size past the end of the data, a match pointing before the start, or a size mismatch.
+
+
+granny7.py
+==========
+Reader for the Definitive Edition's Granny files (file format 7, little-endian, 64-bit pointers, exporter
+2.11.9.1), which the legacy granny2.dll refuses ("Granny could not read"). Pure Python: Granny files carry
+their own type definitions, so the reader walks the file the same way the helper's dump command walks a
+loaded legacy file, and returns the same document shape gr2.dump() returns after resolve(): member names
+as keys, shared objects as shared dicts, variant arrays as {"$layout", "rows"}, variants as
+{"$layout", "value"}, transforms as {"flags", "position", "orientation", "scale_shear"}. The rest of gr2.py
+then works unchanged.
+
+MAGIC_LE64_V7 / MAGIC_HEADER / FILE_HEADER / SECTION / RELOCATION / MEMBER
+    The 32-byte magic block (16-byte magic, header size, header format, 8 reserved bytes); the file header
+    (version, total size, CRC, section table offset relative to byte 32, section count, root type and root
+    object as (section, offset) pairs, type tag, ...); one 44-byte section header (compression, data offset,
+    stored size, unpacked size, alignment, two Oodle stop offsets, relocation table offset and count, mixed
+    marshalling offset and count); one 12-byte relocation (offset in the section, target section, target
+    offset); one 44-byte member definition (type, name pointer, referenced type pointer, array width, three
+    extra words, a pointer-sized unused field).
+
+COMPRESSION_NAMES
+    Section compression codes: 0 none, 1 Oodle0, 2 Oodle1, 3 BitKnit1, 4 BitKnit2. Only 0 is read; a
+    compressed section raises Granny7Error. Of the legacy unit and building models, 41 have a compressed DE
+    version (Oodle1 or BitKnit2), which keeps its legacy model until those decompressors exist.
+
+M_* / SCALARS / FIXED_SIZES / TRANSFORM
+    Granny member types, the same numbering grn_helper.c uses. Sizes are for 64-bit files: a reference is
+    8 bytes, a counted array 4 + 8, a variant 8 + 8, a variant array 8 + 4 + 8, a transform 68 (flags,
+    position, quaternion, 3x3 scale/shear). Members are packed with no padding.
+
+GrannyFile(data)
+    Keeps each section's bytes and a per-section relocation map (offset -> (section, offset)) instead of
+    patching pointers: reading a pointer is a lookup in that map, and a pointer with no relocation is null.
+    type_at() reads and caches a member list (ending at type 0) and works out each member's size.
+    referenced() caches objects by address and type, and registers a dict before filling it, so a shared
+    object (a material used by two meshes, the skeleton the model and the file both list) is one dict.
+    Real16 values become floats (the helper wrote their raw bits; no legacy file uses Real16). Scalar-only
+    variant arrays (vertex buffers) and scalar arrays (index buffers) are read with numpy in one go.
+    The mixed-marshalling tables are only needed for big-endian files and are ignored.
+
+read_document(data) / is_granny7(data) / compression_of(data)
+    read_document returns {"granny_version": READER_VERSION, "file_info": ...}; damage that makes a read
+    run off a section becomes Granny7Error. compression_of lists the compression of the non-empty
+    sections from the header alone (used to sort models into readable and not-yet-readable).
 
 
 xmb.py
@@ -382,7 +463,8 @@ HEADER / PALETTE_HEADER / MIP_ENTRY
     one (offset, length) mip table entry.
 
 FORMATS / BCN_TYPES / BLOCK_BYTES / PIXEL_BYTES
-    Format codes to names: 1 BGRA, 3 8-bit palette, 4 DXT1, 7 8-bit grey, 8 DXT3, 9 DXT5. How each was
+    Format codes to names: 1 BGRA, 3 8-bit palette, 4 DXT1, 5 DXT1 with 1-bit alpha (Definitive Edition
+    only; Pillow's BC1 decoder handles the alpha), 7 8-bit grey, 8 DXT3, 9 DXT5. How the legacy ones were
     established is in docs/formats.md 5.2. BCN_TYPES are Pillow's "bcn" decoder numbers (1 = BC1/DXT1,
     2 = BC2/DXT3, 3 = BC3/DXT5). Block formats use 8 or 16 bytes per 4x4 block; the others bytes per pixel.
 
@@ -402,8 +484,9 @@ DdtInfo
 
 parse(data)
     Reads the header, the palette header for format 3, the mip table, and checks every mip lies inside the
-    file and is at least as long as its format needs. Longer than needed is only a warning (never happens
-    in the real files).
+    file. The top mip must be at least as long as its format needs; a shorter smaller mip is only a
+    warning, because some Definitive Edition textures store their last mips short ("mip 8: 2 bytes, needs
+    8") and only the level actually decoded matters. Longer than needed is only a warning too.
 
 rgb565(values) / rgb1555(values)
     Expand 16-bit palette entries to 8-bit RGB with full-range scaling (31 -> 255, 63 -> 255).
@@ -486,7 +569,32 @@ resolve(document)
     the shared object graph the file has.
 
 dump(root, entry) / sample(root, model_entry, anim_entry, fps, model_index, anim_index)
-    Run the helper's dump / sample command on archive entries and return the parsed JSON.
+    Run the helper's dump / sample command on archive entries and return the parsed JSON. dump() sends a
+    Definitive Edition model (granny7 magic in its first 16 bytes) to dump_de() instead. sample() only works
+    on legacy files: DE models are animated with the legacy animations (see dump_de).
+
+biped_alias(names) / BIPED_ROOT / PELVIS_SUFFIX
+    Some DE models renamed the biped after the character: "Pikeman", "Pikeman_Pelvis", "Pikeman_Head" for
+    the legacy "Bip01", "Bip01 Pelvis", "Bip01 Head". biped_alias finds such a prefix (the bone X for which
+    X_Pelvis exists, X not Bip01) and adopt_legacy_names maps X to Bip01 and X_rest to Bip01_rest before
+    matching legacy names, so the legacy animations still find the bones.
+
+is_de_model(entry) / dump_de(entry, legacy_names) / adopt_legacy_names(document, legacy_names) / bone_key
+    DE models are read by granny7.py and marked with DE_MARK ("$de") so read_model() uses
+    scale 1 (see read_model below). DE models keep the legacy rigs: for the British explorer (body, hat and musket)
+    every DE bone has the legacy bone's exact rest transform, and DE only drops one ponytail bone, so the
+    legacy animations drive DE models unchanged. DE only renamed the bones, writing underscores where
+    the legacy files have spaces ("Bip01_Pelvis" for "Bip01 Pelvis", "bone_hitpointbar" for
+    "bone hitpointbar") while keeping some underscores the legacy files also have ("bone_hat"). So each DE
+    bone takes the name of the legacy bone that matches it with underscores and spaces treated alike and
+    case ignored (bone_key); without the legacy names, only "Bip01_" bones get spaces. Mesh bone bindings
+    are renamed the same way.
+
+read_model (DE units)
+    DE files are always read at scale 1. Most declare 1.5625 units per meter and some 0.615157485 (the
+    legacy value), but both kinds are in the legacy model units: the explorer's root bone stands at
+    1.12403154 in legacy and DE, and the DE west houses that declare the legacy value are the legacy size
+    at scale 1 (scaling by the declared units made them 2.54 times too big).
 
 rest_transform(transform, conversion)
     A Granny transform (flags say which parts are present) to converted translation, rotation, scale and
@@ -549,13 +657,86 @@ read_mesh(mesh, bone_lookup, conversion)
     first bone binding. Positions and normals are converted, then the triangle winding is checked against
     the vertex normals and reversed if most faces disagree (a mirror flips winding). One primitive per
     topology group, each with its diffuse texture.
+    PACKED_NORMAL_SCALE: DE meshes store normals as four signed bytes (type 13, the fourth is always 127);
+    the first three are taken and divided by 127 (type 17, four signed 16-bit values, by 32767).
 
 read_model(document, model_index)
     The model's skeleton (bones with converted rest transforms and inverse binds) and meshes, plus the
     declared units and basis.
 
 texture_archive_path / find_texture
-    Artist path -> archive path (everything after "\art\"), with a basename fallback if the folder moved.
+    Artist path -> archive path (everything after "\art\", or after "\Production\" for the DE artists'
+    paths such as T:\0117_AOE3\Production\units\explorers\textures\b_explorer_matA_BaseColor.png), with a
+    basename fallback if the folder moved. A path already starting with "art/" (the DE material overrides)
+    is used as it is.
+
+details_entry / bake_de_texture(archive_set, entry, size, cutout) / de_level
+    DE unit textures come in sets per material: <stem>_BaseColor (colour, grey where the player colour
+    goes), <stem>_Details (red channel = player-colour mask), <stem>_Masks and <stem>_Normals, at up to
+    2048 x 2048. The legacy textures put the player-colour mask in the alpha channel (alpha 0 = tinted,
+    team_color.gdshader), so the base colour is baked with alpha = 255 - Details red and marked
+    "player_color": the game's existing shader tints DE models without changes. The Masks and Normals maps
+    are not used yet. de_level picks the first mip no larger than DE_TEXTURE_SIZE (512) so the cache and
+    video memory stay small; that is still 4-8 times the legacy textures' size.
+    cutout: the BaseColor alpha (DXT1 with 1-bit alpha, DDT format 5) holds holes (lace, fringes, leaves).
+    Pixels below CUTOUT_HOLE_ALPHA become alpha 0; with a Details mask the rest keep the mask but never
+    drop below CUTOUT_TEAM_ALPHA (8), so team_color_cutout.gdshader (which discards below 0.024, about 6)
+    still tints them and only the holes disappear. A cutout texture without a mask is marked
+    "transparency". Cutout and plain bakes of one texture are separate PNGs (_cutout.png).
+
+de_material_path / de_materials(archive_set, model_path) / apply_de_materials(model, materials)
+    Every DE model has a <model>.material.XMB beside it: one <submaterial name=...> per Granny material with
+    a <materialdef name=...> (default, default_cutout, default_doublesided, default_doublesided_cutout,
+    destructible..., speedtree\...) and texture overrides (BaseColor, Normals, Masks, Details) that
+    often point at shared textures in other folders. apply_de_materials points each primitive at its
+    submaterial's BaseColor override (or the only submaterial's), and sets two_sided for "doublesided"
+    (and SpeedTree) definitions and cutout for "cutout" (and SpeedTree) ones. Across the DE units and
+    buildings: 5587 default, 3568 default_doublesided_cutout, 1120 destructible, 464 doublesided,
+    350 cutout submaterials.
+
+Primitive.cutout / wants_alpha_test / false_mask / add_material (DE)
+    Materials whose texture comes from DE carry "de": True from the texture callback. For them the
+    alpha-test choice is the material definition's cutout flag (the legacy guesses from material names
+    and hole statistics are skipped), false_mask is off (DE base colours are grey under the mask by
+    design), and two-sided definitions write glTF doubleSided plus the extras aoe3_de and aoe3_two_sided.
+    Legacy materials are written exactly as before.
+
+decompose / fold_placement(bones, placement, conversion)
+    About 500 DE unit and building files (musketeer_1age, colonial_militia, gunpowder_stores...) put the
+    model's rest pose in the Model's InitialPlacement instead of the root bone: the root rests at the origin
+    and the placement lifts and turns it (z up, 1.14 high). fold_placement multiplies the placement into
+    every root bone's rest, so the skeleton matches the legacy one; legacy files never set it.
+
+model_bounds / upright_turn(legacy, de) / turn_model(model, turn) / UPRIGHT_TURNS / UPRIGHT_GAIN
+    Some DE models are still lying on their back (z up) after that. upright_turn compares the bounding box
+    of the DE mesh, as is and turned a quarter either way about x, with the legacy one and picks the turn
+    that misses by less than half of the unturned miss. turn_model rotates vertices, normals, inverse
+    binds and the root bones' rests together, so skinning is unchanged apart from the turn.
+
+rest_worlds / posed_points / anchor_bones / local_bounds / footprint_gap / same_footprint(legacy, de)
+SIZE_RATIO_LIMIT / CENTER_SHIFT_LIMIT
+    The DE mesh must occupy the same space as the legacy one, as the game draws it: posed_points skins every
+    vertex with the rest pose (rest world of each bone times its inverse bind), because many legacy files
+    rest in a different pose than they were bound in (east_barracks_age2's root rests at scale 0.24,
+    med_barracks_age2's at 0.52 in height). It passes if the posed bounds match in model space (bodies,
+    buildings) or in the rest frame of the first root bone both share (anchor_bones): attachments (hats,
+    guns, swords, backpacks) are placed in the game by that bone (_add_attachment_model aligns the grip
+    bone), and DE often moved them around in model space together with it. footprint_gap rejects an
+    extent more than 1.6 times different (extents get 10% of the largest added first, so thin parts do not
+    count) or a centre moved more than a quarter of the size. Catches re-made layouts (lak_tc_2) and
+    files with stray geometry (wall_wicker_1x3).
+
+bind_world / turn_between / skin_bones / de_rig_fits(legacy, de, animated_names) / RIG_SHIFT_LIMIT / RIG_TURN_LIMIT
+    Whether the legacy animations can drive the DE model. The animations set each animated bone's local
+    transform, and a vertex follows its bones through their inverse binds, so every bone that both an
+    animation drives (animated_names: the track names of the model's own clips) and the DE mesh is
+    skinned to must have the legacy bind pose: within 3 cm, 3 degrees and 0.03 in scale (RIG_SCALE_LIMIT;
+    an animation that keys a root bone's scale would otherwise shrink or grow the DE mesh). If DE lacks more than
+    RIG_MISSING_LIMIT (2) or a tenth of the animated bones the legacy mesh uses, it is rejected too (DE
+    horses and many animals have new skeletons: root_x, spine_01_x...). Bones no animation drives may
+    differ (helpers, attachment grips): they keep the DE rest pose the DE mesh was made for. With
+    animated_names None every skinned bone counts. Returns (fits, reason); the reason ends up in the log
+    and in the manifest's "de_rejected" counts.
 
 continuous_quaternions(quaternions)
     Flips signs so consecutive keys stay in the same hemisphere; otherwise LINEAR (slerp) interpolation in
@@ -732,8 +913,40 @@ Importer.source / texture / load_model / model
 Importer.tracks_of / clip
     One anim glTF per clip, shared by every unit and model. The sampling model is the body model (among all
     units that use the clip) whose bones cover most of the clip's tracks; ties go to the alphabetically
-    first path, so the choice is deterministic. Track names come from the previous manifest when the clip's
-    source SHA-1 is unchanged, otherwise from the helper's tracks command.
+    first path, so the choice is deterministic. Track names come from this run, then the previous manifest
+    when the clip's source SHA-1 is unchanged, otherwise from the helper's tracks command. Clips are always
+    sampled with the legacy model, and the sampler is chosen by the legacy model's bones ("sampler_bones"
+    of a DE model), so the clips are the same files in both model modes.
+
+--models legacy|de / --de-install / model_choice(args, previous) / de_archives(de_root)
+    "de" takes unit and building models from Age of Empires III: Definitive Edition where they fit the
+    legacy animations; everything else always comes from the legacy install. Without --models the previous
+    manifest's choice is kept (options.models), and its options.de_install unless --de-install is given.
+    If DE is not found, the import goes on with legacy models (a warning). The DE archives opened are
+    Game/Art/Art.bar, ArtTextures.bar and every ArtUnits*, ArtBuildings*, ArtHomecity* and ArtObjects*
+    archive (models and their texture packs: many DE units and buildings share textures that sit with
+    the Home City props). The manifest records options.models and options.de_install, "model_sources"
+    (how many models came from each) and "de_rejected" (why DE models were not used, counted by reason).
+
+--detect / detect(args)
+    Prints one JSON line {"legacy": folder or null, "de": folder or null} and exits: the game's setup
+    screen (InstallSetup) runs it to show what was found before the first import.
+
+Importer.de_entry / de_source / de_texture / de_model / note_animated (--models de)
+    de_entry: the DE model at the same archive path, only under art/units/ and art/buildings/ and only if
+    it is a Granny 7 file. de_source hashes the stored (still compressed) bytes, which is cheaper and just
+    as good for fingerprints. note_animated (called by plan() before converting a unit's models) collects
+    the track names of the unit's clips per body model, and of the attachment clips per attachment model;
+    files that hold no animation count as none. de_model reads the DE model with the legacy bone names,
+    folds and uprights it, checks gr2.de_rig_fits with those track names, applies the .material.XMB, and
+    requires every texture to exist in DE; any failure (also an unreadable file: 41 DE models use
+    Oodle/BitKnit compression, which granny7.py does not unpack) keeps the legacy model, with the reason in
+    the log ("legacy kept: DE ...") and the model's meta ("de_rejected"). de_texture bakes a DE base colour
+    (with its Details mask) into textures/de/<path>.png, fingerprinted by both sources, size and cutout.
+    A DE candidate's fingerprint includes the DE model, its material file, the animated track names and
+    DE_MODEL_VERSION (bump it when the DE conversion or the fit checks change), so the decision is redone
+    when any of them changes; legacy mode fingerprints are unchanged.
+
 
 Importer.plan / write_unit / unit_textures
     plan() builds a unit's recipe with units.plan_unit and converts its models; write_unit() adds the model
@@ -771,7 +984,7 @@ safe_to_clean(directory)
     --clean deletes the cache folder only if it is really named aoe3_cache and not near a drive root.
 
 run(args) / build_parser / main
-    Plan all units, convert models, then clips (they need all units' models to pick samplers), read the
+    --detect returns before anything else. Plan all units, convert models, then clips (they need all units' models to pick samplers), read the
     units' sound tables, write unit manifests, convert extra textures, copy sounds, write manifest.json. Outputs of earlier runs that are no longer
     produced are left on disk and only logged. Exit 1 if a unit failed.
 

@@ -4581,3 +4581,28 @@ scripts/dev/autotest.gd
     animation, avoidance, health bars and minimap plus fog switched off in turn.
   stress_static: 300 standing units with each subsystem switched off in turn.
   fog_spans: see fog_of_war.gd above.
+
+Definitive Edition models (ui/install_setup.gd InstallSetup; ui/main_menu.gd _import_screen, _open_options; ui/options_menu.gd _game_data_tab, can_rebuild, rebuild_requested; core/asset_cache.gd _forget)
+  InstallSetup is the setup screen's install wizard: it shows the Age of Empires III install (required: all
+    rules, data, animations, sounds and the interface come from it) and the Definitive Edition install
+    (optional), each with a "Choose folder..." button (native folder dialog; the legacy folder must hold an
+    age3 exe, the DE folder Game/Art/ArtUnits.bar, the Game folder itself is accepted too), and the choice
+    of unit and building models: Legacy or Definitive Edition. Paths start from the cache manifest
+    (aoe3.install, options.de_install) and the choice from options.models; empty paths are filled by
+    running the importer with --detect on a thread (one JSON line). arguments() turns the choice into
+    --models legacy|de, --install <folder> and, for DE, --de-install <folder>; build_requested carries them.
+  The first-run screen (_missing_cache -> _import_screen) shows the setup above the build button; the
+    importer is started with those arguments (plus --clean when needed and --no-pause with --build-cache).
+  Options has a "Game data" tab with the same panel and "Rebuild the asset cache". It can rebuild only when
+    opened from the main menu of an exported build (can_rebuild): the menu then swaps to the import screen
+    and starts the importer at once; the cache is updated in place, so switching only reconverts models.
+    In a match the button is off ("Rebuild from the main menu").
+  UnitVisual._team_material: a DE material with extras.aoe3_two_sided gets team_color_two_sided.gdshader
+    (no back-face culling) instead of team_color.gdshader; cut-outs already use the unculled cutout shader.
+  AssetCache.reload() after a rebuild forgets every loaded template, animation, texture, unit and sound
+    (_forget), so the menu that reopens uses the new models.
+  dev/menu_shots.gd --menu-setup (with --menu-shots=DIR): only shoots the Options "Game data" tab
+    (menu_12_game_data) and the setup panel with sample folders on a dark backdrop (menu_13_setup).
+  autotest de_models (spawn_named): lines up Explorer, Settler, Musketeer, Pikeman, Longbowman, Hussar,
+    Grenadier and Falconet at x 30 facing the camera, takes a front, a close and a side shot, then the
+    building grid of building_ages; used to compare legacy and DE caches.

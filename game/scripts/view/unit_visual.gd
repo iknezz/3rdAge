@@ -57,6 +57,7 @@ const FALLBACK_HEAD_HEIGHT := 1.6
 const HIT_REACTION_COOLDOWN := 0.8
 const TEAM_SHADER := preload("res://shaders/team_color.gdshader")
 const TEAM_CUTOUT_SHADER := preload("res://shaders/team_color_cutout.gdshader")
+const TEAM_TWO_SIDED_SHADER := preload("res://shaders/team_color_two_sided.gdshader")
 
 static var _team_materials: Dictionary = {}
 static var _team_textures: Dictionary = {}
@@ -1435,7 +1436,7 @@ static func apply_team_color(root: Node, owner_player: int) -> void:
 				if see_through:
 					mesh_instance.set_surface_override_material(surface, _cutout_material(material))
 				continue
-			mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through))
+			mesh_instance.set_surface_override_material(surface, _team_material(material, color, see_through, bool(extras.get("aoe3_two_sided", false))))
 
 
 static func _note_team_textures(mesh: Mesh) -> void:
@@ -1521,11 +1522,11 @@ static func _cutout_material(material: BaseMaterial3D) -> BaseMaterial3D:
 	return _team_materials[key]
 
 
-static func _team_material(material: BaseMaterial3D, color: Color, see_through := false) -> ShaderMaterial:
-	var key := "%d:%s:%s" % [material.get_instance_id(), color.to_html(), see_through]
+static func _team_material(material: BaseMaterial3D, color: Color, see_through := false, two_sided := false) -> ShaderMaterial:
+	var key := "%d:%s:%s:%s" % [material.get_instance_id(), color.to_html(), see_through, two_sided]
 	if not _team_materials.has(key):
 		var shader_material := ShaderMaterial.new()
-		shader_material.shader = TEAM_CUTOUT_SHADER if see_through else TEAM_SHADER
+		shader_material.shader = TEAM_CUTOUT_SHADER if see_through else (TEAM_TWO_SIDED_SHADER if two_sided else TEAM_SHADER)
 		shader_material.set_shader_parameter("albedo_texture", material.albedo_texture)
 		shader_material.set_shader_parameter("team_color", color)
 		_team_materials[key] = shader_material

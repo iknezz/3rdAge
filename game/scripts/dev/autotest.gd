@@ -499,6 +499,15 @@ const SCENARIOS := {
 		[0.0, "camera_shot", ["units_03_duel", Vector3(30, 7, -2), Vector3(30, 0, -14), 60.0]],
 		[0.0, "quit", null],
 	],
+	"de_models": [
+		[1.0, "spawn_named", ["Explorer", "Settler", "Musketeer", "Pikeman", "Longbowman", "Hussar", "Grenadier", "Falconet"]],
+		[2.5, "camera_shot", ["de_01_units_front", Vector3(30, 2.4, -6.0), Vector3(30, 1.0, -14), 60.0]],
+		[0.0, "camera_shot", ["de_02_units_close", Vector3(25.5, 1.9, -9.5), Vector3(25.5, 1.0, -14), 50.0]],
+		[0.0, "camera_shot", ["de_03_units_side", Vector3(18, 2.2, -11), Vector3(30, 1.0, -14), 55.0]],
+		[0.0, "age_buildings", null],
+		[2.0, "age_buildings_shot", "de_04_buildings"],
+		[0.0, "quit", null],
+	],
 	"fog_compare": [
 		[1.5, "tab", null],
 		[0.0, "rts_view", [0.0, 60.0]],
@@ -2050,6 +2059,20 @@ func _run() -> void:
 							names.append(name)
 				for index in names.size():
 					var at := Vector3((index - (names.size() - 1) * 0.5) * 2.6, 0, -22)
+					var unit: Unit = main.spawn(names[index], at, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
+					unit.rotation.y = 0.0
+					var ai := AIController.new()
+					unit.set_controller(ai)
+					ai.command(Command.hold(Vector3(0, 0, 1)))
+				print("AUTOTEST units lined up: %s" % ", ".join(names))
+			"spawn_named":
+				var wanted: Array = step[2]
+				var names: Array[String] = []
+				for name: String in wanted:
+					if not AssetCache.unit(name).is_empty():
+						names.append(name)
+				for index in names.size():
+					var at := Vector3(30.0 + (index - (names.size() - 1) * 0.5) * 2.2, 0, -14)
 					var unit: Unit = main.spawn(names[index], at, {"Civ": "british"}, GameConfig.LOCAL_PLAYER)
 					unit.rotation.y = 0.0
 					var ai := AIController.new()

@@ -24,6 +24,10 @@ STEAM_GAME_DIRS = [
     "steamapps/common/Age Of Empires 3",
 ]
 
+DE_STEAM_DIRS = ["steamapps/common/AoE3DE"]
+DE_MARKERS = ["Game/Art/ArtUnits.bar", "Game/Art/ArtBuildings.bar"]
+DE_GAME_FOLDER = "Game"
+
 CONTENT_MARKERS = {
     "base": ["age3.exe", "DataP.bar", "data/Data.bar"],
     "warchiefs": ["age3x.exe", "DataPX.bar", "data/Data2.bar"],
@@ -119,6 +123,32 @@ def find_install(explicit=None):
         if is_install(candidate):
             return candidate.resolve()
     return None
+
+
+def is_de_install(path):
+    path = Path(path)
+    return all((path / marker).is_file() for marker in DE_MARKERS)
+
+
+def find_de_install(explicit=None):
+    if explicit:
+        path = Path(explicit)
+        for candidate in (path, path.parent):
+            if is_de_install(candidate):
+                return candidate.resolve()
+        return None
+    candidates = []
+    if os.environ.get("AOE3DE_DIR"):
+        candidates.append(Path(os.environ["AOE3DE_DIR"]))
+    candidates += [library / sub for library in steam_libraries() for sub in DE_STEAM_DIRS]
+    for candidate in candidates:
+        if is_de_install(candidate):
+            return candidate.resolve()
+    return None
+
+
+def de_game_folder(root):
+    return Path(root) / DE_GAME_FOLDER
 
 
 def detect_content(root):

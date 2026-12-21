@@ -23,6 +23,7 @@ aoe3_cache/
 ├── models/<art path>.gltf/.bin   mesh + skin + skeleton, no animations
 ├── anims/<art path>.gltf/.bin    one clip each: skeleton + skin, no mesh, one animation
 ├── textures/<art path>.png       decoded DDT, alpha kept
+├── textures/de/<art path>.png    Definitive Edition base colours at 512 px, alpha = player-colour mask (--models de)
 ├── sounds/music/<category>/<name>.mp3   soundtrack, copied as is (gameplay, battle, interface)
 ├── sounds/sfx/<file>.wav         sound effects and voice lines, copied as is (PCM WAV)
 └── effects/effects.json          AoE3 particle effects the game uses (emitters, sets, impact effects)
@@ -37,6 +38,7 @@ aoe3_cache/
 - An anim glTF contains the skeleton of the model it was sampled with, plus one animation (named after the clip file) with LINEAR channels for the bones that clip animates, at 30 fps. Bones the clip doesn't touch have no channel.
 - **Clips are shared across models.** When a clip is applied to a model whose skeleton lacks some of the clip's bones (e.g. ponytail bones), drop those tracks. Each clip is sampled with whichever of its units' models covers the most of its tracks; `tracks_lost` lists tracks no model had.
 - Materials: base color texture only, `metallic 0`, `roughness 1`, alpha mode OPAQUE. The PNG keeps its alpha channel, and the material `extras.aoe3_alpha` says what it means. `player_color` means alpha marks where the team color goes, not transparency.
+- Models from the Definitive Edition (`--models de`) use the legacy bone names and rest poses, so the same clips drive them. Their materials have `extras.aoe3_de: true`; `aoe3_alphatest` comes from the DE material definition (cut-outs: alpha 0 is a hole, anything else is the player-colour mask, never below 8/255), and two-sided definitions set glTF `doubleSided` and `extras.aoe3_two_sided`. A DE model's `meta` in `files` adds `model_source` (`de` or `legacy`), `de_fit` or `de_rejected` (the reason), `sampler_bones` (the legacy bones, used to pick clip samplers) and `de_textures`.
 
 ## `manifest.json`
 
@@ -45,7 +47,9 @@ aoe3_cache/
 | `importer_version`, `cache_layout` | bump either and everything is rebuilt |
 | `generated` | UTC time of the run (the only non-deterministic value) |
 | `aoe3` | install folder, products with registry versions, exe file versions, Granny version |
-| `options` | lod, fps, units and texture globs used |
+| `options` | lod, fps, units and texture globs used; `models` (`legacy` or `de`) and `de_install` (the Definitive Edition folder, or null) |
+| `model_sources` | how many models came from each source: `{"de": n, "legacy": n}` |
+| `de_rejected` | with `--models de`: why DE models were not used, counted by reason (`bind pose moved`, `DE lacks animated bones`, `size changed`, `texture missing`, `unreadable`...) |
 | `units` | unit name → `units/<unit>.json` |
 | `cultures` | civ (lower-case) → culture, from `data/civs.xml` (`british` → `westerneurope`) |
 | `textures` | extra textures requested with `--textures`: terrain (New England grounds, forest floor, shorelines, cliffs, riverbed, underwater) and water frames |
