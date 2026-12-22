@@ -39,6 +39,7 @@ var _building: Building = null
 var _spread := 0.0
 var _random := RandomNumberGenerator.new()
 var _followups: Array[float] = []
+var _led := false
 var artillery := false
 const CANNON_MUZZLE_HEIGHT := 1.1
 const CANNON_MUZZLE_FORWARD := 1.6
@@ -50,6 +51,8 @@ const CANNON_SCATTER := 0.6
 const INVISIBLE_FLIGHT := 0.05
 const MIN_FLIGHT := 0.2
 const MAX_FLIGHT := 3.5
+const ARROW_SPEED := 30.0 * GameConfig.AOE3_UNIT_SCALE
+const ARROW_MIN_FLIGHT := 0.08
 
 
 func setup(owner_unit: Unit, manifest: Dictionary) -> void:
@@ -137,6 +140,7 @@ func start(attack: Attack, aim_point: Vector3, target: Unit, spread_degrees: flo
 	var lead := unit.visual.ready_lead(attack) if unit.visual else 0.0
 	var delay := maxf(0.05, length * attack.hit_time - lead)
 	_pending = delay
+	_led = lead > 0.0
 	_attack = attack
 	_aim_point = aim_point
 	_target = target
@@ -207,10 +211,13 @@ func _resolve() -> void:
 		_raze()
 	elif _attack.ranged:
 		_fire()
-		if _attack.reload_anim != "" and unit.visual and cooldown > RELOAD_GAP:
+		var reload := _attack.reload_anim
+		if reload == "" and _led and _attack.fires_arrows():
+			reload = UnitVisual.BOW_RELOAD
+		if reload != "" and unit.visual and cooldown > RELOAD_GAP:
 			reload_total = cooldown
-			unit.visual.play_action(_attack.reload_anim, true, cooldown)
-			Net.unit_event(unit, "action", [_attack.reload_anim, true, cooldown, 0.0])
+			unit.visual.play_action(reload, true, cooldown)
+			Net.unit_event(unit, "action", [reload, true, cooldown, 0.0])
 	else:
 		_strike()
 
@@ -251,11 +258,19 @@ func _fire() -> void:
 		end = hit["position"]
 		victim = hit["collider"] as Unit
 		prey = hit["collider"] as ResourceSite
+	var flight := arrow_flight(origin.distance_to(end)) if _attack.fires_arrows() else 0.0
 	if victim and GameConfig.is_enemy(unit.player, victim.player) and victim.is_targetable():
 		var amount := _attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier(_attack, victim)
-		_land(victim, amount)
+		if flight > 0.0:
+			unit.get_tree().create_timer(flight, false).timeout.connect(_arrow_lands.bind(victim, amount, _attack))
+		else:
+			_land(victim, amount, _attack)
 	if prey and prey.needs_kill():
-		prey.hurt(_attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier_against(_attack, prey.types), unit.global_position)
+		var meat := _attack.damage * falloff(origin.distance_to(end), ranged.reach) * multiplier_against(_attack, prey.types)
+		if flight > 0.0:
+			unit.get_tree().create_timer(flight, false).timeout.connect(_arrow_hurts.bind(prey, meat, unit.global_position))
+		else:
+			prey.hurt(meat, unit.global_position)
 	else:
 		prey = null
 	if unit.visual:
@@ -422,23 +437,38 @@ func _strike() -> void:
 			unit.visual.show_strike(best.chest_position())
 		Net.unit_event(unit, "strike", [best.chest_position()])
 		var amount := _attack.damage * multiplier(_attack, best)
-		_land(best, amount)
+		_land(best, amount, _attack)
 
 
-func _land(victim: Unit, amount: float) -> void:
-	var proc := _attack.proc_kind != "" and (randf() < _attack.proc_chance or unit.always_critical())
-	match _attack.proc_kind if proc else "":
+static func arrow_flight(distance: float) -> float:
+	return maxf(ARROW_MIN_FLIGHT, distance / ARROW_SPEED)
+
+
+func _arrow_lands(victim: Unit, amount: float, attack: Attack) -> void:
+	if not is_instance_valid(unit) or not unit.is_inside_tree() or not is_instance_valid(victim) or not victim.is_targetable():
+		return
+	_land(victim, amount, attack)
+
+
+func _arrow_hurts(prey: ResourceSite, amount: float, from: Vector3) -> void:
+	if is_instance_valid(prey) and prey.needs_kill():
+		prey.hurt(amount, from)
+
+
+func _land(victim: Unit, amount: float, attack: Attack) -> void:
+	var proc := attack.proc_kind != "" and (randf() < attack.proc_chance or unit.always_critical())
+	match attack.proc_kind if proc else "":
 		CRITICAL, CRITICAL_DISCIPLE:
-			amount *= maxf(_attack.proc_factor, 1.0)
+			amount *= maxf(attack.proc_factor, 1.0)
 		KILLING_BLOW:
 			if victim.hp <= victim.max_hp * KILLING_SHARE:
 				amount = maxf(amount, victim.hp + 1.0)
 		SWEEP:
 			_sweep(victim)
 	var was_alive := victim.is_alive()
-	victim.take_damage(amount, _attack.damage_type, unit)
+	victim.take_damage(amount, attack.damage_type, unit)
 	hit_landed.emit(victim, amount)
-	if proc and _attack.proc_kind == CRITICAL_DISCIPLE and was_alive and not victim.is_alive():
+	if proc and attack.proc_kind == CRITICAL_DISCIPLE and was_alive and not victim.is_alive():
 		var scene := unit.get_tree().current_scene
 		if scene and scene.has_method("spawn"):
 			var disciple: Unit = scene.spawn(DISCIPLE, victim.global_position, scene._civ(unit.player), unit.player)

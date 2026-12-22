@@ -713,7 +713,7 @@ model_bounds / upright_turn(legacy, de) / turn_model(model, turn) / UPRIGHT_TURN
     that misses by less than half of the unturned miss. turn_model rotates vertices, normals, inverse
     binds and the root bones' rests together, so skinning is unchanged apart from the turn.
 
-rest_worlds / posed_points / anchor_bones / local_bounds / footprint_gap / same_footprint(legacy, de)
+rest_worlds / posed_meshes / posed_points / anchor_bones / in_frame / local_bounds / footprint_gap / same_footprint(legacy, de)
 SIZE_RATIO_LIMIT / CENTER_SHIFT_LIMIT
     The DE mesh must occupy the same space as the legacy one, as the game draws it: posed_points skins every
     vertex with the rest pose (rest world of each bone times its inverse bind), because many legacy files
@@ -724,7 +724,34 @@ SIZE_RATIO_LIMIT / CENTER_SHIFT_LIMIT
     bone), and DE often moved them around in model space together with it. footprint_gap rejects an
     extent more than 1.6 times different (extents get 10% of the largest added first, so thin parts do not
     count) or a centre moved more than a quarter of the size. Catches re-made layouts (lak_tc_2) and
-    files with stray geometry (wall_wicker_1x3).
+    files with stray geometry (wall_wicker_1x3). posed_meshes gives the posed vertices per mesh (for
+    surface_samples), posed_points stacks them; in_frame puts points into a bone's rest frame.
+
+cube_turns / CUBE_TURNS / surface_samples / nearest_gaps / shape_gap / fit_shift / turn_label
+align_attachment(legacy, de) / move_mesh(model, move) / ALIGN_*
+    DE re-made many held props in another place or orientation relative to their grip bone than legacy:
+    the British and French explorer muskets are turned 90 degrees about the barrel (the stock and lock face
+    sideways), many swords, bows and lances sit 2 to 13 cm off. DE's own animations hold them that way,
+    but the legacy animations drive the DE bodies here, so the props would sit turned or shifted in the
+    hand. align_attachment compares the two meshes in the grip frame (the first root bone both share, the
+    bone _add_attachment_model grips by): surface_samples spreads ALIGN_SAMPLES (400) points over each
+    posed surface by triangle area (fixed seeds, so imports repeat exactly), shape_gap is the mean
+    nearest-point distance both ways, and fit_shift moves the DE points onto the legacy ones (each step
+    averages the nearest-point offsets, leaving out the 20% worst matched (ALIGN_KEEP), up to ALIGN_STEPS
+    steps). The turn is chosen among the 24 right-angle turns (CUBE_TURNS, the unturned one first): every
+    axis is first divided by the legacy extent along it (at least ALIGN_AXIS_FLOOR, a tenth of the size),
+    so a stock's or blade's cross-section counts as much as the long barrel, which matches whatever way it
+    is turned (measured: the turned muskets score 0.68 to 0.82 of the unturned gap, aligned ones 1.09 and
+    more for any turn). The best of the four closest turns (ALIGN_CANDIDATES) replaces "no turn" only if its
+    gap is at most 0.9 of it (ALIGN_TURN_GAIN). The shift is then fitted again at real size (in the scaled
+    space a gun could slide along its uniform barrel). The result is used only if the fitted shapes match
+    closely, within 2% of the size (ALIGN_FIT_LIMIT, about 1% for guns, 2.5 to 4% for hats re-designed with
+    other brims and plumes, whose fit can not be trusted), and it improves the gap by a fifth or more
+    (ALIGN_MOVE_GAIN). Returns (move, note): move turns and shifts in the grip frame (as a model-space
+    matrix), note goes into the log and the model's de_fit. move_mesh applies it: positions and normals by
+    the move, inverse binds so that rest-posed vertices move exactly by it (W^-1 M W IB M^-1, which leaves
+    the inverse bind unchanged when the file rests in its bind pose); bones keep their rest pose, so the
+    game still grips by the same bone.
 
 bind_world / turn_between / skin_bones / de_rig_fits(legacy, de, animated_names) / RIG_SHIFT_LIMIT / RIG_TURN_LIMIT
     Whether the legacy animations can drive the DE model. The animations set each animated bone's local
@@ -886,6 +913,9 @@ DEFAULT_PROPS / --props
     train routes as their rails, and train_end_a.gr2, the rails' end piece placed at both route ends.
     The three cliff pieces art/terrain/cliffs/straight.gr2, bottom_diagonal.gr2 and top_diagonal.gr2
     (one tile, 2 units tall, untextured), which the game stretches along every cliff edge.
+    The arrow art/effects/projectiles/arrow.gr2 (models/effects/projectiles/arrow.gltf, tip along +Z): no
+    unit model refers to it (the Arrow projectile proto is not a unit the importer converts), and the game
+    flies it for every bow shot (view/effects.gd arrow).
     The default textures now also include New England shorelines, cliff surfaces, the riverbed, underwater
     textures and the first ten frames of the animated lake water (art/terrain/water/lake1/).
 
@@ -938,14 +968,21 @@ Importer.de_entry / de_source / de_texture / de_model / note_animated (--models 
     as good for fingerprints. note_animated (called by plan() before converting a unit's models) collects
     the track names of the unit's clips per body model, and of the attachment clips per attachment model;
     files that hold no animation count as none. de_model reads the DE model with the legacy bone names,
-    folds and uprights it, checks gr2.de_rig_fits with those track names, applies the .material.XMB, and
+    folds and uprights it, checks gr2.de_rig_fits with those track names, places attachments like legacy
+    (gr2.align_attachment; plan() records the unit's attachment models in self.attachments; counted as "DE
+    attachment placed like legacy", logged as "DE placed like legacy: ..."), applies the .material.XMB, and
     requires every texture to exist in DE; any failure (also an unreadable file: 41 DE models use
     Oodle/BitKnit compression, which granny7.py does not unpack) keeps the legacy model, with the reason in
     the log ("legacy kept: DE ...") and the model's meta ("de_rejected"). de_texture bakes a DE base colour
     (with its Details mask) into textures/de/<path>.png, fingerprinted by both sources, size and cutout.
     A DE candidate's fingerprint includes the DE model, its material file, the animated track names and
     DE_MODEL_VERSION (bump it when the DE conversion or the fit checks change), so the decision is redone
-    when any of them changes; legacy mode fingerprints are unchanged.
+    when any of them changes; legacy mode fingerprints are unchanged. Attachments also carry DE_ALIGN_VERSION
+    (bump it when the placement changes), so only they are converted again.
+    held(art_path): the attachments that get placed like legacy, those under art/units/ (gr2.DE_HELD_PREFIX):
+    the props units hold or wear. Building attachments stay where DE put them: they are no held props, and
+    on a wide flat one the fit can not pin the height (it sank the dance pit's iro_rock_circle 49 cm, a
+    15 m ring whose DE rocks are only lower).
 
 
 Importer.plan / write_unit / unit_textures

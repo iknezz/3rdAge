@@ -292,7 +292,7 @@ It writes to Godot's user folder for 3rdAge (`%APPDATA%\Godot\app_userdata\3rdAg
 | `--clean` | Start over |
 | `-v` | Show every step |
 
-With `--models de` every unit and building model is taken from the Definitive Edition when it fits the legacy animations: the same skeleton in the same pose, the same size and place, and all its textures present. The rest stays legacy, for example the DE horses and many animals (new skeletons) and a few files in a compression the importer cannot read; `importer/out/import.log` says why for each one ("legacy kept"), and the manifest counts them. Rules, maps, animations, sounds and the interface always come from the legacy game.
+With `--models de` every unit and building model is taken from the Definitive Edition when it fits the legacy animations: the same skeleton in the same pose, the same size and place, and all its textures present. The rest stays legacy, for example the DE horses and many animals (new skeletons) and a few files in a compression the importer cannot read; `importer/out/import.log` says why for each one ("legacy kept"), and the manifest counts them. Weapons and other props units hold are turned and moved to sit in the hand the way the legacy ones do, since DE re-made some of them turned (the British and French explorer muskets, strelet axes, katanas) or a few centimetres off ("DE placed like legacy" in the log). Rules, maps, animations, sounds and the interface always come from the legacy game.
 
 The cache layout is described in [docs/cache.md](docs/cache.md).
 

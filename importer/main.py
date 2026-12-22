@@ -45,6 +45,7 @@ UNITS_VERSION = 3
 CLIP_VERSION = 2
 DE_MODEL_VERSION = 3
 DE_TEXTURE_VERSION = 1
+DE_ALIGN_VERSION = 1
 MODEL_SOURCES = ("legacy", "de")
 DE_ARCHIVE_STEMS = ("art", "arttextures")
 DE_ARCHIVE_PREFIXES = ("artunits", "artbuildings", "arthomecity", "artobjects")
@@ -64,7 +65,8 @@ DEFAULT_PROPS = ["art/terrain/new_england/cliff_rock_?_ne.gr2", "art/terrain/new
                  "art/terrain/cliffs/straight.gr2", "art/terrain/cliffs/bottom_diagonal.gr2", "art/terrain/cliffs/top_diagonal.gr2",
                  "art/terrain/great_plains/grass?_gp.gr2", "art/terrain/carolinas/grass_small?_car.gr2", "art/terrain/california/grass?_cal.gr2",
                  "art/terrain/bayou/grass?_bay.gr2", "art/terrain/andes/underbrush_grass?_and.gr2", "art/terrain/nwterritory/underbrush_grass?_nwt.gr2",
-                 "art/terrain/pampas/plant_grass_?_pam.gr2", "art/homecity/*/*pathable*.gr2"]
+                 "art/terrain/pampas/plant_grass_?_pam.gr2", "art/homecity/*/*pathable*.gr2",
+                 "art/effects/projectiles/arrow.gr2"]
 DEFAULT_MAPS = ["Campaign/**/*.age3scn", "Campaign/**/*.age3Xscn", "Campaign/**/*.age3Yscn"]
 DEFAULT_MAP_OBJECTS = ["Fish*", "Tree*", "ypTree*", "ypUnderbrush*", "ypMine*", "ypBerryBush*", "Mine", "MineGold", "MineCopper", "MineTin", "MineSilver", "BerryBush", "Underbrush*", "*Rocks*",
                        "*Plants*", "PlantsBay", "PropGrass*", "CliffFoliage*", "DuneGrass", "ShorelinePlant*", "ShorelineRock*",
@@ -175,6 +177,7 @@ class Importer:
         self.de_set = de_set
         self.de_rejected = Counter()
         self.animated = {}
+        self.attachments = set()
         self.cache = cache
         self.lod = lod
         self.fps = fps
@@ -297,6 +300,9 @@ class Importer:
             for art_path in models:
                 self.animated.setdefault(art_path, set()).update(tracks)
 
+    def held(self, art_path):
+        return art_path in self.attachments and art_path.replace("\\", "/").lower().startswith(gr2.DE_HELD_PREFIX)
+
     def de_model(self, art_path, de_entry, legacy):
         try:
             model = gr2.read_model(gr2.dump_de(de_entry, [bone.name for bone in legacy.bones]))
@@ -308,6 +314,12 @@ class Importer:
         fits, reason = gr2.de_rig_fits(legacy, model, self.animated.get(art_path, set()))
         if not fits:
             return None, reason
+        if self.held(art_path):
+            move, note = gr2.align_attachment(legacy, model)
+            if move is not None:
+                gr2.move_mesh(model, move)
+                self.cache.stats["DE attachment placed like legacy"] += 1
+            reason += f", {note}" if note else ""
         _, cutouts = gr2.apply_de_materials(model, gr2.de_materials(self.de_set, art_path))
         for mesh in model.meshes:
             for primitive in mesh.primitives:
@@ -339,6 +351,8 @@ class Importer:
             material_entry = self.de_set.get(gr2.de_material_path(art_path))
             inputs += [self.de_source(de_entry), self.de_source(material_entry) if material_entry is not None else None]
             options.update({"de": DE_MODEL_VERSION, "de_textures": DE_TEXTURE_VERSION, "animated": sorted(self.animated.get(art_path, ()))})
+            if self.held(art_path):
+                options["de_align"] = DE_ALIGN_VERSION
         fingerprint = Cache.fingerprint("model", inputs, options)
         meta = self.cache.reusable(parts, fingerprint)
         if meta is not None:
@@ -412,6 +426,8 @@ class Importer:
                      len(meta["bones"]), meta["triangles"], meta["rig"])
             if de_entry is not None and de_model is None:
                 log.info("         legacy kept: DE %s", de_reason)
+            elif de_model is not None and gr2.ALIGN_NOTE in de_reason:
+                log.info("         DE %s", de_reason[de_reason.index(gr2.ALIGN_NOTE):])
         self.models[art_path] = {"gltf": relative, **meta}
         return self.models[art_path]
 
@@ -471,6 +487,7 @@ class Importer:
         attachment_set = set(jobs["attachment_models"])
         if self.de_set is not None:
             self.note_animated(jobs)
+            self.attachments |= attachment_set
         for art_path in jobs["body_models"] + jobs["attachment_models"]:
             if OPTIONAL_MODEL_WORD in art_path.lower() or art_path in attachment_set:
                 try:

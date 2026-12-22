@@ -378,6 +378,51 @@ const SCENARIOS := {
 		[0.5, "played", null],
 		[0.0, "quit", null],
 	],
+	"bow_views": [
+		[1.5, "shot", "bow_01_third_idle"],
+		[0.0, "aim", true],
+		[0.8, "shot", "bow_02_third_aim"],
+		[0.0, "fire", null],
+		[0.12, "camera_shot", ["bow_03a_flight_early", Vector3(2.5, 2.2, 3.0), Vector3(0, 1.2, -14), 45.0]],
+		[0.25, "camera_shot", ["bow_03b_flight_late", Vector3(4.0, 2.0, -6.0), Vector3(0, 1.2, -16), 45.0]],
+		[0.0, "shot", "bow_03_third_fire_a"],
+		[0.25, "shot", "bow_04_third_fire_b"],
+		[0.35, "shot", "bow_05_third_fire_c"],
+		[0.6, "shot", "bow_06_third_fire_d"],
+		[0.0, "aim", false],
+		[0.6, "view", null],
+		[0.8, "shot", "bow_07_first_rest"],
+		[0.0, "aim", true],
+		[0.8, "shot", "bow_08_first_aim"],
+		[0.0, "fire", null],
+		[0.15, "shot", "bow_09_first_fire_a"],
+		[0.25, "shot", "bow_10_first_fire_b"],
+		[0.35, "shot", "bow_11_first_fire_c"],
+		[0.6, "shot", "bow_12_first_fire_d"],
+		[0.0, "aim", false],
+		[0.0, "quit", null],
+	],
+	"bow_longbow": [
+		[1.5, "longbow_cycle", null],
+		[0.0, "quit", null],
+	],
+	"musket_views": [
+		[1.5, "shot", "musket_01_third_idle"],
+		[0.0, "aim", true],
+		[0.8, "shot", "musket_02_third_aim"],
+		[0.0, "camera_shot", ["musket_02b_aim_right", Vector3(1.1, 1.5, -0.3), Vector3(0, 1.45, -0.3), 40.0]],
+		[0.0, "camera_shot", ["musket_02c_aim_left", Vector3(-1.1, 1.5, -0.3), Vector3(0, 1.45, -0.3), 40.0]],
+		[0.0, "aim", false],
+		[0.6, "view", null],
+		[0.8, "shot", "musket_03_first_rest"],
+		[0.0, "aim", true],
+		[0.8, "shot", "musket_04_first_aim"],
+		[0.0, "pitch", -45.0],
+		[0.4, "shot", "musket_05_first_aim_down"],
+		[0.0, "pitch", 0.0],
+		[0.0, "aim", false],
+		[0.0, "quit", null],
+	],
 	"ages": [
 		[1.0, "age_report", "start"],
 		[0.0, "build_menu", null],
@@ -4344,6 +4389,8 @@ func _run() -> void:
 				var hero: Unit = main.hero
 				print("AUTOTEST terrain %s: hero at %s (ground %.2f), navmesh polygons %d, bakes %d" % [step[2], str(hero.global_position.snapped(Vector3.ONE * 0.1)),
 					WorldMap.height(hero.global_position.x, hero.global_position.z), main.field.region.navigation_mesh.get_polygon_count(), main.field.bakes])
+			"longbow_cycle":
+				await _longbow_cycle()
 			"camera_shot":
 				await _camera_shot(step[2][0], step[2][1], step[2][2], step[2][3])
 			"waypoints":
@@ -6155,6 +6202,24 @@ func _under_audit(with_shots: bool) -> void:
 			var middle := box.get_center()
 			await _camera_shot("audit_%s_%s" % [unit_name.validate_filename(), civ.validate_filename()], Vector3(middle.x + reach * 1.5, box.position.y - reach * 0.35, middle.z + reach * 0.9), middle, 60.0)
 			visual.free()
+
+
+func _longbow_cycle() -> void:
+	var archer: Unit = main.spawn("Longbowman", main.hero.global_position + Vector3(4, 0, 0), main._civ(main.hero.player), main.hero.player)
+	await _wait(0.5)
+	archer.rotation.y = 0.0
+	archer.visual.set_aim(1.0, Quaternion.IDENTITY, true)
+	await _wait(0.8)
+	var eye := archer.global_position + Vector3(2.2, 1.6, -0.3)
+	var look := archer.global_position + Vector3(0, 1.3, -0.3)
+	await _camera_shot("longbow_00_aim", eye, look, 45.0)
+	archer.combat.cooldown = 0.0
+	var started := archer.combat.start(archer.combat.ranged, archer.global_position + Vector3(0, 1.4, -20), null, 0.0)
+	print("AUTOTEST longbow cycle: started %s, lead %.2f, cooldown %.2f, arrows %s" % [str(started), archer.visual.ready_lead(archer.combat.ranged), archer.combat.cooldown, str(archer.visual.shoots_arrows)])
+	for index in 7:
+		await _wait(0.45)
+		await _camera_shot("longbow_%02d_reload" % (index + 1), eye, look, 45.0)
+	archer.queue_free()
 
 
 func _camera_shot(label: String, from: Vector3, target: Vector3, fov: float) -> void:

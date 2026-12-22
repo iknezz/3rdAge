@@ -43,12 +43,13 @@ const GUN_WEAPONS := ["Musket", "Rifle", "Pistol"]
 const DEATH_EFFECT_SECONDS := 5.0
 const DEPLOYED_KEY := "deployed_idle"
 const AIM_POSE_RANGED := "ready_ranged"
+const BOW_RELOAD := "bow_reload"
 const AIM_BLEND_SPEED := 6.0
 const READY_FIRE_DELAY := 0.06
 const UPPER_FADE := 0.15
 const FULL_FADE := 0.15
 const FULL_ACTION_HEAD_FOLLOW := 0.3
-const READY_WEAPON_PUSH := 0.35
+const READY_WEAPON_PUSH := 0.25
 const STOWED_WEAPON_PUSH := 0.25
 const PUSH_SPEED := 6.0
 const MUZZLE_CLEARANCE := 0.05
@@ -69,6 +70,7 @@ var tree: AnimationTree = null
 var head_bone := -1
 var head_hider: HeadHider = null
 var fires_gun := true
+var shoots_arrows := false
 var locomotion_names: Dictionary = {}
 var player := GameConfig.LOCAL_PLAYER
 var _selectors: Dictionary = {}
@@ -126,6 +128,7 @@ var _body_keys: Array[String] = []
 var _loco_keys: Dictionary = {}
 var _ready_keys: Dictionary = {}
 var _ready_clips: Dictionary = {}
+var _bow_cycle: Array = []
 var _ready_reference: Dictionary = {}
 var _action_keys: Array = []
 var _state_keys: Array = []
@@ -305,6 +308,7 @@ func is_travelling() -> bool:
 func prepare_combat(combat: Combat) -> void:
 	if combat.ranged:
 		fires_gun = GUN_WEAPONS.has(Attack.weapon_name(manifest, combat.ranged))
+		shoots_arrows = combat.ranged.fires_arrows()
 	var names: Array[String] = [HIT_REACTION, CHEER, DEATH_MELEE, DEATH_RANGED, DEATH, KNOCKOUT, KNOCKOUT_IDLE, RECOVER, COMBAT_IDLE]
 	for attack: Attack in [combat.ranged, combat.melee, combat.siege]:
 		if attack:
@@ -316,8 +320,11 @@ func prepare_combat(combat: Combat) -> void:
 	if combat.ranged and _variants.has(combat.ranged.anim):
 		var source: String = _variants[combat.ranged.anim][0]
 		var length := _library.get_animation(source).length
-		_library.add_animation(AIM_POSE_RANGED, _make_pose(source, length * combat.ranged.hit_time))
+		var release := length * combat.ranged.hit_time
+		_library.add_animation(AIM_POSE_RANGED, _make_pose(source, maxf(0.0, release - READY_FIRE_DELAY) if shoots_arrows else release))
 		_add_ready("ranged", AIM_POSE_RANGED, _anim_attach.get(combat.ranged.anim, []))
+		if shoots_arrows and combat.ranged.reload_anim == "":
+			_bow_cycle = [source, release, _anim_attach.get(combat.ranged.anim, [])]
 	if _variants.has(COMBAT_IDLE):
 		_add_ready("melee", _variants[COMBAT_IDLE][0], _anim_attach.get(COMBAT_IDLE, []))
 	_find_weapon_keys(combat)
@@ -511,6 +518,8 @@ func ready_lead(attack: Attack) -> float:
 
 
 func play_action(anim_name: String, upper_body: bool, duration := -1.0, start := 0.0) -> void:
+	if anim_name == BOW_RELOAD and not _variants.has(BOW_RELOAD):
+		_make_bow_reload()
 	var names: Array = _variants.get(anim_name, [])
 	if names.is_empty() or tree == null:
 		return
@@ -688,6 +697,9 @@ func show_shot(direction: Vector3, end: Vector3, hit_unit: bool) -> void:
 		return
 	var scene := get_tree().current_scene
 	var muzzle := muzzle_position(direction)
+	if shoots_arrows:
+		Effects.arrow(scene, muzzle, end, Combat.arrow_flight(muzzle.distance_to(end)), hit_unit)
+		return
 	var aim := Basis.looking_at(direction, Vector3.UP) if absf(direction.normalized().dot(Vector3.UP)) < 0.99 else Basis.IDENTITY
 	if fires_gun and not AoeParticles.play_set(scene, MUSKET_SET, Transform3D(aim, muzzle)):
 		Effects.muzzle(scene, muzzle, direction)
@@ -876,7 +888,7 @@ func _anim_step() -> int:
 
 
 func _push_weapons(delta: float) -> void:
-	var target := _aim_amount if _aim_ranged and _life == "alive" else 0.0
+	var target := _aim_amount if fires_gun and _aim_ranged and _life == "alive" else 0.0
 	_ready_push = move_toward(_ready_push, target, PUSH_SPEED * delta)
 	for key: String in _ranged_keys:
 		_slide(key, READY_WEAPON_PUSH * _ready_push)
@@ -1114,17 +1126,44 @@ func _make_pose(source_key: String, time: float) -> Animation:
 	pose.length = 1.0
 	pose.loop_mode = Animation.LOOP_LINEAR
 	for track in source.get_track_count():
-		var kind := source.track_get_type(track)
-		var target := pose.add_track(kind)
+		var target := pose.add_track(source.track_get_type(track))
 		pose.track_set_path(target, source.track_get_path(track))
-		match kind:
-			Animation.TYPE_POSITION_3D:
-				pose.position_track_insert_key(target, 0.0, source.position_track_interpolate(track, time))
-			Animation.TYPE_ROTATION_3D:
-				pose.rotation_track_insert_key(target, 0.0, source.rotation_track_interpolate(track, time))
-			Animation.TYPE_SCALE_3D:
-				pose.scale_track_insert_key(target, 0.0, source.scale_track_interpolate(track, time))
+		_copy_pose_key(source, track, time, pose, target, 0.0)
 	return pose
+
+
+func _make_bow_reload() -> void:
+	if _bow_cycle.is_empty() or not _library.has_animation(_bow_cycle[0]):
+		return
+	var source := _library.get_animation(_bow_cycle[0])
+	var start: float = _bow_cycle[1]
+	var length := source.length
+	var cycle := Animation.new()
+	cycle.length = length
+	for track in source.get_track_count():
+		var kind := source.track_get_type(track)
+		if kind not in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D]:
+			continue
+		var target := cycle.add_track(kind)
+		cycle.track_set_path(target, source.track_get_path(track))
+		for key in source.track_get_key_count(track):
+			var time := source.track_get_key_time(track, key)
+			_copy_pose_key(source, track, time, cycle, target, time - start if time >= start else time + length - start)
+		_copy_pose_key(source, track, start, cycle, target, 0.0)
+		_copy_pose_key(source, track, start, cycle, target, length)
+	_library.add_animation(BOW_RELOAD, cycle)
+	_variants[BOW_RELOAD] = [BOW_RELOAD]
+	_anim_attach[BOW_RELOAD] = _bow_cycle[2]
+
+
+static func _copy_pose_key(source: Animation, track: int, time: float, into: Animation, target: int, at: float) -> void:
+	match source.track_get_type(track):
+		Animation.TYPE_POSITION_3D:
+			into.position_track_insert_key(target, at, source.position_track_interpolate(track, time))
+		Animation.TYPE_ROTATION_3D:
+			into.rotation_track_insert_key(target, at, source.rotation_track_interpolate(track, time))
+		Animation.TYPE_SCALE_3D:
+			into.scale_track_insert_key(target, at, source.scale_track_interpolate(track, time))
 
 
 func _pose_rotation(animation: Animation, bone: int, time: float) -> Quaternion:

@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import itertools
 import json
 import struct
 import subprocess
@@ -47,6 +48,7 @@ BASE_COLOR_SUFFIX = "_basecolor.ddt"
 DETAILS_SUFFIX = "_Details.ddt"
 DE_MATERIAL_SUFFIX = ".material.xmb"
 DE_PREFIXES = ("art/units/", "art/buildings/")
+DE_HELD_PREFIX = "art/units/"
 DE_TWO_SIDED_WORDS = ("doublesided", "speedtree")
 DE_CUTOUT_WORDS = ("cutout", "speedtree")
 RIG_SHIFT_LIMIT = 0.03
@@ -61,6 +63,16 @@ UPRIGHT_TURNS = {
 UPRIGHT_GAIN = 0.5
 SIZE_RATIO_LIMIT = 1.6
 CENTER_SHIFT_LIMIT = 0.25
+ALIGN_SAMPLES = 400
+ALIGN_AXIS_FLOOR = 0.1
+ALIGN_KEEP = 0.8
+ALIGN_STEPS = 8
+ALIGN_SETTLE = 1e-4
+ALIGN_CANDIDATES = 4
+ALIGN_FIT_LIMIT = 0.02
+ALIGN_TURN_GAIN = 0.9
+ALIGN_MOVE_GAIN = 0.8
+ALIGN_NOTE = "placed like legacy"
 CUTOUT_HOLE_ALPHA = 128
 CUTOUT_TEAM_ALPHA = 8
 SANE_TRANSLATION = 500.0
@@ -1103,23 +1115,33 @@ def rest_worlds(model):
     return worlds
 
 
-def posed_points(model):
+def posed_meshes(model):
     worlds = rest_worlds(model)
     skins = np.array([worlds[index] @ np.asarray(bone.inverse_bind, dtype=np.float64).reshape(4, 4).T
                       for index, bone in enumerate(model.bones)]) if model.bones else np.zeros((0, 4, 4))
-    points = []
+    posed = []
     for mesh in model.meshes:
         if mesh.positions is None or not len(mesh.positions):
             continue
         positions = np.asarray(mesh.positions, dtype=np.float64)
         if mesh.joints is None or mesh.weights is None or not len(skins):
-            points.append(positions)
+            posed.append((mesh, positions))
             continue
         joints = np.clip(np.asarray(mesh.joints, dtype=np.int64), 0, len(skins) - 1)
         weights = np.asarray(mesh.weights, dtype=np.float64)
         blended = np.einsum("vk,vkij->vij", weights, skins[joints])
-        points.append(np.einsum("vij,vj->vi", blended[:, :3, :3], positions) + blended[:, :3, 3])
+        posed.append((mesh, np.einsum("vij,vj->vi", blended[:, :3, :3], positions) + blended[:, :3, 3]))
+    return posed
+
+
+def posed_points(model):
+    points = [points for _, points in posed_meshes(model)]
     return np.vstack(points) if points else None
+
+
+def in_frame(points, frame):
+    inverse = np.linalg.inv(frame)
+    return points @ inverse[:3, :3].T + inverse[:3, 3]
 
 
 def local_bounds(model, bone_index, points=None):
@@ -1127,8 +1149,7 @@ def local_bounds(model, bone_index, points=None):
     if points is None:
         return None
     if bone_index is not None:
-        frame = np.linalg.inv(rest_worlds(model)[bone_index])
-        points = points @ frame[:3, :3].T + frame[:3, 3]
+        points = in_frame(points, rest_worlds(model)[bone_index])
     return points.min(axis=0), points.max(axis=0)
 
 
@@ -1157,6 +1178,125 @@ def same_footprint(legacy, de):
                                                    local_bounds(de, de_anchor, de_points)) is None:
         return True, ""
     return False, in_model
+
+
+def cube_turns():
+    turns = []
+    for order in itertools.permutations(range(3)):
+        for signs in itertools.product((1.0, -1.0), repeat=3):
+            turn = np.zeros((3, 3))
+            for row, (column, sign) in enumerate(zip(order, signs)):
+                turn[row, column] = sign
+            if np.linalg.det(turn) > 0:
+                turns.append(turn)
+    return sorted(turns, key=lambda turn: -np.trace(turn))
+
+
+CUBE_TURNS = cube_turns()
+
+
+def surface_samples(model, count, seed):
+    corners = [points[np.asarray(primitive.indices, dtype=np.int64).reshape(-1, 3)]
+               for mesh, points in posed_meshes(model) for primitive in mesh.primitives if len(primitive.indices)]
+    if not corners:
+        return None
+    corners = np.concatenate(corners)
+    areas = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    if areas.sum() <= 0:
+        return corners.reshape(-1, 3)
+    generator = np.random.default_rng(seed)
+    picked = corners[generator.choice(len(corners), size=count, p=areas / areas.sum())]
+    u, v = generator.random(count), generator.random(count)
+    outside = u + v > 1
+    u[outside], v[outside] = 1 - u[outside], 1 - v[outside]
+    return picked[:, 0] + u[:, None] * (picked[:, 1] - picked[:, 0]) + v[:, None] * (picked[:, 2] - picked[:, 0])
+
+
+def nearest_gaps(points, targets):
+    distances = (points * points).sum(axis=1)[:, None] + (targets * targets).sum(axis=1)[None, :] - 2.0 * points @ targets.T
+    closest = distances.argmin(axis=1)
+    return targets[closest], np.sqrt(np.maximum(distances[np.arange(len(points)), closest], 0.0))
+
+
+def shape_gap(target, own):
+    return float(nearest_gaps(target, own)[1].mean() + nearest_gaps(own, target)[1].mean()) / 2
+
+
+def fit_shift(target, own):
+    shift = np.zeros(3)
+    for _ in range(ALIGN_STEPS):
+        moved = own + shift
+        own_match, own_gap = nearest_gaps(moved, target)
+        target_match, target_gap = nearest_gaps(target, moved)
+        own_kept = own_gap <= np.quantile(own_gap, ALIGN_KEEP)
+        target_kept = target_gap <= np.quantile(target_gap, ALIGN_KEEP)
+        step = np.concatenate([(own_match - moved)[own_kept], (target - target_match)[target_kept]]).mean(axis=0)
+        shift += step
+        if np.abs(step).max() < ALIGN_SETTLE:
+            break
+    return shift
+
+
+def turn_label(turn):
+    angle = int(round(np.degrees(np.arccos(np.clip((np.trace(turn) - 1) / 2, -1.0, 1.0)))))
+    if angle == 0:
+        return "none"
+    axis = np.array([turn[2, 1] - turn[1, 2], turn[0, 2] - turn[2, 0], turn[1, 0] - turn[0, 1]])
+    if np.abs(axis).max() < MIN_AXIS:
+        axis = (turn + np.eye(3))[:, int(np.argmax(np.linalg.norm(turn + np.eye(3), axis=0)))]
+    return f"{angle} degrees about {'xyz'[int(np.argmax(np.abs(axis)))]}"
+
+
+def align_attachment(legacy, de):
+    target, own = surface_samples(legacy, ALIGN_SAMPLES, 0), surface_samples(de, ALIGN_SAMPLES, 1)
+    if target is None or own is None:
+        return None, ""
+    legacy_anchor, de_anchor = anchor_bones(legacy, de)
+    grip = rest_worlds(de)[de_anchor] if de_anchor is not None else np.eye(4)
+    if legacy_anchor is not None:
+        target = in_frame(target, rest_worlds(legacy)[legacy_anchor])
+    own = in_frame(own, grip)
+    reach = float(max(np.ptp(target, axis=0).max(), np.ptp(own, axis=0).max(), MIN_AXIS))
+    scale = np.maximum(np.ptp(target, axis=0), ALIGN_AXIS_FLOOR * reach)
+    scaled = target / scale
+
+    def centred(turned):
+        return turned + (scaled.mean(axis=0) - turned.mean(axis=0))
+
+    screened = sorted(range(1, len(CUBE_TURNS)), key=lambda index: shape_gap(scaled, centred(own @ CUBE_TURNS[index].T / scale)))
+    fitted = []
+    for index in [0] + screened[:ALIGN_CANDIDATES]:
+        turned = own @ CUBE_TURNS[index].T / scale
+        shift = fit_shift(scaled, turned)
+        fitted.append((shape_gap(scaled, turned + shift), index))
+    best = min(fitted[1:], key=lambda item: item[0])
+    index = best[1] if best[0] <= ALIGN_TURN_GAIN * fitted[0][0] else 0
+    turned = own @ CUBE_TURNS[index].T / reach
+    shift = fit_shift(target / reach, turned)
+    before = shape_gap(target / reach, own / reach)
+    gap = shape_gap(target / reach, turned + shift)
+    shift = shift * reach
+    if gap > ALIGN_FIT_LIMIT or gap > ALIGN_MOVE_GAIN * before:
+        return None, f"place kept (gap {before:.3f}, fitted {gap:.3f})"
+    move = np.eye(4)
+    move[:3, :3] = CUBE_TURNS[index]
+    move[:3, 3] = shift
+    offset = ", ".join(f"{value:.3f}" for value in shift)
+    return grip @ move @ np.linalg.inv(grip), f"{ALIGN_NOTE}: turned {turn_label(CUBE_TURNS[index])}, moved ({offset}), gap {before:.3f} to {gap:.3f}"
+
+
+def move_mesh(model, move):
+    undo = np.linalg.inv(move)
+    worlds = rest_worlds(model)
+    for index, bone in enumerate(model.bones):
+        inverse = np.asarray(bone.inverse_bind, dtype=np.float64).reshape(4, 4).T
+        world = worlds[index]
+        bone.inverse_bind = (np.linalg.inv(world) @ move @ world @ inverse @ undo).T.reshape(16)
+    for mesh in model.meshes:
+        if mesh.positions is not None and len(mesh.positions):
+            mesh.positions = np.asarray(mesh.positions, dtype=np.float64) @ move[:3, :3].T + move[:3, 3]
+        if mesh.normals is not None and len(mesh.normals):
+            mesh.normals = np.asarray(mesh.normals, dtype=np.float64) @ move[:3, :3].T
 
 
 def de_rig_fits(legacy, de, animated_names=None):

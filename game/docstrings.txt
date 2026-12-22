@@ -416,8 +416,12 @@ Builds what a unit looks like from its manifest:
   6 cm and the collar stays below the view.
 - weapon push: the musket's anims hold it too far forward for first person (the butt 23 cm in front of the
   shoulder, the right hand on the very end of the stock). While the ranged ready stance is up the musket
-  slides 0.35 m back along its own barrel, so the butt sits in the shoulder and the right hand is at the
-  grip. The slide is done in the holder's frame along the model's longest axis (toward its long end is
+  slides 0.25 m back along its own barrel, so the butt sits in the shoulder and the right hand is at the
+  grip. (It was 0.35 m: in the third-person aim the right fist then sat on the lock and the hammer poked
+  through it, seen from the side with the musket_views camera shots; 10 cm less puts the fist behind the
+  lock, clear of the hammer, and the butt still reaches the shoulder.) Only guns slide (fires_gun): the bow and the arrow in
+  hand are drawn where the animation puts them; the slide moved the bow 0.35 m up its own length and
+  the arrow back to the waist. The slide is done in the holder's frame along the model's longest axis (toward its long end is
   forward), and it stays on through firing and reloading: an earlier version switched it off during the
   reload and the musket visibly slid forward and back on every shot. With the slide the reload holds the
   musket by the upper barrel with the rammer at the muzzle, which reads fine. It eases in and out at 6/s
@@ -4606,3 +4610,49 @@ Definitive Edition models (ui/install_setup.gd InstallSetup; ui/main_menu.gd _im
   autotest de_models (spawn_named): lines up Explorer, Settler, Musketeer, Pikeman, Longbowman, Hussar,
     Grenadier and Falconet at x 30 facing the camera, takes a front, a close and a side shot, then the
     building grid of building_ages; used to compare legacy and DE caches.
+
+Bows: aim pose, reload cycle and flying arrows (sim/attack.gd fires_arrows; sim/combat.gd ARROW_SPEED, ARROW_MIN_FLIGHT, _led, _resolve, _fire, arrow_flight, _arrow_lands, _arrow_hurts, _land; view/unit_visual.gd shoots_arrows, BOW_RELOAD, _bow_cycle, prepare_combat, play_action, _make_bow_reload, _copy_pose_key, show_shot; view/effects.gd arrow, _arrow_basis, _arrow_landed, _plain_arrow)
+  Attack.fires_arrows: a ranged attack whose projectile proto is an arrow (Arrow, ArrowFlaming): the
+    Yumi, Longbowman, Crossbowman, native bows and about 75 more units in the cache.
+  Aim pose: the ranged ready stance is the attack clip at its Attack tag. For bows it is taken
+    READY_FIRE_DELAY earlier, the moment the aimed shot starts from: the Yumi's tag (0.14 of 3 s) falls
+    while the draw hand is already dropping (traced with hand_path: still at full draw at 0.40 s, 0.58 m
+    lower at 0.45 s), so the pose held the arrow at the chest. The Longbowman's tag (0.98) is inside the
+    full-draw hold either way.
+  Reload: a bow attack has no reload animation; its clip is the whole cycle (Yumi: release at 0.42 s,
+    hand down, reach, nock, full draw from 1.8 s and hold until the loop; Longbowman: hand down at the
+    start, full draw from 1.4 s, release at 2.94 s). An aimed shot starts the clip at the release
+    (ready_lead), so the Longbowman stood at full draw again at once. _make_bow_reload builds bow_reload,
+    the same clip turned to start and end at the release (keys copied with their times shifted, the pose
+    at the release added at both ends), on the first use only; Combat._resolve plays it on the upper body
+    over the cooldown after a shot that started from the ready stance (_led), like a musket's reload, and
+    sends it to the other players as an action. It ends on the release pose, the aim pose, so there is no
+    jump. It carries the attack's attachments (the arrow in hand). Shots that do not start from the
+    ready stance (AI, not aiming) play the attack clip from the start as before.
+  Flight: the hit is still found by the ray at the release, but an arrow's damage (_land, with the attack
+    of that shot passed in since the next attack may have started) and its hurt to huntable prey land
+    when the arrow arrives: distance / ARROW_SPEED, the Arrow proto's maxvelocity of 30 AoE3 units a
+    second (25.5 m/s), at least ARROW_MIN_FLIGHT. A target that died or became untargetable meanwhile is
+    not hit; the arrow is dropped if the shooter was freed. hit_landed (hit marker) fires on arrival.
+  show_shot for a bow: no musket smoke, gun impact or near-miss zing. Effects.arrow flies the install's
+    arrow (models/effects/projectiles/arrow.gltf, the importer's default props take
+    art/effects/projectiles/arrow.gr2; its tip is +Z) from the muzzle point to the end on a low arc
+    (ARROW_ARC of the distance at the top), turned along its path every frame (_arrow_basis), at the
+    flight time of the sim. On arrival it plays the arrow impact (arrowhit_flesh or
+    arrowhit_solidsurface particles and the impact sound of effects/impacts/arrow) via _arrow_landed; an
+    arrow that hit a unit vanishes, one in the ground sinks ARROW_SINK along itself and stays
+    ARROW_STUCK_SECONDS. In fog at both ends only the impact plays. A cache without the arrow model gets
+    _plain_arrow, a thin brown shaft.
+  _copy_pose_key copies one bone key at a time (position, rotation or scale) for _make_pose and the
+    reload cycle.
+
+dev/autotest.gd musket_views, bow_views, bow_longbow (_longbow_cycle)
+  musket_views: the hero (Explorer) idle and aiming in third person, two camera_shot side views of the aim
+    from 1.1 m right and left of the gun (musket_02b, 02c), then first person resting, aiming and aiming
+    45 degrees down.
+  bow_views (run with --civ=japanese, the hero is the Japanese monk with the Yumi's bow): third-person
+    idle and aim, a shot with two camera_shot views of the arrow in flight and four shots through the
+    reload, then the same in first person.
+  bow_longbow: spawns a Longbowman 4 m right of the hero, raises its ranged ready stance (set_aim),
+    shoots it from the side at full draw, fires 20 m ahead and shoots seven frames 0.45 s apart through
+    the reload; prints whether it started, the lead, the cooldown and shoots_arrows.

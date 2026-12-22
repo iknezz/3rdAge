@@ -57,6 +57,10 @@ static func weapon_name(manifest: Dictionary, attack: Attack) -> String:
 	return "Fists" if attack.impact.contains(BARE_IMPACT) else "Melee"
 
 
+func fires_arrows() -> bool:
+	return ranged and projectile.to_lower().contains(ARROW_WORD)
+
+
 static func copy_stats(target: Attack, source: Attack) -> void:
 	if target == null or source == null or target == source:
 		return
